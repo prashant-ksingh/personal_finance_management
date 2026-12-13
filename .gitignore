@@ -1,0 +1,14 @@
+# AI/agent files are never committed (owner 2026-12-13)
+AI_MASTER_CONTROL/
+directives/
+.claude/
+interview/
+tools/claude-hooks/
+/CLAUDE.md
+/GEMINI.md
+/ANTIGRAVITY.md
+/AGENTS.md
+/AI_ENTRY_POINT.md
+/RESUME.md
+/PROJECT_STATE.md
+/README.md
