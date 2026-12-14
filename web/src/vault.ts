@@ -1,0 +1,70 @@
+// The browser side of the shared Rust encryption core. An opened vault is a
+// handle into WebAssembly memory: the keys never become JavaScript values.
+
+import init, { initSync, Vault } from './wasm/prfc_crypto_wasm.js';
+import { decodeEntry, encodeEntry, type Entry } from './records';
+import type { StoredRecord } from './store';
+
+export interface KdfParams {
+  m: number;
+  t: number;
+  p: number;
+}
+
+/** Argon2id 64 MiB, 3 passes: about 0.45 s to unlock in Chrome on the owner's PC. */
+export const DEFAULT_KDF: KdfParams = { m: 65536, t: 3, p: 1 };
+
+let loading: Promise<unknown> | null = null;
+
+export function loadCrypto(): Promise<unknown> {
+  return (loading ??= init());
+}
+
+/** For tests in Node: load from the .wasm bytes. */
+export function loadCryptoSync(bytes: BufferSource): void {
+  initSync({ module: bytes });
+}
+
+/** Makes a new vault. The recovery code is returned once and stored nowhere. */
+export function createVault(password: string, kdf: KdfParams = DEFAULT_KDF): { header: Uint8Array; code: string } {
+  const created = Vault.create(password, kdf.m, kdf.t, kdf.p);
+  try {
+    return { header: created.header(), code: created.recovery_code() };
+  } finally {
+    created.free();
+  }
+}
+
+export class OpenVault {
+  #v: Vault | null;
+
+  private constructor(v: Vault) {
+    this.#v = v;
+  }
+
+  /** Throws if the password opens neither the real vault nor the decoy. */
+  static unlock(header: Uint8Array, password: string): OpenVault {
+    return new OpenVault(Vault.unlock(header, password));
+  }
+
+  seal(e: Entry): StoredRecord {
+    if (!this.#v) throw new Error('the vault is locked');
+    return { id: e.id, version: e.version, envelope: this.#v.seal_record(e.id, BigInt(e.version), encodeEntry(e)) };
+  }
+
+  /** null when the record belongs to the other vault, was moved, or was changed. */
+  open(r: StoredRecord): Entry | null {
+    if (!this.#v) return null;
+    try {
+      return decodeEntry(this.#v.open_record(r.id, BigInt(r.version), r.envelope), r.id, r.version);
+    } catch {
+      return null;
+    }
+  }
+
+  /** Wipes the keys from WebAssembly memory. */
+  close(): void {
+    this.#v?.free();
+    this.#v = null;
+  }
+}

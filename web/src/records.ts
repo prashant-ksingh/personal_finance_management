@@ -1,0 +1,148 @@
+// What the board records, and the sums the home screen shows. Pure functions:
+// no storage and no crypto here.
+
+export const AREAS = ['professional', 'both', 'personal'] as const;
+export type Area = (typeof AREAS)[number];
+export const AREA_LABEL: Record<Area, string> = {
+  professional: 'Professional',
+  both: 'Both',
+  personal: 'Personal',
+};
+
+/** Kinds the owner picks in the input box. `budget` is set from the money card. */
+export const KINDS = ['note', 'task', 'schedule', 'spend'] as const;
+export type Kind = (typeof KINDS)[number] | 'budget';
+export const KIND_LABEL: Record<Kind, string> = {
+  note: 'Note',
+  task: 'Task',
+  schedule: 'Schedule',
+  spend: 'Spend',
+  budget: 'Budget',
+};
+
+export interface Entry {
+  id: string;
+  /** Records are never changed: an edit is a new version. */
+  version: number;
+  /** When it was written (ISO, UTC). */
+  created: string;
+  /** The day it belongs to, on the device's clock (YYYY-MM-DD). */
+  day: string;
+  area: Area;
+  kind: Kind;
+  text: string;
+  /** HH:MM, for schedule items. */
+  time?: string;
+  /** Whole paise, for spends and budgets. */
+  amount?: number;
+}
+
+export type NewEntry = Pick<Entry, 'area' | 'kind' | 'text'> & { time?: string; amount?: number };
+
+export const MAX_TEXT = 2000;
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
+
+export function localDay(d: Date): string {
+  const p = (n: number) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+
+export function newEntry(fields: NewEntry, now: Date, id: string): Entry {
+  const e: Entry = { id, version: 1, created: now.toISOString(), day: localDay(now), area: fields.area, kind: fields.kind, text: fields.text };
+  if (fields.time !== undefined) e.time = fields.time;
+  if (fields.amount !== undefined) e.amount = fields.amount;
+  return e;
+}
+
+// ------------------------------------------------------------------ money
+
+/** "₹1,200.50" → 120050 paise. Anything else (negative, 3 decimals, words) → null. */
+export function parseRupees(input: string): number | null {
+  const s = input.replace(/[₹,\s]/g, '');
+  if (!/^\d{1,9}(\.\d{1,2})?$/.test(s)) return null;
+  const [rupees, paise = ''] = s.split('.');
+  return Number(rupees) * 100 + Number(paise.padEnd(2, '0'));
+}
+
+export function formatRupees(paise: number): string {
+  const abs = Math.abs(paise);
+  const rupees = Math.floor(abs / 100).toLocaleString('en-IN');
+  const rest = abs % 100 ? `.${String(abs % 100).padStart(2, '0')}` : '';
+  return `${paise < 0 ? '−' : ''}₹${rupees}${rest}`;
+}
+
+export interface MoneyLeft {
+  budget: number | null;
+  spent: number;
+  left: number | null;
+}
+
+/** The latest monthly budget minus what was spent in `month` (YYYY-MM). */
+export function moneyLeft(entries: Entry[], month: string): MoneyLeft {
+  const current = latestVersions(entries);
+  const budget = current
+    .filter((e) => e.kind === 'budget' && e.amount !== undefined)
+    .sort((a, b) => a.created.localeCompare(b.created))
+    .at(-1)?.amount ?? null;
+  const spent = current
+    .filter((e) => e.kind === 'spend' && e.day.startsWith(`${month}-`))
+    .reduce((sum, e) => sum + (e.amount ?? 0), 0);
+  return { budget, spent, left: budget === null ? null : budget - spent };
+}
+
+// ------------------------------------------------------------------ today
+
+/** Keeps only the newest version of each entry. */
+export function latestVersions(entries: Entry[]): Entry[] {
+  const newest = new Map<string, Entry>();
+  for (const e of entries) {
+    const seen = newest.get(e.id);
+    if (!seen || e.version > seen.version) newest.set(e.id, e);
+  }
+  return [...newest.values()];
+}
+
+export function scheduleFor(entries: Entry[], day: string): Entry[] {
+  return latestVersions(entries)
+    .filter((e) => e.kind === 'schedule' && e.day === day)
+    .sort((a, b) => (a.time ?? '99:99').localeCompare(b.time ?? '99:99'));
+}
+
+export function columns(entries: Entry[], day: string): Record<Area, Entry[]> {
+  const out: Record<Area, Entry[]> = { professional: [], both: [], personal: [] };
+  for (const e of latestVersions(entries)) {
+    if (e.day === day && e.kind !== 'budget') out[e.area].push(e);
+  }
+  for (const a of AREAS) out[a].sort((x, y) => y.created.localeCompare(x.created));
+  return out;
+}
+
+// ------------------------------------------------------------------ stored form
+
+export function encodeEntry(e: Entry): Uint8Array {
+  return new TextEncoder().encode(JSON.stringify(e));
+}
+
+/** Reads an opened record. Anything unexpected is refused (null), never guessed. */
+export function decodeEntry(bytes: Uint8Array, id: string, version: number): Entry | null {
+  let v: unknown;
+  try {
+    v = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(bytes));
+  } catch {
+    return null;
+  }
+  if (typeof v !== 'object' || v === null) return null;
+  const e = v as Record<string, unknown>;
+  const ok =
+    e.id === id &&
+    e.version === version &&
+    typeof e.created === 'string' &&
+    typeof e.day === 'string' && DAY.test(e.day) &&
+    AREAS.includes(e.area as Area) &&
+    (KINDS.includes(e.kind as (typeof KINDS)[number]) || e.kind === 'budget') &&
+    typeof e.text === 'string' && e.text.length <= MAX_TEXT &&
+    (e.time === undefined || (typeof e.time === 'string' && TIME.test(e.time))) &&
+    (e.amount === undefined || (Number.isSafeInteger(e.amount) && (e.amount as number) >= 0));
+  return ok ? (e as unknown as Entry) : null;
+}
