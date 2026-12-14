@@ -1,11 +1,14 @@
 // End to end in a real Chromium against the production build (npm run e2e).
 // Part 1: the owner's first evening — set up, write, lock, reopen.
 // Part 2: Rule of 3 — desktop 1440, tablet 820, phone 390 — on every screen.
+// Part 3: sync with the real Rust server — needs PRFC_E2E_DATABASE_URL, an
+//         empty Postgres database (never a real one); skipped without it.
 // Screenshots go to PRFC_SHOTS (default D:/new_pc/e/misc_prfc/screens), never into the repo.
 
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { mkdirSync } from 'node:fs';
+import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
@@ -17,16 +20,33 @@ const PASSWORD = 'evening review 2026';
 const VIEWPORTS = { desktop: [1440, 900], tablet: [820, 1180], phone: [390, 844] };
 const MIN_FONT_PX = 14;
 const MIN_TARGET_PX = 44;
+const API = 'http://127.0.0.1:8099';
+const DB_URL = process.env.PRFC_E2E_DATABASE_URL;
+const SETUP_TOKEN = 'e2e-only-setup-token-0123456789abcdef';
 
 let server;
+let apiServer;
 let browser;
 let page;
 const problems = [];
 
 before(async () => {
   const web = fileURLToPath(new URL('..', import.meta.url));
+  const root = join(web, '..');
+  const node = (args, env = process.env) => execFileSync(process.execPath, args, { cwd: web, stdio: 'inherit', env });
+  node(['scripts/build-wasm.mjs']);
+  node(['node_modules/typescript/bin/tsc', '-b']);
+  node(['node_modules/vite/bin/vite.js', 'build', '--logLevel', 'warn'], { ...process.env, VITE_PRFC_API: API });
   server = spawn(process.execPath, ['node_modules/vite/bin/vite.js', 'preview', '--host', '127.0.0.1'], { cwd: web, stdio: 'ignore' });
-  await waitForServer();
+  await waitForServer(BASE);
+  if (DB_URL) {
+    execFileSync('cargo', ['build', '-q', '-p', 'prfc-server'], { cwd: root, stdio: 'inherit' });
+    apiServer = spawn(join(root, 'target', 'debug', process.platform === 'win32' ? 'prfc-server.exe' : 'prfc-server'), [], {
+      stdio: 'ignore',
+      env: { ...process.env, PORT: '8099', DATABASE_URL: DB_URL, PRFC_SETUP_TOKEN: SETUP_TOKEN, PRFC_WEB_ORIGIN: BASE.slice(0, -1) },
+    });
+    await waitForServer(`${API}/health`);
+  }
   browser = await chromium.launch();
   page = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
   page.on('pageerror', (e) => problems.push(`page error: ${e.message}`));
@@ -37,18 +57,19 @@ before(async () => {
 after(async () => {
   await browser?.close();
   server?.kill();
+  apiServer?.kill();
 });
 
-async function waitForServer() {
-  for (let i = 0; i < 100; i++) {
+async function waitForServer(url) {
+  for (let i = 0; i < 150; i++) {
     try {
-      if ((await fetch(BASE)).ok) return;
+      if ((await fetch(url)).ok) return;
     } catch {
       // not up yet
     }
     await new Promise((r) => setTimeout(r, 200));
   }
-  throw new Error('vite preview did not start');
+  throw new Error(`${url} did not start`);
 }
 
 async function add({ text, area, kind, time, amount }) {
@@ -165,6 +186,86 @@ test('Rule of 3: desktop, tablet and phone', async () => {
   assert.deepEqual(report, []);
   assert.deepEqual(problems, []);
 });
+
+test('sync: connect, send, a second device reads it, a removed device is told', { skip: !DB_URL && 'PRFC_E2E_DATABASE_URL not set' }, async () => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await unlock(page);
+
+  await page.getByRole('button', { name: 'Not connected' }).click();
+  await page.getByLabel('Setup token').fill('not-the-setup-token-at-all-000000');
+  await page.getByRole('button', { name: 'Connect', exact: true }).click();
+  await page.getByText('That setup token is not right.').waitFor();
+  const expected403 = problems.findIndex((m) => m.includes('status of 403'));
+  if (expected403 >= 0) problems.splice(expected403, 1); // the browser logs the refused wrong token
+  await page.getByLabel('Setup token').fill(SETUP_TOKEN);
+  await page.getByRole('button', { name: 'Connect', exact: true }).click();
+  await page.getByRole('button', { name: /^Synced \d\d:\d\d$/ }).waitFor();
+
+  // Everything written before connecting went up, locked.
+  const link = await page.evaluate(() => JSON.parse(localStorage.getItem('prfc.server.v1')));
+  assert.equal((await serverRecords(link.token)).length, 5);
+  await add({ text: 'Written after connecting', area: 'both', kind: 'note' });
+  await waitUntil(async () => (await serverRecords(link.token)).length === 6);
+  const raw = (await serverRecords(link.token)).map((r) => Buffer.from(r.envelope, 'base64').toString('latin1')).join('');
+  for (const secret of ['standup', 'Written after', 'client', PASSWORD]) assert.ok(!raw.includes(secret), `server holds "${secret}" readable`);
+
+  // A second device, paired through the server, reads it all.
+  const { code } = await apiCall('/pair/start', link.token);
+  const second = await apiCall('/pair/complete', null, { code, name: 'Second browser' });
+  const header = await page.evaluate(() => localStorage.getItem('prfc.vault.header.v1'));
+  const ctx2 = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  await ctx2.addInitScript(([h, l]) => {
+    if (!localStorage.getItem('prfc.vault.header.v1')) {
+      localStorage.setItem('prfc.vault.header.v1', h);
+      localStorage.setItem('prfc.server.v1', l);
+    }
+  }, [header, JSON.stringify({ base: API, token: second.token, deviceId: second.device_id })]);
+  const p2 = await ctx2.newPage();
+  p2.on('pageerror', (e) => problems.push(`second device: ${e.message}`));
+  await p2.goto(BASE);
+  await unlock(p2);
+  await p2.getByText('Written after connecting').waitFor();
+  await p2.getByText('Team standup').first().waitFor();
+  assert.equal(await p2.locator('.money .big').textContent(), '₹18,749.50');
+  await p2.screenshot({ path: `${SHOTS}/phone-second-device.png`, fullPage: true });
+
+  // Removed on the server: the second device is told, not left guessing.
+  await apiCall(`/devices/${second.device_id}/revoke`, link.token);
+  await p2.getByRole('button', { name: /^Synced/ }).click();
+  await p2.getByRole('button', { name: 'Removed from server' }).waitFor();
+  await ctx2.close();
+  assert.deepEqual(problems, []);
+});
+
+async function unlock(p) {
+  await p.getByRole('heading', { name: 'Open your board' }).waitFor();
+  await p.getByLabel('Password').fill(PASSWORD);
+  await p.getByRole('button', { name: 'Open' }).click();
+  await p.getByRole('heading', { name: 'Today' }).waitFor();
+}
+
+async function apiCall(path, token, body) {
+  const res = await fetch(`${API}${path}`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', ...(token ? { authorization: `Bearer ${token}` } : {}) },
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  assert.ok(res.ok, `${path}: ${res.status}`);
+  return res.json();
+}
+
+async function serverRecords(token) {
+  const res = await fetch(`${API}/records?after=0&limit=1000`, { headers: { authorization: `Bearer ${token}` } });
+  return (await res.json()).records;
+}
+
+async function waitUntil(check) {
+  for (let i = 0; i < 50; i++) {
+    if (await check()) return;
+    await new Promise((r) => setTimeout(r, 200));
+  }
+  throw new Error('waited too long');
+}
 
 async function shoot(name, fullPage = false) {
   await page.screenshot({ path: `${SHOTS}/${name}.png`, fullPage });

@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { ApiError, httpApi, linkStore, SERVER, setupFirstDevice, type ServerLink } from './api'
 import { watchForLock } from './lock'
 import { newEntry, type Entry, type NewEntry } from './records'
 import { headerStore, openIdbStore, type RecordStore } from './store'
+import { syncOnce } from './sync'
 import { createVault, loadCrypto, OpenVault } from './vault'
+import { type SyncStatus } from './screens/Connect'
 import { Home } from './screens/Home'
 import { RecoveryCode } from './screens/RecoveryCode'
 import { Setup } from './screens/Setup'
@@ -19,12 +22,19 @@ type Phase =
 /** Lets the browser paint "Opening…" before the half-second key derivation. */
 const paint = () => new Promise((r) => setTimeout(r, 30))
 
+const SYNC_EVERY_MS = 60_000
+const SYNC_AFTER_WRITE_MS = 1_500
+
 export default function App() {
   const [phase, setPhase] = useState<Phase>({ name: 'loading' })
   const [entries, setEntries] = useState<Entry[]>([])
   const [now, setNow] = useState(() => new Date())
   const vault = useRef<OpenVault | null>(null)
   const store = useRef<RecordStore | null>(null)
+  const [link, setLink] = useState<ServerLink | null>(() => linkStore.get())
+  const [sync, setSync] = useState<SyncStatus>(() => (linkStore.get() ? { state: 'busy' } : { state: 'off' }))
+  const syncing = useRef(false)
+  const soon = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
 
   useEffect(() => {
     let cancelled = false
@@ -49,15 +59,37 @@ export default function App() {
     setPhase((p) => (p.name === 'open' ? { name: 'locked' } : p))
   }, [])
 
+  /** Sends what this device wrote and shows what other devices wrote. Never runs twice at once. */
+  const runSync = useCallback(async () => {
+    const v = vault.current
+    if (!link || !v || !store.current || syncing.current) return
+    syncing.current = true
+    setSync({ state: 'busy' })
+    try {
+      const { pulled } = await syncOnce(store.current, httpApi(link.base, link.token))
+      const fresh = pulled.map((r) => v.open(r)).filter((e): e is Entry => e !== null)
+      if (fresh.length && vault.current === v) setEntries((xs) => [...xs, ...fresh])
+      setSync({ state: 'done', at: new Date() })
+    } catch (e) {
+      setSync({ state: 'failed', removed: e instanceof ApiError && e.status === 401 })
+    } finally {
+      syncing.current = false
+    }
+  }, [link])
+
   useEffect(() => {
     if (phase.name !== 'open') return
     const stop = watchForLock(lock, { win: window, doc: document })
     const clock = setInterval(() => setNow(new Date()), 60_000)
+    void runSync()
+    const every = setInterval(() => void runSync(), SYNC_EVERY_MS)
     return () => {
       stop()
       clearInterval(clock)
+      clearInterval(every)
+      clearTimeout(soon.current)
     }
-  }, [phase.name, lock])
+  }, [phase.name, lock, runSync])
 
   async function create(password: string) {
     await paint()
@@ -85,6 +117,15 @@ export default function App() {
     const e = newEntry(fields, new Date(), crypto.randomUUID())
     await store.current.add(v.seal(e))
     setEntries((xs) => [...xs, e])
+    clearTimeout(soon.current)
+    soon.current = setTimeout(() => void runSync(), SYNC_AFTER_WRITE_MS)
+  }
+
+  async function connect(setupToken: string, name: string) {
+    const { token, deviceId } = await setupFirstDevice(SERVER, setupToken, name)
+    const l = { base: SERVER, token, deviceId }
+    linkStore.set(l)
+    setLink(l) // runSync changes with the link, so the open-board effect syncs at once
   }
 
   switch (phase.name) {
@@ -103,6 +144,8 @@ export default function App() {
     case 'locked':
       return <Unlock onUnlock={unlock} />
     case 'open':
-      return <Home entries={entries} now={now} onAdd={add} onLock={lock} />
+      return (
+        <Home entries={entries} now={now} onAdd={add} onLock={lock} sync={link ? sync : { state: 'off' }} onSync={() => void runSync()} onConnect={connect} />
+      )
   }
 }

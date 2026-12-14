@@ -454,3 +454,27 @@ async fn only_the_prfc_website_may_call_from_a_browser() {
         .unwrap();
     assert!(evil.headers().get("access-control-allow-origin").is_none());
 }
+
+#[tokio::test]
+async fn the_website_may_send_the_setup_token_for_the_first_device() {
+    let Some(s) = fresh_state().await else { return };
+    let preflight = Request::builder()
+        .method(Method::OPTIONS)
+        .uri("/setup")
+        .header("origin", ORIGIN)
+        .header("access-control-request-method", "POST")
+        .header(
+            "access-control-request-headers",
+            "content-type,x-prfc-setup-token",
+        )
+        .body(Body::empty())
+        .unwrap();
+    let res = app(s).oneshot(preflight).await.unwrap();
+    let allowed = res
+        .headers()
+        .get("access-control-allow-headers")
+        .map(|v| v.to_str().unwrap().to_ascii_lowercase())
+        .unwrap_or_default();
+    assert!(allowed.contains("x-prfc-setup-token"), "allowed: {allowed}");
+    assert!(allowed.contains("content-type"), "allowed: {allowed}");
+}

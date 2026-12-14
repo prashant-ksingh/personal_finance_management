@@ -217,6 +217,37 @@ button {
   margin-right: auto;
 }
 
+.sync {
+  font-weight: 500;
+}
+
+.sync.warn {
+  color: var(--danger);
+  border-color: var(--danger);
+}
+
+.dialog {
+  width: min(calc(100% - 2rem), 30rem);
+  padding: 1.5rem;
+  color: var(--text);
+}
+
+.dialog::backdrop {
+  background: rgb(15 20 26 / 0.55);
+}
+
+.dialog-body {
+  display: grid;
+  gap: 1rem;
+}
+
+.dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
 .home {
   max-width: 1280px;
   margin: 0 auto;
@@ -401,6 +432,18 @@ time {
 @media (max-width: 600px) {
   .topbar {
     padding: 0.5rem 1rem;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+
+  .topbar .brand {
+    margin-right: auto;
+  }
+
+  .topbar .date {
+    order: 3;
+    flex: 1 1 100%;
+    margin: 0;
   }
 
   .home {

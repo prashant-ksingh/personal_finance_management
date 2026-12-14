@@ -16,15 +16,20 @@ import {
   type Kind,
   type NewEntry,
 } from '../records'
+import { ConnectDialog, SyncButton, type SyncStatus } from './Connect'
 
 interface Props {
   entries: Entry[]
   now: Date
   onAdd: (e: NewEntry) => Promise<void>
   onLock: () => void
+  sync: SyncStatus
+  onSync: () => void
+  onConnect: (setupToken: string, name: string) => Promise<void>
 }
 
-export function Home({ entries, now, onAdd, onLock }: Props) {
+export function Home({ entries, now, onAdd, onLock, sync, onSync, onConnect }: Props) {
+  const [connecting, setConnecting] = useState(false)
   const day = localDay(now)
   const schedule = scheduleFor(entries, day)
   const money = moneyLeft(entries, day.slice(0, 7))
@@ -36,8 +41,10 @@ export function Home({ entries, now, onAdd, onLock }: Props) {
       <header className="topbar">
         <span className="brand">PRFC</span>
         <span className="date muted">{dateLabel}</span>
+        <SyncButton status={sync} onClick={sync.state === 'off' ? () => setConnecting(true) : onSync} />
         <button className="ghost" onClick={onLock}>Lock</button>
       </header>
+      <ConnectDialog open={connecting} onClose={() => setConnecting(false)} onConnect={onConnect} />
 
       <main className="home">
         <section className="summary">

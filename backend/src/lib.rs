@@ -82,7 +82,12 @@ pub fn app(state: AppState) -> Router {
                     move |req_origin: &HeaderValue, _| *req_origin == origin,
                 ))
                 .allow_methods([Method::GET, Method::POST])
-                .allow_headers([header::AUTHORIZATION, header::CONTENT_TYPE])
+                .allow_headers([
+                    header::AUTHORIZATION,
+                    header::CONTENT_TYPE,
+                    // The website sends this once, to set up the first device.
+                    header::HeaderName::from_static("x-prfc-setup-token"),
+                ])
                 .max_age(std::time::Duration::from_secs(600))
         });
 
