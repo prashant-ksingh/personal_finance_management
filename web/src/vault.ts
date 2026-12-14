@@ -2,7 +2,7 @@
 // handle into WebAssembly memory: the keys never become JavaScript values.
 
 import init, { initSync, Vault } from './wasm/prfc_crypto_wasm.js';
-import { decodeEntry, encodeEntry, type Entry } from './records';
+import { decodeAny, type BoardRecord } from './decisions';
 import type { StoredRecord } from './store';
 
 export interface KdfParams {
@@ -70,16 +70,17 @@ export class OpenVault {
     return this.#v
   }
 
-  seal(e: Entry): StoredRecord {
+  seal(r: BoardRecord): StoredRecord {
     if (!this.#v) throw new Error('the vault is locked');
-    return { id: e.id, version: e.version, envelope: this.#v.seal_record(e.id, BigInt(e.version), encodeEntry(e)) };
+    const bytes = new TextEncoder().encode(JSON.stringify(r));
+    return { id: r.id, version: r.version, envelope: this.#v.seal_record(r.id, BigInt(r.version), bytes) };
   }
 
   /** null when the record belongs to the other vault, was moved, or was changed. */
-  open(r: StoredRecord): Entry | null {
+  open(r: StoredRecord): BoardRecord | null {
     if (!this.#v) return null;
     try {
-      return decodeEntry(this.#v.open_record(r.id, BigInt(r.version), r.envelope), r.id, r.version);
+      return decodeAny(this.#v.open_record(r.id, BigInt(r.version), r.envelope), r.id, r.version);
     } catch {
       return null;
     }

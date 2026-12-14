@@ -1,12 +1,16 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ApiError, httpApi, linkStore, SERVER, setupFirstDevice, type ServerLink } from './api'
 import { watchForLock } from './lock'
+import type { BoardRecord, Bylaw, Decision, Point } from './decisions'
 import { newEntry, type Entry, type NewEntry } from './records'
 import { headerStore, openIdbStore, type RecordStore } from './store'
 import { syncOnce } from './sync'
 import { createVault, loadCrypto, OpenVault } from './vault'
 import { type SyncStatus } from './screens/Connect'
+import { Bylaws } from './screens/Bylaws'
+import { Decisions } from './screens/Decisions'
 import { Home } from './screens/Home'
+import { Shell, type View } from './screens/Shell'
 import { NewPassword } from './screens/NewPassword'
 import { type SecurityAction } from './screens/Security'
 import { RecoveryCode } from './screens/RecoveryCode'
@@ -27,11 +31,17 @@ type Phase =
 const paint = () => new Promise((r) => setTimeout(r, 30))
 
 const SYNC_EVERY_MS = 60_000
+const isEntry = (r: BoardRecord): r is Entry => !('type' in r)
+const isType =
+  <T extends Exclude<BoardRecord, Entry>>(type: T['type']) =>
+  (r: BoardRecord): r is T =>
+    'type' in r && r.type === type
 const SYNC_AFTER_WRITE_MS = 1_500
 
 export default function App() {
   const [phase, setPhase] = useState<Phase>({ name: 'loading' })
-  const [entries, setEntries] = useState<Entry[]>([])
+  const [records, setRecords] = useState<BoardRecord[]>([])
+  const [view, setView] = useState<View>('home')
   const [now, setNow] = useState(() => new Date())
   const vault = useRef<OpenVault | null>(null)
   const store = useRef<RecordStore | null>(null)
@@ -59,7 +69,8 @@ export default function App() {
   const lock = useCallback(() => {
     vault.current?.close()
     vault.current = null
-    setEntries([])
+    setRecords([])
+    setView('home')
     setPhase((p) => (p.name === 'open' || p.name === 'newPassword' ? { name: 'locked' } : p))
   }, [])
 
@@ -71,8 +82,8 @@ export default function App() {
     setSync({ state: 'busy' })
     try {
       const { pulled } = await syncOnce(store.current, httpApi(link.base, link.token))
-      const fresh = pulled.map((r) => v.open(r)).filter((e): e is Entry => e !== null)
-      if (fresh.length && vault.current === v) setEntries((xs) => [...xs, ...fresh])
+      const fresh = pulled.map((r) => v.open(r)).filter((r): r is BoardRecord => r !== null)
+      if (fresh.length && vault.current === v) setRecords((xs) => [...xs, ...fresh])
       setSync({ state: 'done', at: new Date() })
     } catch (e) {
       setSync({ state: 'failed', removed: e instanceof ApiError && e.status === 401 })
@@ -116,7 +127,7 @@ export default function App() {
     const rows = await store.current!.all()
     vault.current = v
     // Records of the other vault (real or decoy) do not open and are not shown.
-    setEntries(rows.map((r) => v.open(r)).filter((e): e is Entry => e !== null))
+    setRecords(rows.map((r) => v.open(r)).filter((r): r is BoardRecord => r !== null))
     setNow(new Date())
   }
 
@@ -157,14 +168,18 @@ export default function App() {
     headerStore.set(action === 'password' ? v.changePassword(header, next) : v.setDecoy(header, next))
   }
 
-  async function add(fields: NewEntry) {
+  /** Seals and stores any record (a new one, or a new version of one), then syncs shortly. */
+  async function save(r: BoardRecord) {
     const v = vault.current
     if (!v || !store.current) throw new Error('the board is locked')
-    const e = newEntry(fields, new Date(), crypto.randomUUID())
-    await store.current.add(v.seal(e))
-    setEntries((xs) => [...xs, e])
+    await store.current.add(v.seal(r))
+    setRecords((xs) => [...xs, r])
     clearTimeout(soon.current)
     soon.current = setTimeout(() => void runSync(), SYNC_AFTER_WRITE_MS)
+  }
+
+  async function add(fields: NewEntry) {
+    await save(newEntry(fields, new Date(), crypto.randomUUID()))
   }
 
   async function connect(setupToken: string, name: string) {
@@ -193,7 +208,11 @@ export default function App() {
       return <NewPassword onSave={setNewPassword} />
     case 'open':
       return (
-        <Home entries={entries} now={now} onAdd={add} onLock={lock} sync={link ? sync : { state: 'off' }} onSync={() => void runSync()} onConnect={connect} onSecurity={changeSecurity} />
+        <Shell view={view} onView={setView} now={now} sync={link ? sync : { state: 'off' }} onSync={() => void runSync()} onConnect={connect} onLock={lock}>
+          {view === 'home' && <Home entries={records.filter(isEntry)} now={now} onAdd={add} onSecurity={changeSecurity} />}
+          {view === 'decisions' && <Decisions decisions={records.filter(isType<Decision>('decision'))} points={records.filter(isType<Point>('point'))} now={now} onSave={save} />}
+          {view === 'bylaws' && <Bylaws bylaws={records.filter(isType<Bylaw>('bylaw'))} now={now} onSave={save} />}
+        </Shell>
       )
   }
 }

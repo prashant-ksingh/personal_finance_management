@@ -16,39 +16,23 @@ import {
   type Kind,
   type NewEntry,
 } from '../records'
-import { ConnectDialog, SyncButton, type SyncStatus } from './Connect'
 import { SecurityCard, type SecurityAction } from './Security'
 
 interface Props {
   entries: Entry[]
   now: Date
   onAdd: (e: NewEntry) => Promise<void>
-  onLock: () => void
-  sync: SyncStatus
-  onSync: () => void
-  onConnect: (setupToken: string, name: string) => Promise<void>
   onSecurity: (action: SecurityAction, current: string, next: string) => Promise<void>
 }
 
-export function Home({ entries, now, onAdd, onLock, sync, onSync, onConnect, onSecurity }: Props) {
-  const [connecting, setConnecting] = useState(false)
+export function Home({ entries, now, onAdd, onSecurity }: Props) {
   const day = localDay(now)
   const schedule = scheduleFor(entries, day)
   const money = moneyLeft(entries, day.slice(0, 7))
   const byArea = columns(entries, day)
-  const dateLabel = now.toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })
 
   return (
-    <div className="app">
-      <header className="topbar">
-        <span className="brand">PRFC</span>
-        <span className="date muted">{dateLabel}</span>
-        <SyncButton status={sync} onClick={sync.state === 'off' ? () => setConnecting(true) : onSync} />
-        <button className="ghost" onClick={onLock}>Lock</button>
-      </header>
-      <ConnectDialog open={connecting} onClose={() => setConnecting(false)} onConnect={onConnect} />
-
-      <main className="home">
+    <main className="home">
         <section className="summary">
           <article className="card" aria-labelledby="today-title">
             <h2 id="today-title">Today</h2>
@@ -98,8 +82,7 @@ export function Home({ entries, now, onAdd, onLock, sync, onSync, onConnect, onS
         </section>
 
         <SecurityCard onChange={onSecurity} />
-      </main>
-    </div>
+    </main>
   )
 }
 

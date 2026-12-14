@@ -302,6 +302,87 @@ test('recovery code, new password, and the decoy board', async () => {
   assert.deepEqual(problems, []);
 });
 
+test('decisions cool then bind; bylaws close after the founding day (fake clock)', async () => {
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  await ctx.clock.install({ time: new Date('2026-12-15T20:00:00') });
+  const p = await ctx.newPage();
+  p.on('pageerror', (e) => problems.push(`decisions page: ${e.message}`));
+  await p.goto(BASE);
+  await p.getByLabel('Password', { exact: true }).fill(PASSWORD);
+  await p.getByLabel('Type it again').fill(PASSWORD);
+  await p.getByRole('button', { name: 'Create my board' }).click();
+  await p.getByLabel('I have written this code down and kept it safe.').check();
+  await p.getByRole('button', { name: 'Continue' }).click();
+  await unlock(p);
+
+  // Record, change (the appeal), add a point, withdraw another.
+  await p.getByRole('button', { name: 'Decisions' }).click();
+  await p.getByLabel('What was decided').fill('No lending money this month');
+  await p.getByLabel('Why').fill('Savings goal');
+  await p.getByRole('button', { name: 'Record decision' }).click();
+  const lending = p.getByRole('article', { name: 'No lending money this month' });
+  await lending.getByText('Binding from').waitFor();
+  await lending.getByRole('button', { name: 'Change' }).click();
+  await lending.getByLabel('What was decided').fill('Lend at most ₹2,000 this month');
+  await lending.getByRole('button', { name: 'Save change' }).click();
+  const capped = p.getByRole('article', { name: 'Lend at most ₹2,000 this month' });
+  await capped.getByText('Cooling', { exact: true }).waitFor();
+  await capped.getByLabel('Add a point for the evening discussion').fill('Cousin asked again today');
+  await capped.getByRole('button', { name: 'Add point' }).click();
+  await capped.getByText('Cousin asked again today').waitFor();
+
+  await p.getByLabel('What was decided').first().fill('Skip sweets on weekdays');
+  await p.getByRole('button', { name: 'Record decision' }).click();
+  const sweets = p.getByRole('article', { name: 'Skip sweets on weekdays' });
+  await sweets.getByRole('button', { name: 'Withdraw' }).click();
+  await sweets.getByRole('button', { name: 'Confirm withdraw' }).click();
+  await p.getByText('Closed decisions (1)').waitFor();
+
+  // Founding bylaws.
+  await p.getByRole('button', { name: 'Bylaws' }).click();
+  await p.getByLabel('Bylaw 1 — title').fill('Savings first');
+  await p.getByLabel('Text').fill('Save 20% of income before any spending.');
+  await p.getByRole('button', { name: 'Adopt bylaw 1' }).click();
+  await p.getByLabel('Bylaw 2 — title').fill('Sleep');
+  await p.getByLabel('Text').fill('Lights out by 23:30.');
+  await p.getByRole('button', { name: 'Adopt bylaw 2' }).click();
+  await p.getByRole('heading', { name: 'Sleep' }).waitFor();
+
+  // Rule of 3 on both new sections.
+  for (const [name, [width, height]] of Object.entries(VIEWPORTS)) {
+    await p.setViewportSize({ width, height });
+    for (const tab of ['Decisions', 'Bylaws']) {
+      await p.getByRole('button', { name: tab }).click();
+      assert.deepEqual(await check(`${name} ${tab}`, p), []);
+      await p.screenshot({ path: `${SHOTS}/${name}-${tab.toLowerCase()}.png`, fullPage: true });
+    }
+  }
+  await p.setViewportSize({ width: 1440, height: 900 });
+
+  // A day and a half later: the decision binds; the founding window has closed.
+  await p.clock.setSystemTime(new Date('2026-12-17T08:00:00'));
+  await p.getByRole('button', { name: 'Lock' }).click();
+  await unlock(p);
+  await p.getByRole('button', { name: 'Decisions' }).click();
+  const bound = p.getByRole('article', { name: 'Lend at most ₹2,000 this month' });
+  await bound.getByText('Binding', { exact: true }).waitFor();
+  assert.equal(await bound.getByRole('button', { name: 'Change' }).count(), 0, 'binding cannot be changed');
+  assert.equal(await bound.getByRole('button', { name: 'Withdraw' }).count(), 0, 'binding cannot be withdrawn');
+  await bound.getByText('Only the evening review can overturn it, after a discussion.').waitFor();
+  await bound.getByText('Cousin asked again today').waitFor();
+  await p.screenshot({ path: `${SHOTS}/desktop-decisions-binding.png`, fullPage: true });
+
+  await p.getByRole('button', { name: 'Bylaws' }).click();
+  await p.getByText('Bylaws change only in the monthly review.').waitFor();
+  assert.equal(await p.getByRole('button', { name: /Adopt bylaw/ }).count(), 0);
+
+  await bound.page().getByRole('button', { name: 'Decisions' }).click();
+  await bound.getByRole('button', { name: 'Mark completed' }).click();
+  await p.getByText('Closed decisions (2)').waitFor();
+  await ctx.close();
+  assert.deepEqual(problems, []);
+});
+
 async function openWith(password) {
   await page.getByRole('heading', { name: 'Open your board' }).waitFor();
   await page.getByLabel('Password').fill(password);
@@ -352,8 +433,8 @@ async function onTop(locator) {
 }
 
 /** No sideways scrolling, nothing past the edge, touch targets ≥ 44 px, text ≥ 14 px. */
-async function check(where) {
-  return page.evaluate(
+async function check(where, p = page) {
+  return p.evaluate(
     ({ where, MIN_FONT_PX, MIN_TARGET_PX }) => {
       const out = [];
       const vw = document.documentElement.clientWidth;
