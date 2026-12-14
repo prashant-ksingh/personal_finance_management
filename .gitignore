@@ -12,3 +12,10 @@ tools/claude-hooks/
 /RESUME.md
 /PROJECT_STATE.md
 /README.md
+/INTEGRITY_LOG.md
+/SETUP_CHECKLIST.md
+
+# Build output and secrets
+target/
+.env
+*.env

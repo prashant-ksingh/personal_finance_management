@@ -1,0 +1,20 @@
+[package]
+name = "prfc-crypto"
+description = "PRFC shared encryption core: one implementation for the server, the React page (WebAssembly) and the Flutter app."
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+chacha20poly1305 = { version = "0.10", features = ["std"] }
+argon2 = { version = "0.5", features = ["std", "zeroize"] }
+hkdf = "0.12"
+sha2 = "0.10"
+rand_core = { version = "0.6", features = ["getrandom"] }
+zeroize = { version = "1", features = ["derive"] }
+thiserror = "2"
+
+[dev-dependencies]
+hex = "0.4"
+serde_json = "1"
