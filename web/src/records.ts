@@ -20,6 +20,20 @@ export const KIND_LABEL: Record<Kind, string> = {
   budget: 'Budget',
 };
 
+/** Spending categories. Fixed, so reports and limits line up month to month. */
+export const CATEGORIES = ['food', 'transport', 'bills', 'family', 'health', 'work', 'shopping', 'other'] as const;
+export type Category = (typeof CATEGORIES)[number];
+export const CATEGORY_LABEL: Record<Category, string> = {
+  food: 'Food',
+  transport: 'Transport',
+  bills: 'Bills',
+  family: 'Family',
+  health: 'Health',
+  work: 'Work',
+  shopping: 'Shopping',
+  other: 'Other',
+};
+
 export interface Entry {
   id: string;
   /** Records are never changed: an edit is a new version. */
@@ -35,9 +49,18 @@ export interface Entry {
   time?: string;
   /** Whole paise, for spends and budgets. */
   amount?: number;
+  /** Spends: what it was for. */
+  category?: Category;
+  /** Spends: the board asks whether it was necessary. */
+  necessary?: boolean;
+  /** Spends: flagged as important. */
+  important?: boolean;
+  /** Spends that broke a limit: the reason given at the time. */
+  overReason?: string;
 }
 
-export type NewEntry = Pick<Entry, 'area' | 'kind' | 'text'> & { time?: string; amount?: number };
+export type NewEntry = Pick<Entry, 'area' | 'kind' | 'text'> &
+  Partial<Pick<Entry, 'time' | 'amount' | 'category' | 'necessary' | 'important' | 'overReason'>>;
 
 export const MAX_TEXT = 2000;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -52,6 +75,10 @@ export function newEntry(fields: NewEntry, now: Date, id: string): Entry {
   const e: Entry = { id, version: 1, created: now.toISOString(), day: localDay(now), area: fields.area, kind: fields.kind, text: fields.text };
   if (fields.time !== undefined) e.time = fields.time;
   if (fields.amount !== undefined) e.amount = fields.amount;
+  if (fields.category !== undefined) e.category = fields.category;
+  if (fields.necessary !== undefined) e.necessary = fields.necessary;
+  if (fields.important !== undefined) e.important = fields.important;
+  if (fields.overReason !== undefined) e.overReason = fields.overReason;
   return e;
 }
 
@@ -143,6 +170,10 @@ export function decodeEntry(bytes: Uint8Array, id: string, version: number): Ent
     (KINDS.includes(e.kind as (typeof KINDS)[number]) || e.kind === 'budget') &&
     typeof e.text === 'string' && e.text.length <= MAX_TEXT &&
     (e.time === undefined || (typeof e.time === 'string' && TIME.test(e.time))) &&
-    (e.amount === undefined || (Number.isSafeInteger(e.amount) && (e.amount as number) >= 0));
+    (e.amount === undefined || (Number.isSafeInteger(e.amount) && (e.amount as number) >= 0)) &&
+    (e.category === undefined || CATEGORIES.includes(e.category as Category)) &&
+    (e.necessary === undefined || typeof e.necessary === 'boolean') &&
+    (e.important === undefined || typeof e.important === 'boolean') &&
+    (e.overReason === undefined || (typeof e.overReason === 'string' && e.overReason.length <= MAX_TEXT));
   return ok ? (e as unknown as Entry) : null;
 }

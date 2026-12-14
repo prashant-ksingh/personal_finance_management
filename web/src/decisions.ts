@@ -6,6 +6,7 @@
 //   / Completed / Expired (after the end date). Points can be made any time while open.
 // Bylaws: change only in the monthly review; the founding bylaws while none exist.
 
+import { decodeLimit, type Limit } from './finance'
 import { AREAS, decodeEntry, localDay, MAX_TEXT, type Area, type Entry } from './records'
 
 export const COOLING_HOURS = [24, 48] as const
@@ -54,7 +55,7 @@ export interface Bylaw {
   status: 'in-force' | 'repealed'
 }
 
-export type BoardRecord = Entry | Decision | Point | Bylaw
+export type BoardRecord = Entry | Decision | Point | Bylaw | Limit
 
 export const MAX_TITLE = 200
 const DAY = /^\d{4}-\d{2}-\d{2}$/
@@ -243,6 +244,8 @@ export function decodeAny(bytes: Uint8Array, id: string, version: number): Board
         (v.status === 'in-force' || v.status === 'repealed')
       return ok ? (v as unknown as Bylaw) : null
     }
+    case 'limit':
+      return decodeLimit(v)
     default:
       return null
   }

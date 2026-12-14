@@ -75,14 +75,30 @@ async function waitForServer(url) {
   throw new Error(`${url} did not start`);
 }
 
-async function add({ text, area, kind, time, amount }) {
-  await page.getByLabel('What happened, or what is next').fill(text);
-  await page.getByLabel('Area', { exact: true }).selectOption(area);
-  await page.getByLabel('Type', { exact: true }).selectOption(kind);
-  if (time) await page.getByLabel('Time', { exact: true }).fill(time);
-  if (amount) await page.getByLabel('Amount (₹)').fill(amount);
-  await page.getByRole('button', { name: 'Add', exact: true }).click();
-  await page.getByText(text, { exact: true }).first().waitFor();
+async function add({ text, area, kind, time, amount, category, necessary }, p = page) {
+  await p.getByLabel('What happened, or what is next').fill(text);
+  await p.getByLabel('Area', { exact: true }).selectOption(area);
+  await p.getByLabel('Type', { exact: true }).selectOption(kind);
+  if (time) await p.getByLabel('Time', { exact: true }).fill(time);
+  if (amount) await p.getByLabel('Amount (₹)').fill(amount);
+  if (category) await p.getByLabel('For', { exact: true }).selectOption(category);
+  if (necessary) await p.getByLabel('Necessary?').selectOption(necessary);
+  await p.getByRole('button', { name: 'Add', exact: true }).click();
+  await p.locator('.columns').getByText(text, { exact: true }).first().waitFor();
+}
+
+/** A new browser with a new board, opened. */
+async function freshBoard(ctx) {
+  const p = await ctx.newPage();
+  p.on('pageerror', (e) => problems.push(`fresh board: ${e.message}`));
+  await p.goto(BASE);
+  await p.getByLabel('Password', { exact: true }).fill(PASSWORD);
+  await p.getByLabel('Type it again').fill(PASSWORD);
+  await p.getByRole('button', { name: 'Create my board' }).click();
+  await p.getByLabel('I have written this code down and kept it safe.').check();
+  await p.getByRole('button', { name: 'Continue' }).click();
+  await unlock(p);
+  return p;
 }
 
 test('first evening: set up, keep the code, write, lock, reopen', async () => {
@@ -118,7 +134,7 @@ test('first evening: set up, keep the code, write, lock, reopen', async () => {
   await page.getByRole('button', { name: 'Set budget' }).click();
   await add({ text: 'Team standup', area: 'professional', kind: 'schedule', time: '09:30' });
   await add({ text: 'Evening walk', area: 'personal', kind: 'schedule', time: '19:00' });
-  await add({ text: 'Lunch with client', area: 'both', kind: 'spend', amount: '1250.50' });
+  await add({ text: 'Lunch with client', area: 'both', kind: 'spend', amount: '1250.50', category: 'food', necessary: 'yes' });
   await add({ text: 'Call the accountant about advance tax', area: 'professional', kind: 'task' });
 
   assert.equal(await page.locator('.money .big').textContent(), '₹18,749.50');
@@ -379,6 +395,67 @@ test('decisions cool then bind; bylaws close after the founding day (fake clock)
   await bound.page().getByRole('button', { name: 'Decisions' }).click();
   await bound.getByRole('button', { name: 'Mark completed' }).click();
   await p.getByText('Closed decisions (2)').waitFor();
+  await ctx.close();
+  assert.deepEqual(problems, []);
+});
+
+test('money: limits, the board objects to a broken limit, a reason is recorded', async () => {
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const p = await freshBoard(ctx);
+
+  await p.getByLabel('Monthly budget (₹)').fill('5000');
+  await p.getByRole('button', { name: 'Set budget' }).click();
+  await add({ text: 'Groceries', area: 'personal', kind: 'spend', amount: '300', category: 'food', necessary: 'yes' }, p);
+
+  // A spend must say what it was for and whether it was necessary.
+  await p.getByLabel('What happened, or what is next').fill('Snacks');
+  await p.getByLabel('Amount (₹)').fill('40');
+  await p.getByRole('button', { name: 'Add', exact: true }).click();
+  await p.getByText('Choose what the money was for.').waitFor();
+  await p.getByLabel('For', { exact: true }).selectOption('food');
+  await p.getByRole('button', { name: 'Add', exact: true }).click();
+  await p.getByText('Was it necessary? Choose yes or no.').waitFor();
+  await p.getByLabel('Necessary?').selectOption('no');
+  await p.getByRole('button', { name: 'Add', exact: true }).click();
+  await p.locator('.columns').getByText('Snacks', { exact: true }).waitFor();
+
+  await p.getByRole('button', { name: 'Money' }).click();
+  await p.getByLabel('Limit for').selectOption('food');
+  await p.getByLabel('Per month (₹)').fill('500');
+  await p.getByRole('button', { name: 'Set limit' }).click();
+  await p.getByRole('cell', { name: '₹500', exact: true }).waitFor();
+
+  // Breaking the limit: the board objects; nothing is saved without a reason.
+  await p.getByRole('button', { name: 'Today' }).click();
+  await p.getByLabel('What happened, or what is next').fill('Dinner out');
+  await p.getByLabel('Type', { exact: true }).selectOption('spend');
+  await p.getByLabel('Amount (₹)').fill('250');
+  await p.getByLabel('For', { exact: true }).selectOption('food');
+  await p.getByLabel('Necessary?').selectOption('no');
+  await p.getByLabel('Important').check();
+  await p.getByRole('button', { name: 'Add', exact: true }).click();
+  await p.getByText('Over the Food limit by ₹90.').waitFor();
+  await p.getByRole('button', { name: 'Add', exact: true }).click();
+  assert.equal(await p.locator('.columns').getByText('Dinner out', { exact: true }).count(), 0, 'not saved without a reason');
+  await p.screenshot({ path: `${SHOTS}/desktop-pushback.png` });
+  await p.getByLabel('Why is this spend needed?').fill('Friend’s birthday');
+  await p.getByRole('button', { name: 'Add', exact: true }).click();
+  await p.locator('.columns').getByText('Dinner out', { exact: true }).waitFor();
+
+  await p.getByRole('button', { name: 'Money' }).click();
+  assert.equal(await p.locator('.money .big').textContent(), '₹4,410');
+  await p.getByText('Over a limit — reason: Friend’s birthday').waitFor();
+  assert.equal(await p.locator('td.over').textContent(), '−₹90');
+
+  for (const [name, [width, height]] of Object.entries(VIEWPORTS)) {
+    await p.setViewportSize({ width, height });
+    assert.deepEqual(await check(`${name} money`, p), []);
+    await p.screenshot({ path: `${SHOTS}/${name}-money.png`, fullPage: true });
+    await p.getByRole('button', { name: 'Today' }).click();
+    await p.getByLabel('Type', { exact: true }).selectOption('spend');
+    assert.deepEqual(await check(`${name} spend input`, p), []);
+    await p.getByRole('button', { name: 'Money' }).click();
+  }
   await ctx.close();
   assert.deepEqual(problems, []);
 });

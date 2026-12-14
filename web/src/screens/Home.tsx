@@ -2,6 +2,8 @@ import { useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import {
   AREA_LABEL,
   AREAS,
+  CATEGORIES,
+  CATEGORY_LABEL,
   columns,
   formatRupees,
   KIND_LABEL,
@@ -12,20 +14,23 @@ import {
   parseRupees,
   scheduleFor,
   type Area,
+  type Category,
   type Entry,
   type Kind,
   type NewEntry,
 } from '../records'
+import { overLimits, type Limit } from '../finance'
 import { SecurityCard, type SecurityAction } from './Security'
 
 interface Props {
   entries: Entry[]
+  limits: Limit[]
   now: Date
   onAdd: (e: NewEntry) => Promise<void>
   onSecurity: (action: SecurityAction, current: string, next: string) => Promise<void>
 }
 
-export function Home({ entries, now, onAdd, onSecurity }: Props) {
+export function Home({ entries, limits, now, onAdd, onSecurity }: Props) {
   const day = localDay(now)
   const schedule = scheduleFor(entries, day)
   const money = moneyLeft(entries, day.slice(0, 7))
@@ -57,7 +62,7 @@ export function Home({ entries, now, onAdd, onSecurity }: Props) {
           </article>
         </section>
 
-        <Composer onAdd={onAdd} />
+        <Composer onAdd={onAdd} check={(s) => overLimits(entries, limits, day.slice(0, 7), s)} />
 
         <section className="columns" aria-label="Today by area">
           {AREAS.map((a) => (
@@ -123,12 +128,17 @@ function Money({ money, onSetBudget }: { money: ReturnType<typeof moneyLeft>; on
 }
 
 /** One input box; area, type, time and amount switch inside it, like choosing a model in a chat box. */
-function Composer({ onAdd }: { onAdd: (e: NewEntry) => Promise<void> }) {
+function Composer({ onAdd, check }: { onAdd: (e: NewEntry) => Promise<void>; check: (s: { category: Category; amount: number }) => string[] }) {
   const [area, setArea] = useState<Area>('both')
   const [kind, setKind] = useState<Exclude<Kind, 'budget'>>('note')
   const [text, setText] = useState('')
   const [time, setTime] = useState('')
   const [amount, setAmount] = useState('')
+  const [category, setCategory] = useState<Category | ''>('')
+  const [necessary, setNecessary] = useState<'' | 'yes' | 'no'>('')
+  const [important, setImportant] = useState(false)
+  const [warnings, setWarnings] = useState<string[]>([])
+  const [reason, setReason] = useState('')
   const [error, setError] = useState('')
   const form = useRef<HTMLFormElement>(null)
 
@@ -145,7 +155,19 @@ function Composer({ onAdd }: { onAdd: (e: NewEntry) => Promise<void> }) {
     if (kind === 'spend') {
       const paise = parseRupees(amount)
       if (paise === null) return setError('Enter the amount in rupees, like 250 or 99.50.')
+      if (!category) return setError('Choose what the money was for.')
+      if (!necessary) return setError('Was it necessary? Choose yes or no.')
       entry.amount = paise
+      entry.category = category
+      entry.necessary = necessary === 'yes'
+      if (important) entry.important = true
+      // The board pushes back: a spend that breaks a limit needs a reason.
+      const broken = check({ category, amount: paise })
+      if (broken.length) {
+        setWarnings(broken)
+        if (!reason.trim()) return setError('')
+        entry.overReason = reason.trim()
+      }
     }
     setError('')
     try {
@@ -153,6 +175,11 @@ function Composer({ onAdd }: { onAdd: (e: NewEntry) => Promise<void> }) {
       setText('')
       setTime('')
       setAmount('')
+      setCategory('')
+      setNecessary('')
+      setImportant(false)
+      setWarnings([])
+      setReason('')
     } catch {
       setError('It was not saved. Try again.')
     }
@@ -197,13 +224,44 @@ function Composer({ onAdd }: { onAdd: (e: NewEntry) => Promise<void> }) {
           </span>
         )}
         {kind === 'spend' && (
-          <span className="pill">
-            <label htmlFor="entry-amount">Amount (₹)</label>
-            <input id="entry-amount" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0" />
-          </span>
+          <>
+            <span className="pill">
+              <label htmlFor="entry-amount">Amount (₹)</label>
+              <input id="entry-amount" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0" />
+            </span>
+            <span className="pill">
+              <label htmlFor="entry-category">For</label>
+              <select id="entry-category" value={category} onChange={(e) => setCategory(e.target.value as Category | '')}>
+                <option value="">Choose…</option>
+                {CATEGORIES.map((c) => <option key={c} value={c}>{CATEGORY_LABEL[c]}</option>)}
+              </select>
+            </span>
+            <span className="pill">
+              <label htmlFor="entry-necessary">Necessary?</label>
+              <select id="entry-necessary" value={necessary} onChange={(e) => setNecessary(e.target.value as '' | 'yes' | 'no')}>
+                <option value="">Choose…</option>
+                <option value="yes">Yes</option>
+                <option value="no">No</option>
+              </select>
+            </span>
+            <label className="check pill-check">
+              <input type="checkbox" checked={important} onChange={(e) => setImportant(e.target.checked)} />
+              <span>Important</span>
+            </label>
+          </>
         )}
         <button className="primary">Add</button>
       </div>
+      {warnings.length > 0 && kind === 'spend' && (
+        <div className="pushback" role="alert">
+          <p><strong>The board objects.</strong> {warnings.join(' ')}</p>
+          <label>
+            Why is this spend needed?
+            <textarea rows={2} maxLength={MAX_TEXT} value={reason} onChange={(e) => setReason(e.target.value)} />
+          </label>
+          <p className="muted">It will be recorded with your reason. Press Add again to record it.</p>
+        </div>
+      )}
       {error && <p role="alert" className="error">{error}</p>}
     </form>
   )
