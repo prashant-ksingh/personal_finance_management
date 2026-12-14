@@ -779,6 +779,62 @@ test('export: CSV zip with names hidden, and a locked file that opens only with 
   assert.deepEqual(problems, []);
 });
 
+test('reports: graphs with readouts and tables, over-limit in words, print view makes a PDF', async () => {
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  await ctx.clock.install({ time: new Date('2026-12-17T20:00:00') });
+  const p = await freshBoard(ctx);
+  await add({ text: 'Groceries', area: 'personal', kind: 'spend', amount: '400', category: 'food', necessary: 'yes' }, p);
+  await add({ text: 'Cab', area: 'professional', kind: 'spend', amount: '250', category: 'transport', necessary: 'no' }, p);
+  await p.getByRole('button', { name: 'Money' }).click();
+  await p.getByLabel('Limit for').selectOption('food');
+  await p.getByLabel('Per month (₹)').fill('300');
+  await p.getByRole('button', { name: 'Set limit' }).click();
+  await p.getByRole('cell', { name: '₹300', exact: true }).waitFor();
+  await p.getByRole('button', { name: 'Health' }).click();
+  for (const [what, amount, day] of [['walk', '7000', '2026-12-15'], ['weight', '80.2', '2026-12-01'], ['weight', '79.4', '2026-12-16']]) {
+    await p.getByLabel(/^What/).selectOption(what);
+    await p.getByLabel(/^Amount \(/).fill(amount);
+    await p.getByLabel('Day', { exact: true }).fill(day);
+    await p.getByRole('button', { name: 'Log it' }).click();
+    await p.locator('.spends').getByText(day === '2026-12-15' ? '7,000 steps' : `${amount} kg`, { exact: true }).waitFor();
+  }
+
+  await p.getByRole('button', { name: 'Reports' }).click();
+  const spendChart = p.getByRole('figure').filter({ hasText: 'Spending by month' });
+  await spendChart.locator('.readout').getByText('Dec: ₹650').waitFor();
+  await spendChart.getByRole('listitem', { name: 'Nov: ₹0' }).hover();
+  await spendChart.locator('.readout').getByText('Nov: ₹0').waitFor();
+  const cats = p.getByRole('figure').filter({ hasText: 'By category' });
+  await cats.getByText('Over by ₹100').waitFor();
+  await cats.getByText('Table').click();
+  await cats.getByRole('cell', { name: 'Food: ₹400 of ₹300 limit' }).waitFor();
+  const weight = p.getByRole('figure').filter({ hasText: 'Weight, last 90 days' });
+  await weight.locator('.line-ends').getByText('1 Dec: 80.2 kg').waitFor();
+  await weight.locator('.line-ends').getByText('16 Dec: 79.4 kg').waitFor();
+  await p.getByRole('figure').filter({ hasText: 'Steps a day, by week' }).locator('.readout').getByText('14 Dec: 1,750').waitFor();
+
+  for (const [name, [width, height]] of Object.entries(VIEWPORTS)) {
+    await p.setViewportSize({ width, height });
+    await p.evaluate(() => window.scrollTo(0, 0));
+    assert.deepEqual(await check(`${name} report`, p), []);
+    await p.screenshot({ path: `${SHOTS}/${name}-report.png`, fullPage: true });
+  }
+
+  // The print view: only the report, and it makes a real PDF.
+  await p.setViewportSize({ width: 1440, height: 900 });
+  await p.emulateMedia({ media: 'print' });
+  assert.equal(await p.locator('.topbar').isVisible(), false);
+  assert.equal(await p.getByRole('heading', { name: 'Export' }).isVisible(), false);
+  assert.equal(await p.getByRole('button', { name: 'Print or save as PDF' }).isVisible(), false);
+  const EXPORTS = join(SHOTS, '..', 'exports');
+  mkdirSync(EXPORTS, { recursive: true });
+  const pdf = await p.pdf({ path: join(EXPORTS, 'report-e2e.pdf'), format: 'A4', printBackground: true });
+  assert.ok(pdf.subarray(0, 5).toString() === '%PDF-' && pdf.length > 10_000, `a real PDF (${pdf.length} bytes)`);
+  await p.emulateMedia({ media: 'screen' });
+  await ctx.close();
+  assert.deepEqual(problems, []);
+});
+
 async function openWith(password) {
   await page.getByRole('heading', { name: 'Open your board' }).waitFor();
   await page.getByLabel('Password').fill(password);

@@ -1,5 +1,11 @@
 import { useState, type FormEvent } from 'react'
-import type { BoardRecord } from '../decisions'
+import { latest, type BoardRecord } from '../decisions'
+import { byCategory, currentLimits, necessity, type Limit } from '../finance'
+import type { HealthLog } from '../health'
+import { expectedProgress, isBehind, type Project } from '../projects'
+import { monthlySpend, weeklySteps, weightSeries } from '../reports'
+import { CATEGORY_LABEL, formatRupees, moneyLeft, type Category, type Entry } from '../records'
+import { BarChart, LineChart, RowChart } from './Charts'
 import { buildTables, lockExport, MIN_EXPORT_PASSWORD, SECTION_LABEL, SECTIONS, toCsv, toJson, toMarkdown, zip, type Section } from '../export'
 import { AREA_LABEL, AREAS, localDay, type Area } from '../records'
 
@@ -25,8 +31,96 @@ function download(data: BlobPart, name: string, type: string) {
 export function Reports({ records, now }: Props) {
   return (
     <main className="home">
-      <ExportForm records={records} now={now} />
+      <Report records={records} now={now} />
+      <div className="no-print">
+        <ExportForm records={records} now={now} />
+      </div>
     </main>
+  )
+}
+
+const of = <T,>(records: BoardRecord[], type: string) => records.filter((r) => 'type' in r && r.type === type) as T[]
+const niceDay = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })
+
+function Report({ records, now }: Props) {
+  const entries = records.filter((r): r is Entry => !('type' in r))
+  const month = localDay(now).slice(0, 7)
+  const monthName = now.toLocaleDateString('en-IN', { month: 'long', year: 'numeric' })
+  const money = moneyLeft(entries, month)
+  const need = necessity(entries, month)
+  const spent = byCategory(entries, month)
+  const limit = currentLimits(of<Limit>(records, 'limit'))
+  const cats = (Object.keys({ ...spent, ...limit }) as Category[]).sort((a, b) => (spent[b] ?? 0) - (spent[a] ?? 0))
+  const health = of<HealthLog>(records, 'health')
+  const projects = latest(of<Project>(records, 'project')).filter((p) => p.status === 'active')
+
+  return (
+    <section className="report stack" aria-labelledby="report-title">
+      <div className="report-head">
+        <h2 id="report-title" className="report-title">Report — {monthName}</h2>
+        <button className="ghost no-print" onClick={() => window.print()}>Print or save as PDF</button>
+      </div>
+      <div className="summary health-summary">
+        <article className="card">
+          <h2>Spent this month</h2>
+          <p className="big">{formatRupees(money.spent)}</p>
+          <p className="muted">{money.left === null ? 'No budget set' : `${formatRupees(money.left)} left of ${formatRupees(money.budget!)}`}</p>
+        </article>
+        <article className="card">
+          <h2>Not necessary</h2>
+          <p className="big">{formatRupees(need.notNecessary)}</p>
+          <p className="muted">Necessary {formatRupees(need.necessary)}</p>
+        </article>
+      </div>
+      <div className="charts">
+        <BarChart
+          title="Spending by month"
+          head={['Month', 'Spent']}
+          bars={monthlySpend(entries, now).map((m) => ({ key: m.month, label: m.label, value: m.paise, text: `${m.label}: ${formatRupees(m.paise)}` }))}
+        />
+        {cats.length > 0 && (
+          <RowChart
+            title={`By category — ${monthName}`}
+            head={['Category', 'Spent']}
+            rows={cats.map((c) => {
+              const s = spent[c] ?? 0
+              const l = limit[c]
+              const over = l !== undefined && s > l
+              return {
+                key: c,
+                label: CATEGORY_LABEL[c],
+                value: s,
+                mark: l,
+                markName: 'Limit',
+                text: `${CATEGORY_LABEL[c]}: ${formatRupees(s)}${l !== undefined ? ` of ${formatRupees(l)} limit` : ''}`,
+                flag: over ? `Over by ${formatRupees(s - l!)}` : undefined,
+              }
+            })}
+          />
+        )}
+        <BarChart
+          title="Steps a day, by week"
+          head={['Week of', 'Steps a day']}
+          bars={weeklySteps(health, now).map((w) => ({ key: w.week, label: niceDay(w.week), value: w.stepsPerDay, text: `${niceDay(w.week)}: ${w.stepsPerDay.toLocaleString('en-IN')}` }))}
+        />
+        <LineChart
+          title="Weight, last 90 days"
+          head={['Day', 'Weight']}
+          points={weightSeries(health, now).map((p) => ({ key: p.day, label: niceDay(p.day), value: p.kg, text: `${niceDay(p.day)}: ${p.kg} kg` }))}
+        />
+        {projects.length > 0 && (
+          <RowChart
+            title="Projects — progress against where they should be"
+            head={['Project', 'Progress']}
+            max={100}
+            rows={projects.map((p) => {
+              const e = expectedProgress(p, now)
+              return { key: p.id, label: p.name, value: p.progress, mark: e, markName: 'Expected by today', text: `${p.name}: ${p.progress}% (expected about ${e}%)`, flag: isBehind(p, now) ? 'Behind' : undefined }
+            })}
+          />
+        )}
+      </div>
+    </section>
   )
 }
 
