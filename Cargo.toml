@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/prfc-crypto", "backend"]
+members = ["crates/prfc-crypto", "crates/prfc-crypto-wasm", "backend", "app/rust"]
 
 [workspace.package]
 edition = "2021"

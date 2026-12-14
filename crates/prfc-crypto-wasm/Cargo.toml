@@ -1,0 +1,15 @@
+[package]
+name = "prfc-crypto-wasm"
+description = "prfc-crypto for the React website, compiled to WebAssembly. Keys stay inside WebAssembly memory."
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+prfc-crypto = { path = "../prfc-crypto" }
+wasm-bindgen = "0.2"
+getrandom = { version = "0.2", features = ["js"] }

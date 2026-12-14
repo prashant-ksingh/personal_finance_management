@@ -22,6 +22,9 @@ use rand_core::{OsRng, RngCore};
 use sha2::{Digest, Sha256};
 use zeroize::{Zeroize, ZeroizeOnDrop};
 
+mod vault;
+pub use vault::{check_envelope_format, slot_offsets, UnlockedVault, VaultHeader, HEADER_LEN};
+
 /// Version byte at the start of every envelope.
 pub const FORMAT_VERSION: u8 = 1;
 pub const KEY_LEN: usize = 32;
@@ -54,6 +57,10 @@ pub enum CryptoError {
     BadRecoveryCode,
     #[error("this key slot is not of that kind")]
     WrongSlotKind,
+    #[error("the decoy password must differ from the real one")]
+    DecoyMatchesReal,
+    #[error("both vaults must use the same key-derivation parameters")]
+    ParamsMismatch,
 }
 
 pub type Result<T> = std::result::Result<T, CryptoError>;

@@ -7,7 +7,7 @@ use prfc_server::{app, AppState};
 use tower::ServiceExt;
 
 async fn get(path: &str) -> axum::response::Response {
-    app(AppState { db: None })
+    app(AppState::new(None, Default::default()))
         .oneshot(Request::builder().uri(path).body(Body::empty()).unwrap())
         .await
         .unwrap()

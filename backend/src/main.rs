@@ -1,7 +1,13 @@
-//! PRFC server entry point. Config from the environment:
-//! PORT (default 8080), DATABASE_URL (optional; migrations run at start).
+//! PRFC server entry point. Settings from the environment:
+//! - PORT (default 8080)
+//! - DATABASE_URL (optional; migrations run at start)
+//! - PRFC_SETUP_TOKEN (one-time token to create the first device)
+//! - PRFC_WEB_ORIGIN (the PRFC website, e.g. https://prfc.example)
+//! - PRFC_TRUST_PROXY=1 behind Railway's proxy
 
-use prfc_server::{app, AppState, MIGRATOR};
+use std::net::SocketAddr;
+
+use prfc_server::{app, AppState, Config, MIGRATOR};
 use sqlx::postgres::PgPoolOptions;
 
 #[tokio::main]
@@ -28,16 +34,30 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     };
 
+    let env = |k: &str| std::env::var(k).ok().filter(|v| !v.is_empty());
+    let setup_token = env("PRFC_SETUP_TOKEN");
+    if setup_token.as_deref().is_some_and(|t| t.len() < 24) {
+        return Err("PRFC_SETUP_TOKEN must be at least 24 characters".into());
+    }
+    let config = Config {
+        setup_token,
+        web_origin: env("PRFC_WEB_ORIGIN"),
+        trust_proxy: env("PRFC_TRUST_PROXY").as_deref() == Some("1"),
+    };
+
     let port: u16 = std::env::var("PORT")
         .ok()
         .and_then(|p| p.parse().ok())
         .unwrap_or(8080);
     let listener = tokio::net::TcpListener::bind(("0.0.0.0", port)).await?;
     tracing::info!("listening on port {port}");
-    axum::serve(listener, app(AppState { db }))
-        .with_graceful_shutdown(async {
-            let _ = tokio::signal::ctrl_c().await;
-        })
-        .await?;
+    axum::serve(
+        listener,
+        app(AppState::new(db, config)).into_make_service_with_connect_info::<SocketAddr>(),
+    )
+    .with_graceful_shutdown(async {
+        let _ = tokio::signal::ctrl_c().await;
+    })
+    .await?;
     Ok(())
 }

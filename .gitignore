@@ -19,3 +19,5 @@ tools/claude-hooks/
 target/
 .env
 *.env
+# Generated WebAssembly package (rebuilt from source)
+crates/prfc-crypto-wasm/pkg/
