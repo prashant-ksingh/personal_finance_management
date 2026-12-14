@@ -3,6 +3,7 @@ import { ApiError, httpApi, linkStore, SERVER, setupFirstDevice, type ServerLink
 import { watchForLock } from './lock'
 import type { BoardRecord, Bylaw, Decision, Point } from './decisions'
 import type { Limit } from './finance'
+import type { Project } from './projects'
 import { newEntry, type Entry, type NewEntry } from './records'
 import { headerStore, openIdbStore, type RecordStore } from './store'
 import { syncOnce } from './sync'
@@ -12,6 +13,7 @@ import { Bylaws } from './screens/Bylaws'
 import { Decisions } from './screens/Decisions'
 import { Home } from './screens/Home'
 import { Money } from './screens/Money'
+import { Projects } from './screens/Projects'
 import { Shell, type View } from './screens/Shell'
 import { NewPassword } from './screens/NewPassword'
 import { type SecurityAction } from './screens/Security'
@@ -213,6 +215,7 @@ export default function App() {
         <Shell view={view} onView={setView} now={now} sync={link ? sync : { state: 'off' }} onSync={() => void runSync()} onConnect={connect} onLock={lock}>
           {view === 'home' && <Home entries={records.filter(isEntry)} limits={records.filter(isType<Limit>('limit'))} now={now} onAdd={add} onSecurity={changeSecurity} />}
           {view === 'money' && <Money entries={records.filter(isEntry)} limits={records.filter(isType<Limit>('limit'))} now={now} onSave={save} />}
+          {view === 'projects' && <Projects projects={records.filter(isType<Project>('project'))} now={now} onSave={save} />}
           {view === 'decisions' && <Decisions decisions={records.filter(isType<Decision>('decision'))} points={records.filter(isType<Point>('point'))} now={now} onSave={save} />}
           {view === 'bylaws' && <Bylaws bylaws={records.filter(isType<Bylaw>('bylaw'))} now={now} onSave={save} />}
         </Shell>

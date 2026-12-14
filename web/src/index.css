@@ -554,6 +554,42 @@ h3 {
   gap: 0.75rem;
 }
 
+.project {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.project.behind {
+  border-left: 4px solid var(--danger);
+}
+
+.status.behind {
+  color: var(--danger);
+}
+
+.bar {
+  position: relative;
+  height: 0.75rem;
+  border-radius: 999px;
+  background: var(--line);
+  overflow: visible;
+}
+
+.bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--accent);
+}
+
+.bar-mark {
+  position: absolute;
+  top: -0.25rem;
+  width: 2px;
+  height: 1.25rem;
+  background: var(--text);
+  transform: translateX(-1px);
+}
+
 .pill-check {
   font-size: 0.875rem;
   color: var(--muted);
@@ -684,9 +720,13 @@ h3 {
     gap: 0;
   }
 
-  /* Every tab in sight on a phone: they share the width. */
+  /* Every tab in sight on a phone: a grid of four per row, no sideways strip. */
+  .tabs {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
   .tab {
-    flex: 1 1 0;
     min-width: 0;
     padding-inline: 0.25rem;
   }

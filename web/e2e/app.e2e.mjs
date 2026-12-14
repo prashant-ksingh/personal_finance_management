@@ -460,6 +460,49 @@ test('money: limits, the board objects to a broken limit, a reason is recorded',
   assert.deepEqual(problems, []);
 });
 
+test('projects: behind is named, an update that stays behind needs a reason', async () => {
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  await ctx.clock.install({ time: new Date('2026-12-15T10:00:00') });
+  const p = await freshBoard(ctx);
+  await p.getByRole('button', { name: 'Projects' }).click();
+
+  const addProject = async (name, start, due) => {
+    await p.getByLabel('Name', { exact: true }).fill(name);
+    await p.getByLabel('Start', { exact: true }).fill(start);
+    await p.getByLabel('Due', { exact: true }).fill(due);
+    await p.getByRole('button', { name: 'Add project' }).click();
+    await p.getByRole('article', { name }).waitFor();
+  };
+  await addProject('PRFC v1.0', '2026-12-13', '2026-12-23');
+  const prfc = p.getByRole('article', { name: 'PRFC v1.0' });
+  await prfc.getByText('At 0%; should be about 20%.').waitFor();
+
+  await prfc.getByLabel('Progress (%)').fill('5');
+  await prfc.getByRole('button', { name: 'Update' }).click();
+  await prfc.getByText('It is still behind. Say why before saving.').waitFor();
+  await prfc.getByLabel('Why is it behind?').fill('The interview took two days');
+  await prfc.getByRole('button', { name: 'Update' }).click();
+  await prfc.getByText('Reason given: The interview took two days').waitFor();
+
+  await prfc.getByLabel('Progress (%)').fill('30');
+  await prfc.getByRole('button', { name: 'Update' }).click();
+  await prfc.getByText('On track', { exact: true }).waitFor();
+
+  await addProject('Gym three times a week', '2026-12-01', '2026-12-31');
+  await p.getByText('Behind: 1.').waitFor();
+
+  for (const [name, [width, height]] of Object.entries(VIEWPORTS)) {
+    await p.setViewportSize({ width, height });
+    assert.deepEqual(await check(`${name} projects`, p), []);
+    await p.screenshot({ path: `${SHOTS}/${name}-projects.png`, fullPage: true });
+  }
+  await p.setViewportSize({ width: 1440, height: 900 });
+  await prfc.getByRole('button', { name: 'Pause' }).click();
+  await p.getByText('Paused and done (1)').waitFor();
+  await ctx.close();
+  assert.deepEqual(problems, []);
+});
+
 async function openWith(password) {
   await page.getByRole('heading', { name: 'Open your board' }).waitFor();
   await page.getByLabel('Password').fill(password);

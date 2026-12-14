@@ -7,6 +7,7 @@
 // Bylaws: change only in the monthly review; the founding bylaws while none exist.
 
 import { decodeLimit, type Limit } from './finance'
+import { decodeProject, type Project } from './projects'
 import { AREAS, decodeEntry, localDay, MAX_TEXT, type Area, type Entry } from './records'
 
 export const COOLING_HOURS = [24, 48] as const
@@ -55,7 +56,7 @@ export interface Bylaw {
   status: 'in-force' | 'repealed'
 }
 
-export type BoardRecord = Entry | Decision | Point | Bylaw | Limit
+export type BoardRecord = Entry | Decision | Point | Bylaw | Limit | Project
 
 export const MAX_TITLE = 200
 const DAY = /^\d{4}-\d{2}-\d{2}$/
@@ -246,6 +247,8 @@ export function decodeAny(bytes: Uint8Array, id: string, version: number): Board
     }
     case 'limit':
       return decodeLimit(v)
+    case 'project':
+      return decodeProject(v)
     default:
       return null
   }
