@@ -556,6 +556,47 @@ test('people: last contact, keep in touch, helping against a binding decision ne
   assert.deepEqual(problems, []);
 });
 
+test('health: logs, weekly summary, targets and where the week falls short', async () => {
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  await ctx.clock.install({ time: new Date('2026-12-17T21:00:00') }); // a Thursday
+  const p = await freshBoard(ctx);
+  await p.getByRole('button', { name: 'Health' }).click();
+
+  const logIt = async (what, amount, day) => {
+    await p.getByLabel(/^What/).selectOption(what);
+    await p.getByLabel(/^Amount \(/).fill(amount);
+    await p.getByLabel('Day', { exact: true }).fill(day);
+    await p.getByRole('button', { name: 'Log it' }).click();
+  };
+  await logIt('workout', '0', '2026-12-15');
+  await p.getByText('Workout: enter 1 to 600 minutes.').waitFor();
+  await logIt('workout', '45', '2026-12-15');
+  await logIt('walk', '6000', '2026-12-16');
+  await logIt('sleep', '6.5', '2026-12-16');
+  await logIt('weight', '78.4', '2026-12-17');
+  await p.locator('.big', { hasText: '78.4 kg' }).waitFor();
+  await p.locator('.spends').getByText('78.4 kg', { exact: true }).waitFor();
+
+  await p.getByLabel(/^Target/).selectOption('workouts');
+  await p.getByLabel('Amount', { exact: true }).fill('3');
+  await p.getByRole('button', { name: 'Set target' }).click();
+  await p.getByText('Workouts: 1 of 3 this week.').waitFor();
+  await p.getByLabel(/^Target/).selectOption('sleepHours');
+  await p.getByLabel('Amount', { exact: true }).fill('7');
+  await p.getByRole('button', { name: 'Set target' }).click();
+  await p.getByText('Sleep: 6.5 hours a night; target 7.').waitFor();
+  await p.getByText('1,500', { exact: true }).waitFor(); // 6,000 steps over 4 days
+
+  for (const [name, [width, height]] of Object.entries(VIEWPORTS)) {
+    await p.setViewportSize({ width, height });
+    await p.evaluate(() => window.scrollTo(0, 0));
+    assert.deepEqual(await check(`${name} health`, p), []);
+    await p.screenshot({ path: `${SHOTS}/${name}-health.png`, fullPage: true });
+  }
+  await ctx.close();
+  assert.deepEqual(problems, []);
+});
+
 async function openWith(password) {
   await page.getByRole('heading', { name: 'Open your board' }).waitFor();
   await page.getByLabel('Password').fill(password);

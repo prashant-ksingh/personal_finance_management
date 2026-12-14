@@ -7,6 +7,7 @@
 // Bylaws: change only in the monthly review; the founding bylaws while none exist.
 
 import { decodeLimit, type Limit } from './finance'
+import { decodeHealthLog, decodeHealthTarget, type HealthLog, type HealthTarget } from './health'
 import { decodeContact, decodePerson, type Contact, type Person } from './people'
 import { decodeProject, type Project } from './projects'
 import { AREAS, decodeEntry, localDay, MAX_TEXT, type Area, type Entry } from './records'
@@ -59,7 +60,7 @@ export interface Bylaw {
   status: 'in-force' | 'repealed'
 }
 
-export type BoardRecord = Entry | Decision | Point | Bylaw | Limit | Project | Person | Contact
+export type BoardRecord = Entry | Decision | Point | Bylaw | Limit | Project | Person | Contact | HealthLog | HealthTarget
 
 export const MAX_TITLE = 200
 const DAY = /^\d{4}-\d{2}-\d{2}$/
@@ -259,6 +260,10 @@ export function decodeAny(bytes: Uint8Array, id: string, version: number): Board
       return decodePerson(v)
     case 'contact':
       return decodeContact(v, version)
+    case 'health':
+      return decodeHealthLog(v, version)
+    case 'healthTarget':
+      return decodeHealthTarget(v, version)
     default:
       return null
   }

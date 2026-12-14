@@ -5,6 +5,7 @@ import { latest, type BoardRecord, type Bylaw, type Decision, type Point } from 
 import type { Limit } from './finance'
 import type { Project } from './projects'
 import type { Contact, Person } from './people'
+import type { HealthLog, HealthTarget } from './health'
 import { newEntry, type Entry, type NewEntry } from './records'
 import { headerStore, openIdbStore, type RecordStore } from './store'
 import { syncOnce } from './sync'
@@ -16,6 +17,7 @@ import { Home } from './screens/Home'
 import { Money } from './screens/Money'
 import { Projects } from './screens/Projects'
 import { People } from './screens/People'
+import { Health } from './screens/Health'
 import { Shell, type View } from './screens/Shell'
 import { NewPassword } from './screens/NewPassword'
 import { type SecurityAction } from './screens/Security'
@@ -221,6 +223,7 @@ export default function App() {
           {view === 'money' && <Money entries={records.filter(isEntry)} limits={records.filter(isType<Limit>('limit'))} now={now} onSave={save} />}
           {view === 'projects' && <Projects projects={records.filter(isType<Project>('project'))} now={now} onSave={save} />}
           {view === 'people' && <People people={records.filter(isType<Person>('person'))} contacts={records.filter(isType<Contact>('contact'))} decisions={records.filter(isType<Decision>('decision'))} now={now} onSave={save} />}
+          {view === 'health' && <Health logs={records.filter(isType<HealthLog>('health'))} targets={records.filter(isType<HealthTarget>('healthTarget'))} now={now} onSave={save} />}
           {view === 'decisions' && <Decisions decisions={records.filter(isType<Decision>('decision'))} points={records.filter(isType<Point>('point'))} people={latestPeople(records)} now={now} onSave={save} />}
           {view === 'bylaws' && <Bylaws bylaws={records.filter(isType<Bylaw>('bylaw'))} now={now} onSave={save} />}
         </Shell>
