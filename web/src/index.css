@@ -415,6 +415,21 @@ time {
   margin-left: auto;
 }
 
+.security {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.security h2 {
+  margin: 0;
+}
+
+.security-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
 /* ---------------------------------------------------------- tablet and phone */
 
 @media (max-width: 960px) {

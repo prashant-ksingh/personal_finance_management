@@ -29,6 +29,9 @@ let apiServer;
 let browser;
 let page;
 const problems = [];
+let recoveryCode = '';
+const NEW_PASSWORD = 'brand new password 2026';
+const DECOY = 'harmless decoy words';
 
 before(async () => {
   const web = fileURLToPath(new URL('..', import.meta.url));
@@ -95,6 +98,7 @@ test('first evening: set up, keep the code, write, lock, reopen', async () => {
   await page.getByRole('button', { name: 'Create my board' }).click();
   const code = (await page.getByLabel('Recovery code', { exact: true }).textContent()).trim();
   assert.match(code, /^([0-9A-Z]{4}[- ]){13}[0-9A-Z]{3}$/);
+  recoveryCode = code;
   await shoot('recovery-code');
 
   const next = page.getByRole('button', { name: 'Continue' });
@@ -236,6 +240,74 @@ test('sync: connect, send, a second device reads it, a removed device is told', 
   await ctx2.close();
   assert.deepEqual(problems, []);
 });
+
+test('recovery code, new password, and the decoy board', async () => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const lockBtn = page.getByRole('button', { name: 'Lock' });
+  if (await lockBtn.count()) await lockBtn.click();
+  await page.getByRole('heading', { name: 'Open your board' }).waitFor();
+
+  // Recovery: a wrong code is refused; the right one forces a new password.
+  await page.getByRole('button', { name: 'Forgot it? Use your recovery code' }).click();
+  await page.getByLabel('Recovery code', { exact: true }).fill('AAAA-BBBB-CCCC');
+  await page.getByRole('button', { name: 'Open' }).click();
+  await page.getByText('That recovery code did not open the board.').waitFor();
+  await page.getByLabel('Recovery code', { exact: true }).fill(recoveryCode);
+  await page.getByRole('button', { name: 'Open' }).click();
+  await page.getByRole('heading', { name: 'Choose a new password' }).waitFor();
+  assert.equal(await page.getByText('Team standup').count(), 0, 'board stays hidden until a new password is set');
+  await page.getByLabel('New password', { exact: true }).fill(NEW_PASSWORD);
+  await page.getByLabel('Type it again').fill(NEW_PASSWORD);
+  await page.getByRole('button', { name: 'Save and open' }).click();
+  await page.getByText('Team standup').first().waitFor();
+
+  // The old password is gone; the new one works.
+  await page.getByRole('button', { name: 'Lock' }).click();
+  await page.getByLabel('Password').fill(PASSWORD);
+  await page.getByRole('button', { name: 'Open' }).click();
+  await page.getByText('That password did not open the board.').waitFor();
+  await openWith(NEW_PASSWORD);
+  await page.getByText('Team standup').first().waitFor();
+
+  // Decoy: the current password must be right, then a separate empty board.
+  await page.getByRole('button', { name: 'Decoy password' }).click();
+  await page.getByLabel('Current password').fill('not the password');
+  await page.getByLabel('New decoy password').fill(DECOY);
+  await page.getByLabel('Type it again').fill(DECOY);
+  await page.getByRole('button', { name: 'Save' }).click();
+  await page.getByText('Your current password is not right.').waitFor();
+  await page.getByLabel('Current password').fill(NEW_PASSWORD);
+  await page.getByRole('button', { name: 'Save' }).click();
+  await page.getByText('Decoy password set.').waitFor();
+
+  await page.getByRole('button', { name: 'Lock' }).click();
+  await openWith(DECOY);
+  assert.equal(await page.getByText('Team standup').count(), 0, 'the decoy shows none of the real board');
+  await page.getByLabel('Monthly budget (₹)').waitFor();
+  await add({ text: 'Buy milk', area: 'personal', kind: 'task' });
+  await shoot('decoy-home');
+
+  await page.getByRole('button', { name: 'Lock' }).click();
+  await openWith(NEW_PASSWORD);
+  await page.getByText('Team standup').first().waitFor();
+  assert.equal(await page.getByText('Buy milk').count(), 0, 'the real board shows none of the decoy');
+
+  // The security dialog on a phone: nothing off screen, targets big enough.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole('button', { name: 'Change password' }).click();
+  assert.deepEqual(await check('phone security dialog'), []);
+  assert.ok(await onTop(page.getByLabel('Current password')), 'dialog is on top');
+  await shoot('phone-security-dialog');
+  await page.getByRole('button', { name: 'Cancel' }).click();
+  assert.deepEqual(problems, []);
+});
+
+async function openWith(password) {
+  await page.getByRole('heading', { name: 'Open your board' }).waitFor();
+  await page.getByLabel('Password').fill(password);
+  await page.getByRole('button', { name: 'Open' }).click();
+  await page.getByRole('heading', { name: 'Today' }).waitFor();
+}
 
 async function unlock(p) {
   await p.getByRole('heading', { name: 'Open your board' }).waitFor();

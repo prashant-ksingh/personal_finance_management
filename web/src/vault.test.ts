@@ -1,6 +1,6 @@
 // Uses the real WebAssembly build (npm run wasm), not a stand-in.
 import { readFileSync } from 'node:fs';
-import { beforeAll, expect, test } from 'vitest';
+import { beforeAll, describe, expect, test } from 'vitest';
 import { newEntry } from './records';
 import { MemoryStore } from './store';
 import { createVault, loadCryptoSync, OpenVault } from './vault';
@@ -57,3 +57,59 @@ test('the store never overwrites a saved version', async () => {
   await expect(store.add({ ...row, envelope: new Uint8Array([9]) })).rejects.toThrow();
   expect((await store.all())[0].envelope).toEqual(new Uint8Array([1, 2, 3]));
 });
+
+describe('recovery, password change and decoy', () => {
+  const note = (text: string, id: string) => newEntry({ area: 'personal', kind: 'note', text }, new Date(), id)
+
+  test('the recovery code opens the vault; a new password then replaces the old one', () => {
+    const { header, code } = createVault('first password', FAST)
+    const before = OpenVault.unlock(header, 'first password')
+    const rec = before.seal(note('kept', 'k-1'))
+
+    const viaCode = OpenVault.unlockWithRecovery(header, code)
+    expect(viaCode.open(rec)?.text).toBe('kept')
+    const changed = viaCode.changePassword(header, 'second password', FAST)
+
+    expect(changed.length).toBe(header.length)
+    expect(OpenVault.unlock(changed, 'second password').open(rec)?.text).toBe('kept')
+    expect(() => OpenVault.unlock(changed, 'first password')).toThrow()
+    expect(OpenVault.unlockWithRecovery(changed, code).open(rec)?.text).toBe('kept')
+  })
+
+  test('a wrong recovery code is refused', () => {
+    const { header } = createVault('pw pw pw pw', FAST)
+    const other = createVault('pw pw pw pw', FAST).code
+    expect(() => OpenVault.unlockWithRecovery(header, other)).toThrow()
+    expect(() => OpenVault.unlockWithRecovery(header, 'not a code')).toThrow()
+  })
+
+  test('the decoy password opens a separate, empty board that cannot read the real one', () => {
+    const { header } = createVault('real password', FAST)
+    const real = OpenVault.unlock(header, 'real password')
+    const secret = real.seal(note('real secret', 's-1'))
+    const withDecoy = real.setDecoy(header, 'decoy password', FAST)
+
+    expect(withDecoy.length).toBe(header.length)
+    const decoy = OpenVault.unlock(withDecoy, 'decoy password')
+    expect(decoy.open(secret)).toBeNull()
+    const decoyNote = decoy.seal(note('harmless', 'd-1'))
+    expect(real.open(decoyNote)).toBeNull()
+    expect(OpenVault.unlock(withDecoy, 'real password').open(secret)?.text).toBe('real secret')
+  })
+
+  test('the decoy cannot be the real password', () => {
+    const { header } = createVault('same password', FAST)
+    const real = OpenVault.unlock(header, 'same password')
+    expect(() => real.setDecoy(header, 'same password', FAST)).toThrow()
+  })
+
+  test('setting a decoy from inside the decoy appears to work and changes nothing', () => {
+    const { header } = createVault('real password', FAST)
+    const withDecoy = OpenVault.unlock(header, 'real password').setDecoy(header, 'decoy password', FAST)
+    const decoy = OpenVault.unlock(withDecoy, 'decoy password')
+
+    const after = decoy.setDecoy(withDecoy, 'another password', FAST)
+    expect(after).toEqual(withDecoy)
+    expect(() => OpenVault.unlock(after, 'another password')).toThrow()
+  })
+})

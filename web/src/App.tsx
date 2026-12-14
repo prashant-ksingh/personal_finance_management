@@ -7,6 +7,8 @@ import { syncOnce } from './sync'
 import { createVault, loadCrypto, OpenVault } from './vault'
 import { type SyncStatus } from './screens/Connect'
 import { Home } from './screens/Home'
+import { NewPassword } from './screens/NewPassword'
+import { type SecurityAction } from './screens/Security'
 import { RecoveryCode } from './screens/RecoveryCode'
 import { Setup } from './screens/Setup'
 import { Unlock } from './screens/Unlock'
@@ -18,6 +20,8 @@ type Phase =
   | { name: 'code'; code: string }
   | { name: 'locked' }
   | { name: 'open' }
+  /** Opened with the recovery code: a new password must be chosen before anything else. */
+  | { name: 'newPassword' }
 
 /** Lets the browser paint "Opening…" before the half-second key derivation. */
 const paint = () => new Promise((r) => setTimeout(r, 30))
@@ -56,7 +60,7 @@ export default function App() {
     vault.current?.close()
     vault.current = null
     setEntries([])
-    setPhase((p) => (p.name === 'open' ? { name: 'locked' } : p))
+    setPhase((p) => (p.name === 'open' || p.name === 'newPassword' ? { name: 'locked' } : p))
   }, [])
 
   /** Sends what this device wrote and shows what other devices wrote. Never runs twice at once. */
@@ -77,8 +81,9 @@ export default function App() {
     }
   }, [link])
 
+  // Whenever a vault is open (the board, or choosing a new password after recovery).
   useEffect(() => {
-    if (phase.name !== 'open') return
+    if (phase.name !== 'open' && phase.name !== 'newPassword') return
     const stop = watchForLock(lock, { win: window, doc: document })
     const clock = setInterval(() => setNow(new Date()), 60_000)
     void runSync()
@@ -102,13 +107,54 @@ export default function App() {
     await paint()
     const header = headerStore.get()
     if (!header || !store.current) throw new Error('no vault on this device')
-    const v = OpenVault.unlock(header, password)
-    const rows = await store.current.all()
+    await openBoard(OpenVault.unlock(header, password))
+    setPhase({ name: 'open' })
+  }
+
+  /** Shows the board after a successful unlock (password or recovery code). */
+  async function openBoard(v: OpenVault) {
+    const rows = await store.current!.all()
     vault.current = v
     // Records of the other vault (real or decoy) do not open and are not shown.
     setEntries(rows.map((r) => v.open(r)).filter((e): e is Entry => e !== null))
     setNow(new Date())
+  }
+
+  async function recover(code: string) {
+    await paint()
+    const header = headerStore.get()
+    if (!header || !store.current) throw new Error('no vault on this device')
+    await openBoard(OpenVault.unlockWithRecovery(header, code))
+    setPhase({ name: 'newPassword' })
+  }
+
+  async function setNewPassword(password: string) {
+    await paint()
+    const v = vault.current
+    const header = headerStore.get()
+    if (!v || !header) throw new Error('the board is locked')
+    headerStore.set(v.changePassword(header, password))
     setPhase({ name: 'open' })
+  }
+
+  /** Change password or set the decoy, after checking the current password opens this same board. */
+  async function changeSecurity(action: SecurityAction, current: string, next: string) {
+    await paint()
+    const v = vault.current
+    const header = headerStore.get()
+    if (!v || !header) throw new Error('the board is locked')
+    let again: OpenVault
+    try {
+      again = OpenVault.unlock(header, current)
+    } catch {
+      throw new Error('wrong current password')
+    }
+    // The current password must open this board, not the other one.
+    const probe = v.seal(newEntry({ area: 'both', kind: 'note', text: '' }, new Date(), crypto.randomUUID()))
+    const same = again.open(probe) !== null
+    again.close()
+    if (!same) throw new Error('wrong current password')
+    headerStore.set(action === 'password' ? v.changePassword(header, next) : v.setDecoy(header, next))
   }
 
   async function add(fields: NewEntry) {
@@ -142,10 +188,12 @@ export default function App() {
     case 'code':
       return <RecoveryCode code={phase.code} onDone={() => setPhase({ name: 'locked' })} />
     case 'locked':
-      return <Unlock onUnlock={unlock} />
+      return <Unlock onUnlock={unlock} onRecover={recover} />
+    case 'newPassword':
+      return <NewPassword onSave={setNewPassword} />
     case 'open':
       return (
-        <Home entries={entries} now={now} onAdd={add} onLock={lock} sync={link ? sync : { state: 'off' }} onSync={() => void runSync()} onConnect={connect} />
+        <Home entries={entries} now={now} onAdd={add} onLock={lock} sync={link ? sync : { state: 'off' }} onSync={() => void runSync()} onConnect={connect} onSecurity={changeSecurity} />
       )
   }
 }

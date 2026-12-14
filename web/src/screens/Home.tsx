@@ -17,6 +17,7 @@ import {
   type NewEntry,
 } from '../records'
 import { ConnectDialog, SyncButton, type SyncStatus } from './Connect'
+import { SecurityCard, type SecurityAction } from './Security'
 
 interface Props {
   entries: Entry[]
@@ -26,9 +27,10 @@ interface Props {
   sync: SyncStatus
   onSync: () => void
   onConnect: (setupToken: string, name: string) => Promise<void>
+  onSecurity: (action: SecurityAction, current: string, next: string) => Promise<void>
 }
 
-export function Home({ entries, now, onAdd, onLock, sync, onSync, onConnect }: Props) {
+export function Home({ entries, now, onAdd, onLock, sync, onSync, onConnect, onSecurity }: Props) {
   const [connecting, setConnecting] = useState(false)
   const day = localDay(now)
   const schedule = scheduleFor(entries, day)
@@ -94,6 +96,8 @@ export function Home({ entries, now, onAdd, onLock, sync, onSync, onConnect }: P
             </article>
           ))}
         </section>
+
+        <SecurityCard onChange={onSecurity} />
       </main>
     </div>
   )

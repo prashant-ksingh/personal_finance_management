@@ -47,6 +47,29 @@ export class OpenVault {
     return new OpenVault(Vault.unlock(header, password));
   }
 
+  /** Opens with the paper recovery code; the owner must then choose a new password. */
+  static unlockWithRecovery(header: Uint8Array, code: string): OpenVault {
+    return new OpenVault(Vault.unlock_with_recovery(header, code))
+  }
+
+  /** Returns the new header to store. The recovery code stays the same. */
+  changePassword(header: Uint8Array, newPassword: string, kdf: KdfParams = DEFAULT_KDF): Uint8Array {
+    return this.#vault().change_password(header, newPassword, kdf.m, kdf.t, kdf.p)
+  }
+
+  /**
+   * Returns the new header to store. The decoy opens a separate, empty board.
+   * From inside the decoy this appears to work and changes nothing.
+   */
+  setDecoy(header: Uint8Array, decoyPassword: string, kdf: KdfParams = DEFAULT_KDF): Uint8Array {
+    return this.#vault().set_decoy(header, decoyPassword, kdf.m, kdf.t, kdf.p)
+  }
+
+  #vault(): Vault {
+    if (!this.#v) throw new Error('the vault is locked')
+    return this.#v
+  }
+
   seal(e: Entry): StoredRecord {
     if (!this.#v) throw new Error('the vault is locked');
     return { id: e.id, version: e.version, envelope: this.#v.seal_record(e.id, BigInt(e.version), encodeEntry(e)) };
