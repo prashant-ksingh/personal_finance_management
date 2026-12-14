@@ -1,9 +1,9 @@
 import { useState, type ReactNode } from 'react'
 import { ConnectDialog, SyncButton, type SyncStatus } from './Connect'
 
-export const VIEWS = ['home', 'money', 'projects', 'people', 'health', 'decisions', 'bylaws'] as const
+export const VIEWS = ['home', 'reviews', 'money', 'projects', 'people', 'health', 'decisions', 'bylaws'] as const
 export type View = (typeof VIEWS)[number]
-const LABEL: Record<View, string> = { home: 'Today', money: 'Money', projects: 'Projects', people: 'People', health: 'Health', decisions: 'Decisions', bylaws: 'Bylaws' }
+const LABEL: Record<View, string> = { home: 'Today', reviews: 'Reviews', money: 'Money', projects: 'Projects', people: 'People', health: 'Health', decisions: 'Decisions', bylaws: 'Bylaws' }
 
 interface Props {
   view: View

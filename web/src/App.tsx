@@ -6,6 +6,7 @@ import type { Limit } from './finance'
 import type { Project } from './projects'
 import type { Contact, Person } from './people'
 import type { HealthLog, HealthTarget } from './health'
+import { inReview, type Review } from './reviews'
 import { newEntry, type Entry, type NewEntry } from './records'
 import { headerStore, openIdbStore, type RecordStore } from './store'
 import { syncOnce } from './sync'
@@ -18,6 +19,7 @@ import { Money } from './screens/Money'
 import { Projects } from './screens/Projects'
 import { People } from './screens/People'
 import { Health } from './screens/Health'
+import { Reviews } from './screens/Reviews'
 import { Shell, type View } from './screens/Shell'
 import { NewPassword } from './screens/NewPassword'
 import { type SecurityAction } from './screens/Security'
@@ -216,17 +218,38 @@ export default function App() {
       return <Unlock onUnlock={unlock} onRecover={recover} />
     case 'newPassword':
       return <NewPassword onSave={setNewPassword} />
-    case 'open':
+    case 'open': {
+      const reviews = records.filter(isType<Review>('review'))
       return (
         <Shell view={view} onView={setView} now={now} sync={link ? sync : { state: 'off' }} onSync={() => void runSync()} onConnect={connect} onLock={lock}>
           {view === 'home' && <Home entries={records.filter(isEntry)} limits={records.filter(isType<Limit>('limit'))} now={now} onAdd={add} onSecurity={changeSecurity} />}
+          {view === 'reviews' && (
+            <Reviews
+              reviews={reviews}
+              data={{
+                entries: records.filter(isEntry),
+                limits: records.filter(isType<Limit>('limit')),
+                decisions: records.filter(isType<Decision>('decision')),
+                projects: records.filter(isType<Project>('project')),
+                people: records.filter(isType<Person>('person')),
+                contacts: records.filter(isType<Contact>('contact')),
+                health: records.filter(isType<HealthLog>('health')),
+                healthTargets: records.filter(isType<HealthTarget>('healthTarget')),
+              }}
+              now={now}
+              onSave={save}
+              onAdd={add}
+              onGo={setView}
+            />
+          )}
           {view === 'money' && <Money entries={records.filter(isEntry)} limits={records.filter(isType<Limit>('limit'))} now={now} onSave={save} />}
           {view === 'projects' && <Projects projects={records.filter(isType<Project>('project'))} now={now} onSave={save} />}
           {view === 'people' && <People people={records.filter(isType<Person>('person'))} contacts={records.filter(isType<Contact>('contact'))} decisions={records.filter(isType<Decision>('decision'))} now={now} onSave={save} />}
           {view === 'health' && <Health logs={records.filter(isType<HealthLog>('health'))} targets={records.filter(isType<HealthTarget>('healthTarget'))} now={now} onSave={save} />}
-          {view === 'decisions' && <Decisions decisions={records.filter(isType<Decision>('decision'))} points={records.filter(isType<Point>('point'))} people={latestPeople(records)} now={now} onSave={save} />}
-          {view === 'bylaws' && <Bylaws bylaws={records.filter(isType<Bylaw>('bylaw'))} now={now} onSave={save} />}
+          {view === 'decisions' && <Decisions decisions={records.filter(isType<Decision>('decision'))} points={records.filter(isType<Point>('point'))} people={latestPeople(records)} inEveningReview={inReview(reviews, 'evening', now)} now={now} onSave={save} />}
+          {view === 'bylaws' && <Bylaws bylaws={records.filter(isType<Bylaw>('bylaw'))} inMonthlyReview={inReview(reviews, 'monthly', now)} now={now} onSave={save} />}
         </Shell>
       )
+    }
   }
 }

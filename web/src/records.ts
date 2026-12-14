@@ -60,7 +60,7 @@ export interface Entry {
 }
 
 export type NewEntry = Pick<Entry, 'area' | 'kind' | 'text'> &
-  Partial<Pick<Entry, 'time' | 'amount' | 'category' | 'necessary' | 'important' | 'overReason'>>;
+  Partial<Pick<Entry, 'day' | 'time' | 'amount' | 'category' | 'necessary' | 'important' | 'overReason'>>;
 
 export const MAX_TEXT = 2000;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -72,7 +72,8 @@ export function localDay(d: Date): string {
 }
 
 export function newEntry(fields: NewEntry, now: Date, id: string): Entry {
-  const e: Entry = { id, version: 1, created: now.toISOString(), day: localDay(now), area: fields.area, kind: fields.kind, text: fields.text };
+  if (fields.day !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(fields.day)) throw new Error('A day is YYYY-MM-DD.');
+  const e: Entry = { id, version: 1, created: now.toISOString(), day: fields.day ?? localDay(now), area: fields.area, kind: fields.kind, text: fields.text };
   if (fields.time !== undefined) e.time = fields.time;
   if (fields.amount !== undefined) e.amount = fields.amount;
   if (fields.category !== undefined) e.category = fields.category;

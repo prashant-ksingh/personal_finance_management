@@ -421,7 +421,8 @@ time {
   padding: 0 1.5rem;
   background: var(--surface);
   border-bottom: 1px solid var(--line);
-  overflow-x: auto;
+  /* Every tab stays in sight: wrap to a second row rather than scroll sideways. */
+  flex-wrap: wrap;
 }
 
 .tab {
@@ -592,6 +593,58 @@ h3 {
 
 .summary.health-summary {
   grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+}
+
+.notice {
+  border-left: 4px solid var(--accent);
+}
+
+.review.open {
+  border-left: 4px solid var(--gold);
+}
+
+.review-title {
+  font-size: 1.125rem;
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--text);
+  margin: 0;
+}
+
+.agenda {
+  border-top: 1px solid var(--line);
+  padding-top: 0.75rem;
+}
+
+.step h3 {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0 0 0.25rem;
+  font-size: 1rem;
+}
+
+.step-n {
+  display: inline-grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 999px;
+  background: var(--primary);
+  color: var(--on-primary);
+  font-size: 0.875rem;
+}
+
+button.link {
+  background: none;
+  border: 0;
+  padding: 0;
+  min-height: 44px;
+  color: var(--accent);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  cursor: pointer;
 }
 
 ul.plain {

@@ -597,6 +597,108 @@ test('health: logs, weekly summary, targets and where the week falls short', asy
   assert.deepEqual(problems, []);
 });
 
+test('reviews: periods hold, absent needs a reason, overturn and bylaw edits only inside their review', async () => {
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  await ctx.clock.install({ time: new Date('2026-12-17T20:00:00') }); // Thursday evening
+  const p = await freshBoard(ctx);
+  const reviewCard = (name) => p.getByRole('article', { name });
+
+  // Day 1: a bylaw, a decision, and tonight's review moved to 20:30.
+  await p.getByRole('button', { name: 'Bylaws' }).click();
+  await p.getByLabel('Bylaw 1 — title').fill('Sleep by eleven');
+  await p.getByLabel('Text', { exact: true }).fill('Lights out by 23:00 on weekdays.');
+  await p.getByRole('button', { name: 'Adopt bylaw 1' }).click();
+  await p.getByRole('heading', { name: 'Sleep by eleven' }).waitFor();
+  await p.getByRole('button', { name: 'Decisions' }).click();
+  await p.getByLabel('What was decided').fill('No sweets this month');
+  await p.getByRole('button', { name: 'Record decision' }).click();
+  await p.getByRole('article', { name: 'No sweets this month' }).waitFor();
+  await p.getByRole('button', { name: 'Reviews' }).click();
+  await reviewCard('Evening review').getByRole('button', { name: 'Move' }).click();
+  await p.getByLabel(/^New time/).fill('2026-12-17T20:30');
+  await p.getByRole('button', { name: 'Move it' }).click();
+  await reviewCard('Evening review').getByText('Moved 1 time').waitFor();
+
+  // Day 2, 9 pm: yesterday's review was missed; the decision is binding.
+  await p.clock.setSystemTime(new Date('2026-12-18T21:00:00'));
+  await p.getByRole('button', { name: 'Lock' }).click();
+  await unlock(p);
+  await p.getByRole('button', { name: 'Decisions' }).click();
+  const sweets = p.getByRole('article', { name: 'No sweets this month' });
+  await sweets.getByText('Binding', { exact: true }).waitFor();
+  assert.equal(await sweets.getByRole('button', { name: 'Overturn' }).count(), 0, 'no overturn outside the evening review');
+  await p.getByRole('button', { name: 'Bylaws' }).click();
+  assert.equal(await p.getByRole('button', { name: 'Amend' }).count(), 0, 'no bylaw edits outside the monthly review');
+
+  await p.getByRole('button', { name: 'Reviews' }).click();
+  const missed = p.getByRole('form', { name: 'Missed Evening review' });
+  await missed.getByText('(2026-12-17)').waitFor();
+  await missed.getByRole('button', { name: 'Mark absent' }).click();
+  await missed.getByText('Say why the review could not happen.').waitFor();
+  await missed.getByLabel('Why did it not happen?').fill('Late flight home');
+  await missed.getByRole('button', { name: 'Mark absent' }).click();
+  await p.getByText('Absent (1)').waitFor();
+
+  // Tonight's review cannot move into tomorrow.
+  const evening = reviewCard('Evening review');
+  await evening.getByRole('button', { name: 'Move' }).click();
+  await p.getByLabel(/^New time/).fill('2026-12-19T00:30');
+  await p.getByRole('button', { name: 'Move it' }).click();
+  await evening.getByText('It cannot move out of its own period. Mark it Absent with the reason instead.').waitFor();
+  await evening.getByRole('button', { name: 'Cancel' }).click();
+
+  await evening.getByRole('button', { name: 'Start evening review' }).click();
+  await evening.getByText('Open now').waitFor();
+  await p.evaluate(() => window.scrollTo(0, 0));
+  for (const [name, [width, height]] of Object.entries(VIEWPORTS)) {
+    await p.setViewportSize({ width, height });
+    assert.deepEqual(await check(`${name} evening review`, p), []);
+    await p.screenshot({ path: `${SHOTS}/${name}-review.png`, fullPage: true });
+  }
+  await p.setViewportSize({ width: 1440, height: 900 });
+
+  // Overturn, only now, and only with a conclusion.
+  await evening.getByRole('button', { name: 'Open decisions' }).click();
+  await sweets.getByRole('button', { name: 'Overturn' }).click();
+  await sweets.getByText('Write the conclusion of the discussion first.').waitFor();
+  await sweets.getByLabel('Evening review: conclusion of the discussion').fill('Sister’s wedding week; resume on the 1st.');
+  await sweets.getByRole('button', { name: 'Overturn' }).click();
+  await p.getByText('Closed decisions (1)').click();
+  await p.getByText('Overturned in the evening review: Sister’s wedding week; resume on the 1st.').waitFor();
+
+  // Tomorrow's plan must be approved before the review ends.
+  await p.getByRole('button', { name: 'Reviews' }).click();
+  await evening.getByLabel('Add to tomorrow').fill('Gym');
+  await evening.getByLabel('At', { exact: true }).fill('06:30');
+  await evening.getByRole('button', { name: 'Add', exact: true }).click();
+  await evening.getByText('06:30').waitFor();
+  await evening.getByRole('button', { name: 'Finish review' }).click();
+  await evening.getByText("Approve tomorrow's plan first (it may be empty).").waitFor();
+  await evening.getByLabel("I approve tomorrow's plan").check();
+  await evening.getByLabel('Conclusion').fill('Good day.');
+  await evening.getByRole('button', { name: 'Finish review' }).click();
+  await evening.getByText('Conclusion: Good day.').waitFor();
+
+  // The monthly review opens the bylaws; finishing it closes them again.
+  const monthly = reviewCard('Monthly review');
+  await monthly.getByRole('button', { name: 'Start monthly review' }).click();
+  await monthly.getByRole('button', { name: 'Open bylaws' }).click();
+  await p.getByText('The monthly review is open').waitFor();
+  await p.getByRole('button', { name: 'Amend' }).click();
+  await p.getByRole('form', { name: 'Amend bylaw 1' }).getByLabel(/^Text/).fill('Lights out by 23:30 on weekdays.');
+  await p.getByRole('button', { name: 'Save amendment' }).click();
+  await p.getByText('Lights out by 23:30 on weekdays.').waitFor();
+  await p.getByRole('button', { name: 'Reviews' }).click();
+  await monthly.getByRole('button', { name: 'Finish review' }).click();
+  await monthly.getByText(/^Done/).waitFor();
+  await p.getByRole('button', { name: 'Bylaws' }).click();
+  await p.getByText('Lights out by 23:30 on weekdays.').waitFor();
+  assert.equal(await p.getByRole('button', { name: 'Amend' }).count(), 0, 'closed again after the monthly review');
+
+  await ctx.close();
+  assert.deepEqual(problems, []);
+});
+
 async function openWith(password) {
   await page.getByRole('heading', { name: 'Open your board' }).waitFor();
   await page.getByLabel('Password').fill(password);

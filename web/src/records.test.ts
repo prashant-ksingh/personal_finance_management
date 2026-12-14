@@ -110,3 +110,12 @@ describe('stored form', () => {
     expect(decodeEntry(new TextEncoder().encode('not json'), e.id, e.version)).toBeNull();
   });
 });
+
+describe('planning ahead', () => {
+  test('an entry may be written for another day (tomorrow\'s plan); the default is today', () => {
+    const now = new Date('2026-12-17T21:10:00');
+    expect(newEntry({ area: 'personal', kind: 'schedule', text: 'Gym', time: '06:30', day: '2026-12-18' }, now, 'p1').day).toBe('2026-12-18');
+    expect(newEntry({ area: 'personal', kind: 'note', text: 'x' }, now, 'p2').day).toBe('2026-12-17');
+    expect(() => newEntry({ area: 'personal', kind: 'note', text: 'x', day: 'tomorrow' }, now, 'p3')).toThrow();
+  });
+});

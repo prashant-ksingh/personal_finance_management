@@ -9,6 +9,7 @@ import {
   MAX_TITLE,
   newDecision,
   newPoint,
+  overturn,
   statusOf,
   withdraw,
   type BoardRecord,
@@ -24,6 +25,8 @@ interface Props {
   points: Point[]
   /** People a decision may be about. */
   people?: { id: string; name: string }[]
+  /** An evening review is open now: binding decisions can be overturned. */
+  inEveningReview?: boolean
   now: Date
   onSave: (r: BoardRecord) => Promise<void>
 }
@@ -39,7 +42,7 @@ const STATUS_LABEL: Record<Status, string> = {
 
 const when = (d: Date) => d.toLocaleString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false })
 
-export function Decisions({ decisions, points, people = [], now, onSave }: Props) {
+export function Decisions({ decisions, points, people = [], inEveningReview = false, now, onSave }: Props) {
   const current = latest(decisions).sort((a, b) => b.startedAt.localeCompare(a.startedAt))
   const group = (s: Status[]) => current.filter((d) => s.includes(statusOf(d, now)))
   const cooling = group(['cooling'])
@@ -47,7 +50,7 @@ export function Decisions({ decisions, points, people = [], now, onSave }: Props
   const closed = group(['withdrawn', 'overturned', 'completed', 'expired'])
   const pointsFor = (id: string) => points.filter((p) => p.decisionId === id).sort((a, b) => a.created.localeCompare(b.created))
 
-  const card = (d: Decision) => <DecisionCard key={d.id} d={d} points={pointsFor(d.id)} now={now} onSave={onSave} />
+  const card = (d: Decision) => <DecisionCard key={d.id} d={d} points={pointsFor(d.id)} now={now} inEveningReview={inEveningReview} onSave={onSave} />
 
   return (
     <main className="home">
@@ -139,15 +142,16 @@ function NewDecision({ now, people, onSave }: { now: Date; people: { id: string;
   )
 }
 
-function DecisionCard({ d, points, now, onSave }: { d: Decision; points: Point[]; now: Date; onSave: Props['onSave'] }) {
+function DecisionCard({ d, points, now, inEveningReview, onSave }: { d: Decision; points: Point[]; now: Date; inEveningReview: boolean; onSave: Props['onSave'] }) {
   const [editing, setEditing] = useState(false)
   const [confirmWithdraw, setConfirmWithdraw] = useState(false)
   const [title, setTitle] = useState(d.title)
   const [reason, setReason] = useState(d.reason)
   const [point, setPoint] = useState('')
+  const [conclusion, setConclusion] = useState('')
   const [error, setError] = useState('')
   const status = statusOf(d, now)
-  const ctx = { now, inEveningReview: false }
+  const ctx = { now, inEveningReview }
   const can = (a: Parameters<typeof allowed>[1]) => allowed(d, a, ctx).ok
 
   async function save(make: () => BoardRecord) {
@@ -215,7 +219,25 @@ function DecisionCard({ d, points, now, onSave }: { d: Decision; points: Point[]
           {can('complete') && <button className="ghost" onClick={() => save(() => complete(d, new Date()))}>Mark completed</button>}
         </div>
       )}
-      {status === 'binding' && <p className="muted">Only the evening review can overturn it, after a discussion.</p>}
+      {status === 'binding' && !can('overturn') && <p className="muted">Only the evening review can overturn it, after a discussion.</p>}
+      {can('overturn') && (
+        <form
+          className="stack overturn"
+          aria-label={`Overturn ${d.title}`}
+          noValidate
+          onSubmit={async (e) => {
+            e.preventDefault()
+            if (!conclusion.trim()) return setError('Write the conclusion of the discussion first.')
+            if (await save(() => overturn(d, conclusion, { now: new Date(), inEveningReview }))) setConclusion('')
+          }}
+        >
+          <label>
+            Evening review: conclusion of the discussion
+            <textarea rows={2} maxLength={MAX_TEXT} value={conclusion} onChange={(e) => setConclusion(e.target.value)} />
+          </label>
+          <button className="ghost warn">Overturn</button>
+        </form>
+      )}
 
       {(points.length > 0 || can('point')) && (
         <div className="points">
