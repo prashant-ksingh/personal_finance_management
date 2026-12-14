@@ -7,7 +7,7 @@
 
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
@@ -699,6 +699,86 @@ test('reviews: periods hold, absent needs a reason, overturn and bylaw edits onl
   assert.deepEqual(problems, []);
 });
 
+test('export: CSV zip with names hidden, and a locked file that opens only with its password', async () => {
+  const EXPORTS = join(SHOTS, '..', 'exports');
+  mkdirSync(EXPORTS, { recursive: true });
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, acceptDownloads: true });
+  const p = await freshBoard(ctx);
+  await p.getByRole('button', { name: 'People' }).click();
+  await p.getByLabel('Name', { exact: true }).fill('Ravi');
+  await p.getByRole('button', { name: 'Add person' }).click();
+  await p.getByRole('article', { name: 'Ravi' }).waitFor();
+  await p.getByRole('button', { name: 'Today' }).click();
+  await add({ text: 'Called Ravi about the loan', area: 'personal', kind: 'note' }, p);
+  await add({ text: '=1+1 tea', area: 'both', kind: 'spend', amount: '20', category: 'food', necessary: 'yes' }, p);
+
+  await p.getByRole('button', { name: 'Reports' }).click();
+  await p.getByLabel('CSV tables in a ZIP (for an auditor or Excel)').check();
+  await p.getByLabel("Hide people's names (Person A, Person B…)").check();
+  const [zipDl] = await Promise.all([p.waitForEvent('download'), p.getByRole('button', { name: 'Export' }).click()]);
+  const zipPath = join(EXPORTS, zipDl.suggestedFilename());
+  await zipDl.saveAs(zipPath);
+  assert.match(zipDl.suggestedFilename(), /^prfc-export-\d{4}-\d{2}-01-to-\d{4}-\d{2}-\d{2}\.zip$/);
+  await p.getByText(/^Exported \d+ tables, \d+ rows, names hidden\.$/).waitFor();
+  // An independent reader: Python's zipfile checks every CRC and reads the tables back.
+  const out = execFileSync('py', ['-I', '-c', [
+    'import sys, zipfile',
+    'sys.stdout.reconfigure(encoding="utf-8")',
+    'z = zipfile.ZipFile(sys.argv[1])',
+    'print(z.testzip())',
+    'print(",".join(z.namelist()))',
+    'print(z.read("diary.csv").decode("utf-8-sig"))',
+    'print(z.read("money.csv").decode("utf-8-sig"))',
+  ].join('\n'), zipPath], { encoding: 'utf8' });
+  assert.match(out, /^None\r?\n/, 'every CRC is right');
+  assert.match(out, /diary\.csv,money\.csv,budgets\.csv/);
+  assert.match(out, /Called Person A about the loan/);
+  assert.doesNotMatch(out, /Ravi/);
+  assert.match(out, /'=1\+1 tea/, 'formulas are defused');
+
+  // Locked Markdown: a single HTML file that opens in any browser with the password.
+  await p.getByLabel('Markdown (for an AI or to read)').check();
+  await p.getByLabel("Hide people's names (Person A, Person B…)").uncheck();
+  await p.getByLabel('Lock the file with a password').check();
+  await p.getByLabel('Export password').fill('short');
+  await p.getByLabel('Type it again').fill('short');
+  await p.getByRole('button', { name: 'Export' }).click();
+  await p.getByText('The export password needs at least 10 characters.').waitFor();
+  await p.getByLabel('Export password').fill('auditor-only-2026');
+  await p.getByLabel('Type it again').fill('auditor-only-2026');
+  const [lockedDl] = await Promise.all([p.waitForEvent('download'), p.getByRole('button', { name: 'Export' }).click()]);
+  assert.match(lockedDl.suggestedFilename(), /\.md\.locked\.html$/);
+  const lockedPath = join(EXPORTS, lockedDl.suggestedFilename());
+  await lockedDl.saveAs(lockedPath);
+
+  for (const [name, [width, height]] of Object.entries(VIEWPORTS)) {
+    await p.setViewportSize({ width, height });
+    await p.evaluate(() => window.scrollTo(0, 0));
+    assert.deepEqual(await check(`${name} reports`, p), []);
+    await p.screenshot({ path: `${SHOTS}/${name}-reports.png`, fullPage: true });
+  }
+
+  const opener = await ctx.newPage();
+  opener.on('pageerror', (e) => problems.push(`locked file: ${e.message}`));
+  await opener.goto(`file:///${lockedPath.replace(/\\/g, '/')}`);
+  assert.equal(await opener.getByText('Called', { exact: false }).count(), 0, 'nothing readable before the password');
+  await opener.getByLabel('Password').fill('wrong password here');
+  await opener.getByRole('button', { name: 'Open' }).click();
+  await opener.getByText('That password does not open this file.').waitFor({ timeout: 20_000 });
+  await opener.getByLabel('Password').fill('auditor-only-2026');
+  await opener.getByRole('button', { name: 'Open' }).click();
+  const link = opener.getByRole('link', { name: /^Download prfc-export-.*\.md$/ });
+  await link.waitFor({ timeout: 20_000 });
+  const [mdDl] = await Promise.all([opener.waitForEvent('download'), link.click()]);
+  const mdPath = join(EXPORTS, mdDl.suggestedFilename());
+  await mdDl.saveAs(mdPath);
+  const md = readFileSync(mdPath, 'utf8');
+  assert.match(md, /^# PRFC export, /);
+  assert.match(md, /Called Ravi about the loan/);
+  await ctx.close();
+  assert.deepEqual(problems, []);
+});
+
 async function openWith(password) {
   await page.getByRole('heading', { name: 'Open your board' }).waitFor();
   await page.getByLabel('Password').fill(password);
@@ -762,7 +842,7 @@ async function check(where, p = page) {
       };
       for (const el of document.querySelectorAll('button, input, select, textarea, a')) {
         if (!shown(el)) continue;
-        const target = el.type === 'checkbox' ? el.closest('label') : el;
+        const target = el.type === 'checkbox' || el.type === 'radio' ? el.closest('label') : el;
         const r = target.getBoundingClientRect();
         if (r.height < MIN_TARGET_PX - 0.5) out.push(`${where}: small target ${el.outerHTML.slice(0, 60)} h=${r.height.toFixed(0)}`);
         if (r.left < -0.5 || r.right > vw + 0.5) out.push(`${where}: off screen ${el.outerHTML.slice(0, 60)}`);

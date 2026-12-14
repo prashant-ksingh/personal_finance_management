@@ -20,6 +20,7 @@ import { Projects } from './screens/Projects'
 import { People } from './screens/People'
 import { Health } from './screens/Health'
 import { Reviews } from './screens/Reviews'
+import { Reports } from './screens/Reports'
 import { Shell, type View } from './screens/Shell'
 import { NewPassword } from './screens/NewPassword'
 import { type SecurityAction } from './screens/Security'
@@ -248,6 +249,7 @@ export default function App() {
           {view === 'health' && <Health logs={records.filter(isType<HealthLog>('health'))} targets={records.filter(isType<HealthTarget>('healthTarget'))} now={now} onSave={save} />}
           {view === 'decisions' && <Decisions decisions={records.filter(isType<Decision>('decision'))} points={records.filter(isType<Point>('point'))} people={latestPeople(records)} inEveningReview={inReview(reviews, 'evening', now)} now={now} onSave={save} />}
           {view === 'bylaws' && <Bylaws bylaws={records.filter(isType<Bylaw>('bylaw'))} inMonthlyReview={inReview(reviews, 'monthly', now)} now={now} onSave={save} />}
+          {view === 'reports' && <Reports records={records} now={now} />}
         </Shell>
       )
     }
