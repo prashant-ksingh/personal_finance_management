@@ -189,3 +189,10 @@ export function decodeReview(v: Record<string, unknown>): Review | null {
     (v.status !== 'absent' || (typeof v.absentReason === 'string' && v.absentReason.trim() !== '' && v.absentReason.length <= MAX_TEXT))
   return ok ? (v as unknown as Review) : null
 }
+
+/** Today's evening review is due: its time has come and it is not done or absent (or it is open). */
+export function eveningDue(all: Review[], now: Date): boolean {
+  const r = current(all, 'evening', now) ?? newReview('evening', now, 'not-saved')
+  if (r.status === 'open') return true
+  return r.status === 'scheduled' && now >= new Date(r.scheduledAt)
+}

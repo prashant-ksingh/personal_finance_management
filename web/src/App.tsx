@@ -6,7 +6,7 @@ import type { Limit } from './finance'
 import type { Project } from './projects'
 import type { Contact, Person } from './people'
 import type { HealthLog, HealthTarget } from './health'
-import { inReview, type Review } from './reviews'
+import { eveningDue, inReview, type Review } from './reviews'
 import { newEntry, type Entry, type NewEntry } from './records'
 import { headerStore, openIdbStore, type RecordStore } from './store'
 import { syncOnce } from './sync'
@@ -223,7 +223,7 @@ export default function App() {
       const reviews = records.filter(isType<Review>('review'))
       return (
         <Shell view={view} onView={setView} now={now} sync={link ? sync : { state: 'off' }} onSync={() => void runSync()} onConnect={connect} onLock={lock}>
-          {view === 'home' && <Home entries={records.filter(isEntry)} limits={records.filter(isType<Limit>('limit'))} now={now} onAdd={add} onSecurity={changeSecurity} />}
+          {view === 'home' && <Home entries={records.filter(isEntry)} limits={records.filter(isType<Limit>('limit'))} reviewDue={eveningDue(reviews, now)} onReview={() => setView('reviews')} now={now} onAdd={add} onSecurity={changeSecurity} />}
           {view === 'reviews' && (
             <Reviews
               reviews={reviews}

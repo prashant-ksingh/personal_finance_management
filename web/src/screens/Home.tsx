@@ -25,12 +25,15 @@ import { SecurityCard, type SecurityAction } from './Security'
 interface Props {
   entries: Entry[]
   limits: Limit[]
+  /** Today's evening review is due or open. */
+  reviewDue?: boolean
+  onReview?: () => void
   now: Date
   onAdd: (e: NewEntry) => Promise<void>
   onSecurity: (action: SecurityAction, current: string, next: string) => Promise<void>
 }
 
-export function Home({ entries, limits, now, onAdd, onSecurity }: Props) {
+export function Home({ entries, limits, reviewDue = false, onReview, now, onAdd, onSecurity }: Props) {
   const day = localDay(now)
   const schedule = scheduleFor(entries, day)
   const money = moneyLeft(entries, day.slice(0, 7))
@@ -38,6 +41,12 @@ export function Home({ entries, limits, now, onAdd, onSecurity }: Props) {
 
   return (
     <main className="home">
+      {reviewDue && (
+        <div className="card notice review-due" role="status">
+          <p><strong>The evening review is due.</strong> About ten minutes: today, spending, decisions, tomorrow's plan.</p>
+          {onReview && <button className="primary" onClick={onReview}>Go to the evening review</button>}
+        </div>
+      )}
         <section className="summary">
           <article className="card" aria-labelledby="today-title">
             <h2 id="today-title">Today</h2>

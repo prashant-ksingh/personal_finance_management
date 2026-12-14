@@ -98,3 +98,17 @@ describe('stored form', () => {
     expect(decodeAny(bytes({ ...r, status: 'absent', absentReason: '' }), 'r', r.version)).toBeNull()
   })
 })
+
+describe('the evening review is due', () => {
+  test('from its time until it is done or marked absent; also while open', async () => {
+    const { eveningDue } = await import('./reviews')
+    expect(eveningDue([], at('2026-12-17T20:59:00'))).toBe(false)
+    expect(eveningDue([], at('2026-12-17T21:00:00'))).toBe(true)
+    const moved = reschedule(newReview('evening', T, 'r'), at('2026-12-17T22:00:00'), T)
+    expect(eveningDue([moved], at('2026-12-17T21:30:00'))).toBe(false)
+    const open = start(moved, at('2026-12-17T21:30:00'))
+    expect(eveningDue([moved, open], at('2026-12-17T21:31:00'))).toBe(true)
+    expect(eveningDue([moved, open, finish(open, 'ok', at('2026-12-17T21:40:00'))], at('2026-12-17T21:41:00'))).toBe(false)
+    expect(eveningDue([markAbsent(moved, 'Hospital', T)], at('2026-12-17T23:00:00'))).toBe(false)
+  })
+})

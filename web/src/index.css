@@ -601,6 +601,18 @@ h3 {
   border-left: 4px solid var(--accent);
 }
 
+.review-due {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+}
+
+.review-due p {
+  margin: 0;
+}
+
 .review.open {
   border-left: 4px solid var(--gold);
 }

@@ -835,6 +835,40 @@ test('reports: graphs with readouts and tables, over-limit in words, print view 
   assert.deepEqual(problems, []);
 });
 
+test('today says when the evening review is due, and stops once it is done', async () => {
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  await ctx.clock.install({ time: new Date('2026-12-17T20:58:00') });
+  const p = await freshBoard(ctx);
+  assert.equal(await p.getByText('The evening review is due.').count(), 0, 'not before 9 pm');
+
+  await p.clock.setSystemTime(new Date('2026-12-17T21:01:00'));
+  await p.getByRole('button', { name: 'Lock' }).click();
+  await unlock(p);
+  await p.getByText('The evening review is due.').waitFor();
+  for (const [name, [width, height]] of Object.entries(VIEWPORTS)) {
+    await p.setViewportSize({ width, height });
+    await p.evaluate(() => window.scrollTo(0, 0));
+    assert.deepEqual(await check(`${name} review due`, p), []);
+    await p.screenshot({ path: `${SHOTS}/${name}-review-due.png` });
+  }
+  await p.setViewportSize({ width: 1440, height: 900 });
+
+  await p.getByRole('button', { name: 'Go to the evening review' }).click();
+  const evening = p.getByRole('article', { name: 'Evening review' });
+  await evening.getByRole('button', { name: 'Start evening review' }).click();
+  await p.getByRole('button', { name: 'Today' }).click();
+  await p.getByText('The evening review is due.').waitFor(); // still open
+  await p.getByRole('button', { name: 'Reviews' }).click();
+  await evening.getByLabel("I approve tomorrow's plan").check();
+  await evening.getByRole('button', { name: 'Finish review' }).click();
+  await evening.getByText(/^Done/).waitFor();
+  await p.getByRole('button', { name: 'Today' }).click();
+  await p.getByLabel('What happened, or what is next').waitFor();
+  assert.equal(await p.getByText('The evening review is due.').count(), 0, 'gone once done');
+  await ctx.close();
+  assert.deepEqual(problems, []);
+});
+
 async function openWith(password) {
   await page.getByRole('heading', { name: 'Open your board' }).waitFor();
   await page.getByLabel('Password').fill(password);
