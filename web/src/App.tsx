@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ApiError, httpApi, linkStore, SERVER, setupFirstDevice, type ServerLink } from './api'
 import { watchForLock } from './lock'
-import type { BoardRecord, Bylaw, Decision, Point } from './decisions'
+import { latest, type BoardRecord, type Bylaw, type Decision, type Point } from './decisions'
 import type { Limit } from './finance'
 import type { Project } from './projects'
+import type { Contact, Person } from './people'
 import { newEntry, type Entry, type NewEntry } from './records'
 import { headerStore, openIdbStore, type RecordStore } from './store'
 import { syncOnce } from './sync'
@@ -14,6 +15,7 @@ import { Decisions } from './screens/Decisions'
 import { Home } from './screens/Home'
 import { Money } from './screens/Money'
 import { Projects } from './screens/Projects'
+import { People } from './screens/People'
 import { Shell, type View } from './screens/Shell'
 import { NewPassword } from './screens/NewPassword'
 import { type SecurityAction } from './screens/Security'
@@ -40,6 +42,8 @@ const isType =
   <T extends Exclude<BoardRecord, Entry>>(type: T['type']) =>
   (r: BoardRecord): r is T =>
     'type' in r && r.type === type
+const latestPeople = (records: BoardRecord[]) =>
+  latest(records.filter(isType<Person>('person'))).filter((p) => p.status === 'active')
 const SYNC_AFTER_WRITE_MS = 1_500
 
 export default function App() {
@@ -216,7 +220,8 @@ export default function App() {
           {view === 'home' && <Home entries={records.filter(isEntry)} limits={records.filter(isType<Limit>('limit'))} now={now} onAdd={add} onSecurity={changeSecurity} />}
           {view === 'money' && <Money entries={records.filter(isEntry)} limits={records.filter(isType<Limit>('limit'))} now={now} onSave={save} />}
           {view === 'projects' && <Projects projects={records.filter(isType<Project>('project'))} now={now} onSave={save} />}
-          {view === 'decisions' && <Decisions decisions={records.filter(isType<Decision>('decision'))} points={records.filter(isType<Point>('point'))} now={now} onSave={save} />}
+          {view === 'people' && <People people={records.filter(isType<Person>('person'))} contacts={records.filter(isType<Contact>('contact'))} decisions={records.filter(isType<Decision>('decision'))} now={now} onSave={save} />}
+          {view === 'decisions' && <Decisions decisions={records.filter(isType<Decision>('decision'))} points={records.filter(isType<Point>('point'))} people={latestPeople(records)} now={now} onSave={save} />}
           {view === 'bylaws' && <Bylaws bylaws={records.filter(isType<Bylaw>('bylaw'))} now={now} onSave={save} />}
         </Shell>
       )

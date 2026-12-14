@@ -22,6 +22,8 @@ import { AREA_LABEL, AREAS, MAX_TEXT, type Area } from '../records'
 interface Props {
   decisions: Decision[]
   points: Point[]
+  /** People a decision may be about. */
+  people?: { id: string; name: string }[]
   now: Date
   onSave: (r: BoardRecord) => Promise<void>
 }
@@ -37,7 +39,7 @@ const STATUS_LABEL: Record<Status, string> = {
 
 const when = (d: Date) => d.toLocaleString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false })
 
-export function Decisions({ decisions, points, now, onSave }: Props) {
+export function Decisions({ decisions, points, people = [], now, onSave }: Props) {
   const current = latest(decisions).sort((a, b) => b.startedAt.localeCompare(a.startedAt))
   const group = (s: Status[]) => current.filter((d) => s.includes(statusOf(d, now)))
   const cooling = group(['cooling'])
@@ -49,7 +51,7 @@ export function Decisions({ decisions, points, now, onSave }: Props) {
 
   return (
     <main className="home">
-      <NewDecision now={now} onSave={onSave} />
+      <NewDecision now={now} people={people} onSave={onSave} />
       <section aria-labelledby="binding-title" className="stack">
         <h2 id="binding-title">Binding</h2>
         {binding.length ? binding.map(card) : <p className="muted">No binding decisions.</p>}
@@ -68,12 +70,13 @@ export function Decisions({ decisions, points, now, onSave }: Props) {
   )
 }
 
-function NewDecision({ now, onSave }: { now: Date; onSave: Props['onSave'] }) {
+function NewDecision({ now, people, onSave }: { now: Date; people: { id: string; name: string }[]; onSave: Props['onSave'] }) {
   const [title, setTitle] = useState('')
   const [reason, setReason] = useState('')
   const [area, setArea] = useState<Area>('personal')
   const [cooling, setCooling] = useState<CoolingHours>(24)
   const [endDate, setEndDate] = useState('')
+  const [personId, setPersonId] = useState('')
   const [error, setError] = useState('')
 
   async function submit(e: FormEvent) {
@@ -81,10 +84,11 @@ function NewDecision({ now, onSave }: { now: Date; onSave: Props['onSave'] }) {
     if (!title.trim()) return setError('Write what was decided.')
     setError('')
     try {
-      await onSave(newDecision({ area, title, reason, coolingHours: cooling, endDate: endDate || undefined }, new Date(), crypto.randomUUID()))
+      await onSave(newDecision({ area, title, reason, coolingHours: cooling, endDate: endDate || undefined, personId: personId || undefined }, new Date(), crypto.randomUUID()))
       setTitle('')
       setReason('')
       setEndDate('')
+      setPersonId('')
     } catch {
       setError('It was not saved. Try again.')
     }
@@ -118,6 +122,15 @@ function NewDecision({ now, onSave }: { now: Date; onSave: Props['onSave'] }) {
           Ends on (optional)
           <input type="date" value={endDate} min={now.toISOString().slice(0, 10)} onChange={(e) => setEndDate(e.target.value)} />
         </label>
+        {people.length > 0 && (
+          <label>
+            About a person (optional)
+            <select value={personId} onChange={(e) => setPersonId(e.target.value)}>
+              <option value="">Nobody</option>
+              {people.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+            </select>
+          </label>
+        )}
       </div>
       {error && <p role="alert" className="error">{error}</p>}
       <p className="muted">It becomes binding after the cooling time. Until then you can change or withdraw it.</p>

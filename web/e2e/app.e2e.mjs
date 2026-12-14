@@ -503,6 +503,59 @@ test('projects: behind is named, an update that stays behind needs a reason', as
   assert.deepEqual(problems, []);
 });
 
+test('people: last contact, keep in touch, helping against a binding decision needs a reason', async () => {
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  await ctx.clock.install({ time: new Date('2026-12-15T10:00:00') });
+  const p = await freshBoard(ctx);
+  await p.getByRole('button', { name: 'People' }).click();
+
+  await p.getByLabel('Name', { exact: true }).fill('Ravi');
+  await p.getByLabel('Who they are').fill('Cousin');
+  await p.getByLabel('Keep in touch every (days)').fill('7');
+  await p.getByRole('button', { name: 'Add person' }).click();
+  const ravi = p.getByRole('article', { name: 'Ravi' });
+  await ravi.getByText('No contact logged yet').waitFor();
+  await ravi.getByLabel('Note', { exact: true }).fill('Asked about the loan again');
+  await ravi.getByRole('button', { name: 'Log contact' }).click();
+  await ravi.getByText(/Last contact .* \(today\)/).waitFor();
+
+  await p.getByRole('button', { name: 'Decisions' }).click();
+  await p.getByLabel('What was decided').fill('Do not lend Ravi money again');
+  await p.getByLabel('About a person (optional)').selectOption({ label: 'Ravi' });
+  await p.getByRole('button', { name: 'Record decision' }).click();
+  await p.getByRole('article', { name: 'Do not lend Ravi money again' }).waitFor();
+
+  // Nine days later: the decision binds and he is due a call.
+  await p.clock.setSystemTime(new Date('2026-12-24T10:00:00'));
+  await p.getByRole('button', { name: 'Lock' }).click();
+  await unlock(p);
+  await p.getByRole('button', { name: 'People' }).click();
+  await p.getByText('Time to get in touch:').waitFor();
+  await ravi.getByText('Do not lend Ravi money again').waitFor();
+
+  await ravi.getByLabel('What happened').selectOption('helped');
+  await ravi.getByText('You decided: “Do not lend Ravi money again”.').waitFor();
+  await ravi.getByLabel('Note', { exact: true }).fill('Paid his hospital bill');
+  await ravi.getByRole('button', { name: 'Log contact' }).click();
+  await ravi.getByText('This goes against a binding decision. Say why before saving.').waitFor();
+  await p.screenshot({ path: `${SHOTS}/desktop-people-objection.png`, fullPage: true });
+  await ravi.getByLabel('Why are you going against it?').fill('Medical emergency');
+  await ravi.getByRole('button', { name: 'Log contact' }).click();
+  await ravi.getByText(/Last contact .* \(today\)/).waitFor();
+  assert.equal(await p.getByText('Time to get in touch:').count(), 0);
+  await ravi.getByText('History (2)').click();
+  await ravi.getByText('Against a decision — reason: Medical emergency').waitFor();
+  assert.equal(await ravi.getByText('The board objects.').count(), 0, 'objection closes once logged');
+
+  for (const [name, [width, height]] of Object.entries(VIEWPORTS)) {
+    await p.setViewportSize({ width, height });
+    assert.deepEqual(await check(`${name} people`, p), []);
+    await p.screenshot({ path: `${SHOTS}/${name}-people.png`, fullPage: true });
+  }
+  await ctx.close();
+  assert.deepEqual(problems, []);
+});
+
 async function openWith(password) {
   await page.getByRole('heading', { name: 'Open your board' }).waitFor();
   await page.getByLabel('Password').fill(password);

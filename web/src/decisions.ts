@@ -7,6 +7,7 @@
 // Bylaws: change only in the monthly review; the founding bylaws while none exist.
 
 import { decodeLimit, type Limit } from './finance'
+import { decodeContact, decodePerson, type Contact, type Person } from './people'
 import { decodeProject, type Project } from './projects'
 import { AREAS, decodeEntry, localDay, MAX_TEXT, type Area, type Entry } from './records'
 
@@ -34,6 +35,8 @@ export interface Decision {
   status: StoredStatus
   /** The evening-review conclusion when overturned. */
   note?: string
+  /** The person this decision is about, if any. */
+  personId?: string
 }
 
 export interface Point {
@@ -56,7 +59,7 @@ export interface Bylaw {
   status: 'in-force' | 'repealed'
 }
 
-export type BoardRecord = Entry | Decision | Point | Bylaw | Limit | Project
+export type BoardRecord = Entry | Decision | Point | Bylaw | Limit | Project | Person | Contact
 
 export const MAX_TITLE = 200
 const DAY = /^\d{4}-\d{2}-\d{2}$/
@@ -76,6 +79,7 @@ export interface DecisionFields {
   reason: string
   coolingHours: CoolingHours
   endDate?: string
+  personId?: string
 }
 
 export function newDecision(f: DecisionFields, now: Date, id: string): Decision {
@@ -92,6 +96,7 @@ export function newDecision(f: DecisionFields, now: Date, id: string): Decision 
     status: 'cooling',
   }
   if (f.endDate) d.endDate = f.endDate
+  if (f.personId) d.personId = f.personId
   return d
 }
 
@@ -233,7 +238,8 @@ export function decodeAny(bytes: Uint8Array, id: string, version: number): Board
         COOLING_HOURS.includes(v.coolingHours as CoolingHours) &&
         (v.endDate === undefined || (typeof v.endDate === 'string' && DAY.test(v.endDate))) &&
         ['cooling', 'withdrawn', 'overturned', 'completed'].includes(v.status as string) &&
-        (v.note === undefined || isStr(v.note, MAX_TEXT))
+        (v.note === undefined || isStr(v.note, MAX_TEXT)) &&
+        (v.personId === undefined || isStr(v.personId, 100))
       return ok ? (v as unknown as Decision) : null
     }
     case 'point':
@@ -249,6 +255,10 @@ export function decodeAny(bytes: Uint8Array, id: string, version: number): Board
       return decodeLimit(v)
     case 'project':
       return decodeProject(v)
+    case 'person':
+      return decodePerson(v)
+    case 'contact':
+      return decodeContact(v, version)
     default:
       return null
   }
