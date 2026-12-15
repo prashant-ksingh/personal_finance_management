@@ -1,0 +1,94 @@
+// Tasks as a work board: status columns, priority, due day, label, short
+// numbers (T-1, T-2…). Pure functions. A change is always a new version.
+
+import { MAX_LABEL, MAX_TEXT, PRIORITIES, TASK_STATUSES, type Entry, type Priority, type TaskStatus } from './records'
+
+export const STATUS_LABEL: Record<TaskStatus, string> = {
+  backlog: 'Backlog',
+  todo: 'Todo',
+  progress: 'In progress',
+  done: 'Done',
+  cancelled: 'Cancelled',
+}
+export const PRIORITY_LABEL: Record<Priority, string> = { urgent: 'Urgent', high: 'High', medium: 'Medium', low: 'Low', none: 'None' }
+/** Labels offered first; any short word is allowed. */
+export const SUGGESTED_LABELS = ['Bank', 'Health', 'Home', 'Clients', 'Papers', 'Family']
+
+export const taskStatus = (e: Entry): TaskStatus => e.status ?? 'todo'
+const rank = (e: Entry) => PRIORITIES.indexOf(e.priority ?? 'none')
+
+export interface TaskPatch {
+  text?: string
+  status?: TaskStatus
+  priority?: Priority
+  /** null clears it */
+  due?: string | null
+  label?: string | null
+}
+
+export function updateTask(e: Entry, patch: TaskPatch, now: Date): Entry {
+  if (e.kind !== 'task') throw new Error('Only tasks change this way.')
+  const next: Entry = { ...e, version: e.version + 1, created: now.toISOString() }
+  if (patch.text !== undefined) {
+    const t = patch.text.trim()
+    if (!t || t.length > MAX_TEXT) throw new Error('Write the task.')
+    next.text = t
+  }
+  if (patch.status !== undefined) {
+    if (!TASK_STATUSES.includes(patch.status)) throw new Error('Pick a status.')
+    next.status = patch.status
+  }
+  if (patch.priority !== undefined) {
+    if (!PRIORITIES.includes(patch.priority)) throw new Error('Pick a priority.')
+    next.priority = patch.priority
+  }
+  if (patch.due === null) delete next.due
+  else if (patch.due !== undefined) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(patch.due)) throw new Error('A due day is YYYY-MM-DD.')
+    next.due = patch.due
+  }
+  if (patch.label === null) delete next.label
+  else if (patch.label !== undefined) {
+    const l = patch.label.trim()
+    if (!l || l.length > MAX_LABEL) throw new Error('A label is 1 to 40 letters.')
+    next.label = l
+  }
+  return next
+}
+
+export function nextDay(day: string): string {
+  const [y, m, d] = day.split('-').map(Number)
+  const t = new Date(Date.UTC(y, m - 1, d + 1))
+  return t.toISOString().slice(0, 10)
+}
+
+/** T-1, T-2… by when each task was first written (all versions given), then id. */
+export function taskRefs(all: Entry[]): Map<string, string> {
+  const first = new Map<string, string>()
+  for (const e of all) {
+    if (e.kind !== 'task') continue
+    const f = first.get(e.id)
+    if (f === undefined || e.created < f) first.set(e.id, e.created)
+  }
+  const order = [...first.entries()].sort((a, b) => (a[1] === b[1] ? (a[0] < b[0] ? -1 : 1) : a[1] < b[1] ? -1 : 1))
+  return new Map(order.map(([id], i) => [id, `T-${i + 1}`]))
+}
+
+const dueOf = (e: Entry) => e.due ?? e.day
+
+/** Latest versions in, five columns out. Open columns: most urgent first, then soonest due.
+ *  Done and Cancelled: most recently changed first. */
+export function board(latest: Entry[]): Record<TaskStatus, Entry[]> {
+  const out = Object.fromEntries(TASK_STATUSES.map((s) => [s, [] as Entry[]])) as Record<TaskStatus, Entry[]>
+  for (const e of latest) if (e.kind === 'task') out[taskStatus(e)].push(e)
+  const open = (a: Entry, b: Entry) => rank(a) - rank(b) || dueOf(a).localeCompare(dueOf(b)) || a.created.localeCompare(b.created)
+  const closed = (a: Entry, b: Entry) => dueOf(b).localeCompare(dueOf(a)) || b.created.localeCompare(a.created)
+  for (const s of TASK_STATUSES) out[s].sort(s === 'done' || s === 'cancelled' ? closed : open)
+  return out
+}
+
+/** Today's list: open tasks due today or late, and tasks done today. */
+export function todayTasks(latest: Entry[], day: string): Entry[] {
+  const b = board(latest)
+  return b.todo.concat(b.progress).filter((e) => dueOf(e) <= day).concat(b.done.filter((e) => dueOf(e) === day))
+}

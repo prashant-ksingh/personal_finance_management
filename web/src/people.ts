@@ -2,7 +2,7 @@
 // them ("do not lend Ravi money again"). Pure functions.
 
 import { latest, statusOf, type Decision } from './decisions'
-import { localDay, MAX_TEXT } from './records'
+import { localDay, MAX_TEXT, type Entry } from './records'
 
 export interface Person {
   type: 'person'
@@ -16,7 +16,21 @@ export interface Person {
   keepInTouchDays?: number
   notes: string
   status: 'active' | 'archived'
+  /** How this person is for him: red harmful, orange careful, green good, blue priority. */
+  colour?: PersonColour
+  /** The most he spends on this person in a month, in paise. 0 = nothing. */
+  monthlyLimit?: number
 }
+
+export const PERSON_COLOURS = {
+  red: { label: 'Harmful', hint: 'Keep away; spend nothing' },
+  orange: { label: 'Careful', hint: 'Mostly takes; keep it small' },
+  green: { label: 'Good', hint: 'Good for you' },
+  blue: { label: 'Priority', hint: 'Comes first' },
+} as const
+export type PersonColour = keyof typeof PERSON_COLOURS
+const isColour = (c: unknown): c is PersonColour => typeof c === 'string' && Object.prototype.hasOwnProperty.call(PERSON_COLOURS, c)
+const okLimit = (n: unknown) => Number.isSafeInteger(n) && (n as number) >= 0
 
 export const HOW = ['met', 'call', 'message', 'helped', 'other'] as const
 export type How = (typeof HOW)[number]
@@ -58,8 +72,16 @@ export function newPerson(f: { name: string; relation: string; notes: string; ke
   return p
 }
 
-export function updatePerson(p: Person, patch: Partial<Pick<Person, 'notes' | 'relation' | 'keepInTouchDays' | 'status'>>, now: Date): Person {
+export function updatePerson(p: Person, patch: Partial<Pick<Person, 'notes' | 'relation' | 'keepInTouchDays' | 'status' | 'colour' | 'monthlyLimit'>>, now: Date): Person {
   const next: Person = { ...p, ...patch, version: p.version + 1, created: now.toISOString() }
+  if ('colour' in patch) {
+    if (patch.colour === undefined) delete next.colour
+    else if (!isColour(patch.colour)) throw new Error('Pick a colour.')
+  }
+  if ('monthlyLimit' in patch) {
+    if (patch.monthlyLimit === undefined) delete next.monthlyLimit
+    else if (!okLimit(patch.monthlyLimit)) throw new Error('A limit is zero or more rupees.')
+  }
   if ('keepInTouchDays' in patch) {
     const gap = checkGap(patch.keepInTouchDays)
     if (gap === undefined) delete next.keepInTouchDays
@@ -114,8 +136,37 @@ export function decodePerson(v: Record<string, unknown>): Person | null {
     typeof v.relation === 'string' && v.relation.length <= 60 &&
     typeof v.notes === 'string' && v.notes.length <= MAX_TEXT &&
     (v.keepInTouchDays === undefined || (Number.isInteger(v.keepInTouchDays) && (v.keepInTouchDays as number) >= 1 && (v.keepInTouchDays as number) <= 365)) &&
-    (v.status === 'active' || v.status === 'archived')
+    (v.status === 'active' || v.status === 'archived') &&
+    (v.colour === undefined || isColour(v.colour)) &&
+    (v.monthlyLimit === undefined || okLimit(v.monthlyLimit))
   return ok ? (v as unknown as Person) : null
+}
+
+// ------------------------------------------------------------------ money with a person
+
+const money = (e: Entry, personId: string) => (e.kind === 'spend' || e.kind === 'received') && e.personId === personId && !!e.amount
+
+/** What he gave (spends) and got (money received), all time and in one month (YYYY-MM). Latest versions in. */
+export function personMoney(latestEntries: Entry[], personId: string, month: string) {
+  const r = { gave: 0, got: 0, monthGave: 0, monthGot: 0 }
+  for (const e of latestEntries) {
+    if (!money(e, personId)) continue
+    const inMonth = e.day.startsWith(`${month}-`)
+    if (e.kind === 'spend') { r.gave += e.amount!; if (inMonth) r.monthGave += e.amount! }
+    else { r.got += e.amount!; if (inMonth) r.monthGot += e.amount! }
+  }
+  return r
+}
+
+/** Every money record with this person, newest day first. */
+export function personHistory(latestEntries: Entry[], personId: string): Entry[] {
+  return latestEntries.filter((e) => money(e, personId)).sort((a, b) => b.day.localeCompare(a.day) || b.created.localeCompare(a.created))
+}
+
+/** How far a new spend of `amount` would take this month past the person's limit (0 = within, or no limit). */
+export function overPersonLimit(p: Person, latestEntries: Entry[], month: string, amount: number): number {
+  if (p.monthlyLimit === undefined) return 0
+  return Math.max(0, personMoney(latestEntries, p.id, month).monthGave + amount - p.monthlyLimit)
 }
 
 export function decodeContact(v: Record<string, unknown>, version: number): Contact | null {

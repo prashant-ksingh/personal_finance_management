@@ -11,14 +11,22 @@ export const AREA_LABEL: Record<Area, string> = {
 
 /** Kinds the owner picks in the input box. `budget` is set from the money card. */
 export const KINDS = ['note', 'task', 'schedule', 'spend'] as const;
-export type Kind = (typeof KINDS)[number] | 'budget';
+export type Kind = (typeof KINDS)[number] | 'budget' | 'received';
 export const KIND_LABEL: Record<Kind, string> = {
   note: 'Note',
   task: 'Task',
   schedule: 'Schedule',
   spend: 'Spend',
   budget: 'Budget',
+  received: 'Got money',
 };
+
+/** Where a task stands, like a work board: Backlog → Todo → In progress → Done (or Cancelled). */
+export const TASK_STATUSES = ['backlog', 'todo', 'progress', 'done', 'cancelled'] as const;
+export type TaskStatus = (typeof TASK_STATUSES)[number];
+export const PRIORITIES = ['urgent', 'high', 'medium', 'low', 'none'] as const;
+export type Priority = (typeof PRIORITIES)[number];
+export const MAX_LABEL = 40;
 
 /** Spending categories. Fixed, so reports and limits line up month to month. */
 export const CATEGORIES = ['food', 'transport', 'bills', 'family', 'health', 'work', 'shopping', 'other'] as const;
@@ -57,10 +65,17 @@ export interface Entry {
   important?: boolean;
   /** Spends that broke a limit: the reason given at the time. */
   overReason?: string;
+  /** Tasks: where it stands (missing = todo), how urgent, when due (YYYY-MM-DD), a short label. */
+  status?: TaskStatus;
+  priority?: Priority;
+  due?: string;
+  label?: string;
+  /** Spends and money received: the person it was given to or got from. */
+  personId?: string;
 }
 
 export type NewEntry = Pick<Entry, 'area' | 'kind' | 'text'> &
-  Partial<Pick<Entry, 'day' | 'time' | 'amount' | 'category' | 'necessary' | 'important' | 'overReason'>>;
+  Partial<Pick<Entry, 'day' | 'time' | 'amount' | 'category' | 'necessary' | 'important' | 'overReason' | 'status' | 'priority' | 'due' | 'label' | 'personId'>>;
 
 export const MAX_TEXT = 2000;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -80,6 +95,19 @@ export function newEntry(fields: NewEntry, now: Date, id: string): Entry {
   if (fields.necessary !== undefined) e.necessary = fields.necessary;
   if (fields.important !== undefined) e.important = fields.important;
   if (fields.overReason !== undefined) e.overReason = fields.overReason;
+  const isTask = fields.kind === 'task';
+  if ((fields.status !== undefined || fields.priority !== undefined || fields.due !== undefined || fields.label !== undefined) && !isTask)
+    throw new Error('Status, priority, due day and label are for tasks.');
+  if (fields.status !== undefined) { if (!TASK_STATUSES.includes(fields.status)) throw new Error('Pick a status.'); e.status = fields.status; }
+  if (fields.priority !== undefined) { if (!PRIORITIES.includes(fields.priority)) throw new Error('Pick a priority.'); e.priority = fields.priority; }
+  if (fields.due !== undefined) { if (!DAY.test(fields.due)) throw new Error('A due day is YYYY-MM-DD.'); e.due = fields.due; }
+  if (fields.label !== undefined) { const l = fields.label.trim(); if (!l || l.length > MAX_LABEL) throw new Error('A label is 1 to 40 letters.'); e.label = l; }
+  if (fields.personId !== undefined) {
+    if (fields.kind !== 'spend' && fields.kind !== 'received') throw new Error('A person is named only on money.');
+    if (!fields.personId || fields.personId.length > 100) throw new Error('Pick a person.');
+    e.personId = fields.personId;
+  }
+  if (fields.kind === 'received' && (!e.personId || !(e.amount && e.amount > 0))) throw new Error('Money received needs an amount and a person.');
   return e;
 }
 
@@ -168,7 +196,12 @@ export function decodeEntry(bytes: Uint8Array, id: string, version: number): Ent
     typeof e.created === 'string' &&
     typeof e.day === 'string' && DAY.test(e.day) &&
     AREAS.includes(e.area as Area) &&
-    (KINDS.includes(e.kind as (typeof KINDS)[number]) || e.kind === 'budget') &&
+    (KINDS.includes(e.kind as (typeof KINDS)[number]) || e.kind === 'budget' || e.kind === 'received') &&
+    (e.status === undefined || TASK_STATUSES.includes(e.status as TaskStatus)) &&
+    (e.priority === undefined || PRIORITIES.includes(e.priority as Priority)) &&
+    (e.due === undefined || (typeof e.due === 'string' && DAY.test(e.due))) &&
+    (e.label === undefined || (typeof e.label === 'string' && e.label.length >= 1 && e.label.length <= MAX_LABEL)) &&
+    (e.personId === undefined || (typeof e.personId === 'string' && e.personId.length >= 1 && e.personId.length <= 100)) &&
     typeof e.text === 'string' && e.text.length <= MAX_TEXT &&
     (e.time === undefined || (typeof e.time === 'string' && TIME.test(e.time))) &&
     (e.amount === undefined || (Number.isSafeInteger(e.amount) && (e.amount as number) >= 0)) &&
