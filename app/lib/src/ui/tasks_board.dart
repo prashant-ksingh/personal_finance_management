@@ -191,12 +191,12 @@ class TaskCard extends StatelessWidget {
           child: InkWell(
             borderRadius: BorderRadius.circular(999),
             onTap: onTap,
-            child: Container(
-              constraints: const BoxConstraints(minHeight: 48),
-              alignment: Alignment.center,
-              padding: const EdgeInsets.symmetric(horizontal: 4),
+            child: Padding(
+              // 7 + 34 + 7 = a 48 px target around a small chip
+              padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 7),
               child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                height: 34,
+                padding: const EdgeInsets.symmetric(horizontal: 10),
                 decoration: BoxDecoration(border: Border.all(color: p.line), borderRadius: BorderRadius.circular(999)),
                 child: Row(mainAxisSize: MainAxisSize.min, children: [
                   if (lead != null) ...[lead, const SizedBox(width: 6)],

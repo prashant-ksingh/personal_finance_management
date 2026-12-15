@@ -65,7 +65,11 @@ class TodayPage extends StatelessWidget {
                 child: Text("Tap the box when it's done · swipe left to move it to tomorrow", style: TextStyle(fontSize: 14, color: p.muted)),
               ),
           ]),
-          InkWell(
+          Semantics(
+            button: true,
+            label: 'Money left this month: ${money.left == null ? rupees(money.spent) : rupees(money.left!)}. Open Money',
+            excludeSemantics: true,
+            child: InkWell(
             borderRadius: BorderRadius.circular(radius),
             onTap: () => go(AppTab.money),
             child: Panel(color: p.dark ? p.blueSoft : p.blue, children: [
@@ -81,7 +85,7 @@ class TodayPage extends StatelessWidget {
               ),
               if (money.budget != null) ...[const SizedBox(height: 10), Bar(money.budget! == 0 ? 1 : money.spent / money.budget!, bad: (money.left ?? 0) < 0)],
             ]),
-          ),
+          )),
           Panel(children: [
             PanelHead('Schedule', sub: schedule.isEmpty ? 'Nothing at a set time today' : '${schedule.length} today'),
             for (final e in schedule)

@@ -19,6 +19,7 @@ import 'package:prfc_app/src/rust/api/crypto.dart';
 import 'package:prfc_app/src/rust/frb_generated.dart';
 import 'package:prfc_app/src/sync.dart';
 import 'package:prfc_app/src/tasks.dart';
+import 'package:prfc_app/src/ui/common.dart' show QuickButton;
 
 import 'app_flow_test.dart' show FakeFingerprint, ListReminders, MemoryPhoneStore;
 import 'fake_server.dart';
@@ -280,7 +281,7 @@ void main() {
     await check(tester, '12-review-1');
     await tapIt(tester, find.text('Next: spends'));
     for (var i = 0; i < 2; i++) {
-      await tapIt(tester, find.text('Yes').at(i));
+      await tapIt(tester, find.byWidgetPredicate((w) => w is QuickButton && w.label == 'Yes' && !w.on).first);
     }
     await check(tester, '13-review-2');
     await tapIt(tester, find.text('Next: decisions'));

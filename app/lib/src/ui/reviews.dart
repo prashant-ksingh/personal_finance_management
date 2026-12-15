@@ -21,6 +21,19 @@ class ReviewsPage extends StatefulWidget {
 
 class _ReviewsPageState extends State<ReviewsPage> {
   int step = 0;
+  final scroll = ScrollController();
+
+  @override
+  void dispose() {
+    scroll.dispose();
+    super.dispose();
+  }
+
+  /// Each step starts at the top of the page, so the new step is in sight.
+  void _toStep(int n) {
+    setState(() => step = n);
+    if (scroll.hasClients) scroll.animateTo(0, duration: const Duration(milliseconds: 200), curve: Curves.easeOut);
+  }
   final conclusion = TextEditingController();
   final overturnWhy = <String, TextEditingController>{};
   String error = '';
@@ -50,6 +63,7 @@ class _ReviewsPageState extends State<ReviewsPage> {
     try {
       await s.save(r.finished(conclusion.text, now, plan: [for (final e in plan) e.id]));
       doneFeel();
+      _toStep(0);
       if (mounted) toast(context, 'Evening review held. See you tomorrow.');
     } on ArgumentError catch (e) {
       setState(() => error = '${e.message}');
@@ -164,6 +178,7 @@ class _ReviewsPageState extends State<ReviewsPage> {
     }
 
     return ListView(
+      controller: scroll,
       padding: const EdgeInsets.fromLTRB(14, 4, 14, 24),
       children: [
         const PageTitle('Reviews', kicker: 'Evening review · 21:00'),
@@ -243,7 +258,7 @@ class _ReviewsPageState extends State<ReviewsPage> {
             onPressed: enabled
                 ? () {
                     tapFeel();
-                    setState(() => step++);
+                    _toStep(step + 1);
                   }
                 : null,
             child: Text(label),
@@ -342,7 +357,7 @@ class _ReviewsPageState extends State<ReviewsPage> {
           ErrorText(error),
           const SizedBox(height: 12),
           FilledButton(onPressed: () => _finish(plan), child: const Text('Approve and finish')),
-          TextButton(onPressed: () => setState(() => step = 0), child: const Text('Back to step 1')),
+          TextButton(onPressed: () => _toStep(0), child: const Text('Back to step 1')),
         ]);
     }
   }
