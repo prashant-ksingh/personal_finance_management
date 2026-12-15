@@ -1,0 +1,220 @@
+// The phone app's state: pairing, unlock, lock, saving and sync. Keys stay inside the Rust
+// vault handle; Dart only sees the records it decrypted for the screen, and drops them on lock.
+
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:uuid/uuid.dart';
+
+import 'board.dart';
+import 'model.dart';
+import 'rust/api/crypto.dart';
+import 'sync.dart';
+
+/// What the app needs from the phone's store (DbStore on the phone, a memory store in tests).
+abstract class PhoneStore implements RecordStore {
+  Future<Uint8List?> header();
+  Future<void> setHeader(Uint8List h);
+  Future<ServerLink?> link();
+  Future<void> setLink(ServerLink l);
+}
+
+/// Schedules the reminders; the phone uses local notifications, tests use a list.
+abstract class Reminders {
+  Future<void> replaceAll(List<Alert> alerts);
+}
+
+typedef VaultOpener = Future<Vault> Function(Uint8List header, String password);
+typedef ApiFactory = Api Function(ServerLink link);
+typedef Pairer = Future<ServerLink> Function(String base, String code, String name);
+
+enum SyncState { off, idle, syncing, failed }
+
+/// The server this build talks to when no QR code is used (set at build time).
+const defaultServer = String.fromEnvironment('PRFC_API');
+
+class AppState extends ChangeNotifier {
+  AppState({
+    required this.store,
+    required this.reminders,
+    VaultOpener? openVault,
+    ApiFactory? api,
+    Pairer? pair,
+    DateTime Function()? clock,
+  })  : _open = openVault ?? ((h, p) => Vault.unlock(header: h, password: p)),
+        _api = api ?? ((l) => Api(l.base, l.token)),
+        _pair = pair ?? ((b, c, n) => completePairing(b, c, n)),
+        clock = clock ?? DateTime.now;
+
+  final PhoneStore store;
+  final Reminders reminders;
+  final VaultOpener _open;
+  final ApiFactory _api;
+  final Pairer _pair;
+  final DateTime Function() clock;
+
+  bool ready = false;
+  bool paired = false;
+  Vault? _vault;
+  ServerLink? _link;
+  List<Entry> entries = [];
+  List<Limit> limits = [];
+
+  /// People, contacts, decisions, bylaws, projects, health, reviews and the profile (all versions).
+  List<Rec> others = [];
+  SyncState sync = SyncState.off;
+  String syncError = '';
+
+  bool get unlocked => _vault != null;
+
+  Future<void> start() async {
+    _link = await store.link();
+    paired = (await store.header()) != null && _link != null;
+    ready = true;
+    notifyListeners();
+  }
+
+  /// QR from the website: the server, a one-time code and the locked header.
+  Future<void> pairWithQr(PairingCode qr) async {
+    final link = await _pair(qr.server, qr.code, 'Android phone');
+    await store.setLink(link);
+    await store.setHeader(qr.header);
+    _link = link;
+    paired = true;
+    notifyListeners();
+  }
+
+  /// No QR: the pairing code and the recovery code from the paper. The header comes from its
+  /// locked backup on the server (option C); a code with a typo is refused before the pairing
+  /// code is spent.
+  Future<void> pairWithCodes(String server, String pairCode, String recoveryCode) async {
+    final backupId = headerBackupId(code: recoveryCode.trim());
+    final link = await _pair(server, pairCode.trim(), 'Android phone');
+    await store.setLink(link);
+    _link = link;
+    final api = _api(link);
+    var after = 0;
+    Uint8List? header;
+    for (;;) {
+      final page = await api.pull(after, pullBatch);
+      for (final (_, r) in page.records) {
+        if (r.id == backupId && r.version == 1) header = openHeaderBackup(code: recoveryCode.trim(), envelope: r.envelope);
+      }
+      if (page.next <= after || (page.records.length < pullBatch && !page.more)) break;
+      after = page.next;
+    }
+    if (header == null) throw StateError('No recovery backup found. Use the QR code from the website instead.');
+    await store.setHeader(header);
+    paired = true;
+    notifyListeners();
+  }
+
+  /// Opens the board (or the decoy: the password decides, and nothing on screen says which).
+  Future<void> unlock(String password) async {
+    final h = await store.header();
+    if (h == null) throw StateError('This phone is not paired yet.');
+    try {
+      _vault = await _open(h, password);
+    } catch (_) {
+      throw StateError("That password doesn't open this board.");
+    }
+    await _load();
+    notifyListeners();
+    unawaited(syncNow());
+  }
+
+  void lock() {
+    _vault?.dispose();
+    _vault = null;
+    entries = [];
+    limits = [];
+    others = [];
+    notifyListeners();
+  }
+
+  Iterable<T> _of<T extends Rec>() => others.whereType<T>();
+  List<Person> get people => latestOf(_of<Person>()).where((p) => p.status == 'active').toList()..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+  List<Contact> get contacts => _of<Contact>().toList();
+  List<Decision> get decisions => latestOf(_of<Decision>());
+  List<Point> get points => _of<Point>().toList();
+  List<Bylaw> get bylaws => inForce(_of<Bylaw>());
+  List<Project> get projects => latestOf(_of<Project>());
+  List<HealthLog> get healthLogs => _of<HealthLog>().toList();
+  Map<String, num> get targets => currentTargets(_of<HealthTarget>());
+  List<Review> get reviews => _of<Review>().toList();
+  Profile get profile => currentProfile(_of<Profile>());
+  List<Entry> get latest => latestVersions(entries);
+
+  Future<void> _load() async {
+    final v = _vault;
+    if (v == null) return;
+    final es = <Entry>[];
+    final ls = <Limit>[];
+    final os = <Rec>[];
+    for (final r in await store.all()) {
+      List<int> bytes;
+      try {
+        bytes = v.openRecord(recordId: r.id, version: BigInt.from(r.version), envelope: r.envelope);
+      } catch (_) {
+        continue; // the other vault's records (decoy or real) do not open: skipped silently
+      }
+      switch (decode(bytes, r.id, r.version)) {
+        case EntryRecord(:final entry):
+          es.add(entry);
+        case LimitRecord(:final limit):
+          ls.add(limit);
+        case OtherRecord(:final rec):
+          os.add(rec);
+        case null:
+          break;
+      }
+    }
+    entries = es;
+    limits = ls;
+    others = os;
+    await reminders.replaceAll(alertsFor(entries, clock()));
+  }
+
+  Future<void> add(Entry e) => save(e);
+
+  /// Seals and keeps any record (an [Entry] or a [Rec]): a change is always a new version.
+  Future<void> save(Object r) async {
+    final v = _vault;
+    if (v == null) throw StateError('The board is locked.');
+    final (id, version) = r is Entry ? (r.id, r.version) : ((r as Rec).id, r.version);
+    final env = v.sealRecord(recordId: id, version: BigInt.from(version), plaintext: encodeAny(r));
+    await store.add(StoredRecord(id, version, env));
+    if (r is Entry) {
+      entries = [...entries, r];
+    } else {
+      others = [...others, r as Rec];
+    }
+    notifyListeners();
+    await reminders.replaceAll(alertsFor(entries, clock()));
+    unawaited(syncNow());
+  }
+
+  String newId() => const Uuid().v4();
+
+  Future<void>? _running;
+
+  /// One sync at a time; a second call waits for the one already running.
+  Future<void> syncNow() => _running ??= _sync().whenComplete(() => _running = null);
+
+  Future<void> _sync() async {
+    final link = _link;
+    if (link == null) return;
+    sync = SyncState.syncing;
+    notifyListeners();
+    try {
+      final res = await syncOnce(store, _api(link));
+      sync = SyncState.idle;
+      syncError = '';
+      if (res.pulled.isNotEmpty && unlocked) await _load();
+    } catch (e) {
+      sync = SyncState.failed;
+      syncError = e is ApiError && e.status == 401 ? 'This phone was removed from the board.' : 'Could not reach the server. Saved on the phone; it will sync later.';
+    }
+    notifyListeners();
+  }
+}

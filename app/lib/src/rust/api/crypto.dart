@@ -51,6 +51,28 @@ Uint8List recordAad({required String recordId, required BigInt version}) =>
       version: version,
     );
 
+/// Where the locked header copy lives on the server, worked out from the recovery code.
+String headerBackupId({required String code}) =>
+    RustLib.instance.api.crateApiCryptoHeaderBackupId(code: code);
+
+/// The header from its backup; fails if the code does not open it.
+Uint8List openHeaderBackup({
+  required String code,
+  required List<int> envelope,
+}) => RustLib.instance.api.crateApiCryptoOpenHeaderBackup(
+  code: code,
+  envelope: envelope,
+);
+
+/// Seals the header backup (the website makes it; the phone can too). Returns (id, envelope).
+Future<(String, Uint8List)> sealHeaderBackup({
+  required String code,
+  required List<int> header,
+}) => RustLib.instance.api.crateApiCryptoSealHeaderBackup(
+  code: code,
+  header: header,
+);
+
 // Rust type: RustOpaqueMoi<flutter_rust_bridge::for_generated::RustAutoOpaqueInner<Vault>>
 abstract class Vault implements RustOpaqueInterface {
   static Future<CreatedVault> create({

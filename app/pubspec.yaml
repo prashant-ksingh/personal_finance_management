@@ -9,10 +9,19 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
+  flutter_local_notifications: ^23.2.0
   flutter_rust_bridge: 2.13.0
+  flutter_timezone: ^5.1.1
+  http: ^1.7.0
   material_ui: ^1.1.0
+  mobile_scanner: ^7.5.1
+  path: ^1.9.1
+  path_provider: ^2.1.6
   prfc_bridge:
     path: rust_builder
+  sqflite: ^2.4.7
+  timezone: ^0.11.2
+  uuid: ^4.7.0
 
 dev_dependencies:
   flutter_test:

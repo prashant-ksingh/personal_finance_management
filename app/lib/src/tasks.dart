@@ -1,0 +1,75 @@
+// Tasks as a work board, the same rules as web/src/tasks.ts: status columns, priority,
+// due day, label, T-numbers. Pure functions; a change is always a new version.
+
+import 'board.dart';
+
+const statusLabel = {'backlog': 'Backlog', 'todo': 'Todo', 'progress': 'In progress', 'done': 'Done', 'cancelled': 'Cancelled'};
+const priorityLabel = {'urgent': 'Urgent', 'high': 'High', 'medium': 'Medium', 'low': 'Low', 'none': 'None'};
+const suggestedLabels = ['Bank', 'Health', 'Home', 'Clients', 'Papers', 'Family'];
+
+String taskStatus(Entry e) => e.status ?? 'todo';
+int _rank(Entry e) => priorities.indexOf(e.priority ?? 'none');
+String _dueOf(Entry e) => e.due ?? e.day;
+
+/// The next version of a task.
+Entry updateTask(Entry e, DateTime now, {String? text, String? status, String? priority, String? due, String? label, bool clearDue = false, bool clearLabel = false}) {
+  if (e.kind != 'task') throw ArgumentError('Only tasks change this way.');
+  final t = text?.trim();
+  if (t != null && (t.isEmpty || t.length > maxText)) throw ArgumentError('Write the task.');
+  if (status != null && !taskStatuses.contains(status)) throw ArgumentError('Pick a status.');
+  if (priority != null && !priorities.contains(priority)) throw ArgumentError('Pick a priority.');
+  if (due != null && !RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(due)) throw ArgumentError('A due day is YYYY-MM-DD.');
+  final l = label?.trim();
+  if (l != null && (l.isEmpty || l.length > maxLabel)) throw ArgumentError('A label is 1 to 40 letters.');
+  return e.next(now, text: t, status: status, priority: priority, due: clearDue ? '' : due, label: clearLabel ? '' : l);
+}
+
+String nextDay(String day) {
+  final p = day.split('-').map(int.parse).toList();
+  return localDay(DateTime.utc(p[0], p[1], p[2] + 1));
+}
+
+/// T-1, T-2… by when each task was first written (all versions given), then id.
+Map<String, String> taskRefs(Iterable<Entry> all) {
+  final first = <String, String>{};
+  for (final e in all) {
+    if (e.kind != 'task') continue;
+    final f = first[e.id];
+    if (f == null || e.created.compareTo(f) < 0) first[e.id] = e.created;
+  }
+  final order = first.entries.toList()..sort((a, b) => a.value == b.value ? a.key.compareTo(b.key) : a.value.compareTo(b.value));
+  return {for (var i = 0; i < order.length; i++) order[i].key: 'T-${i + 1}'};
+}
+
+/// Latest versions in, five columns out: open ones most urgent first, closed ones newest first.
+Map<String, List<Entry>> board(Iterable<Entry> latest) {
+  final out = {for (final s in taskStatuses) s: <Entry>[]};
+  for (final e in latest) {
+    if (e.kind == 'task') out[taskStatus(e)]!.add(e);
+  }
+  int open(Entry a, Entry b) {
+    final r = _rank(a) - _rank(b);
+    if (r != 0) return r;
+    final d = _dueOf(a).compareTo(_dueOf(b));
+    return d != 0 ? d : a.created.compareTo(b.created);
+  }
+
+  int closed(Entry a, Entry b) {
+    final d = _dueOf(b).compareTo(_dueOf(a));
+    return d != 0 ? d : b.created.compareTo(a.created);
+  }
+
+  for (final s in taskStatuses) {
+    out[s]!.sort(s == 'done' || s == 'cancelled' ? closed : open);
+  }
+  return out;
+}
+
+/// Today's list: open tasks due today or late, and tasks done today.
+List<Entry> todayTasks(Iterable<Entry> latest, String day) {
+  final b = board(latest);
+  return [
+    ...[...b['todo']!, ...b['progress']!].where((e) => _dueOf(e).compareTo(day) <= 0),
+    ...b['done']!.where((e) => _dueOf(e) == day),
+  ];
+}

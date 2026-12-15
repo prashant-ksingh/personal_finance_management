@@ -152,3 +152,22 @@ impl Vault {
 pub fn init_app() {
     flutter_rust_bridge::setup_default_user_utils();
 }
+
+// ------------------------------------------------ recovery backup (option C)
+
+/// Where the locked header copy lives on the server, worked out from the recovery code.
+#[frb(sync)]
+pub fn header_backup_id(code: String) -> Result<String> {
+    Ok(core::header_backup_id(&code)?)
+}
+
+/// The header from its backup; fails if the code does not open it.
+#[frb(sync)]
+pub fn open_header_backup(code: String, envelope: Vec<u8>) -> Result<Vec<u8>> {
+    Ok(core::open_header_backup(&code, &envelope)?.to_bytes())
+}
+
+/// Seals the header backup (the website makes it; the phone can too). Returns (id, envelope).
+pub fn seal_header_backup(code: String, header: Vec<u8>) -> Result<(String, Vec<u8>)> {
+    Ok(core::seal_header_backup(&code, &header)?)
+}
