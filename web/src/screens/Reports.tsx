@@ -1,3 +1,4 @@
+import { ConfirmDialog } from './Confirm'
 import { useState, type FormEvent } from 'react'
 import { latest, type BoardRecord } from '../decisions'
 import { byCategory, currentLimits, necessity, type Limit } from '../finance'
@@ -45,6 +46,7 @@ const of = <T,>(records: BoardRecord[], type: string) => records.filter((r) => '
 const niceDay = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })
 
 function Report({ records, now }: Props) {
+  const [askPrint, setAskPrint] = useState(false)
   const entries = records.filter((r): r is Entry => !('type' in r))
   const month = localDay(now).slice(0, 7)
   const monthName = now.toLocaleDateString('en-IN', { month: 'long', year: 'numeric' })
@@ -60,7 +62,33 @@ function Report({ records, now }: Props) {
     <section className="report stack" aria-labelledby="report-title">
       <div className="report-head">
         <h2 id="report-title" className="report-title">Report — {monthName}</h2>
-        <button className="ghost no-print" onClick={() => window.print()}>Print or save as PDF</button>
+        <button className="ghost no-print" onClick={() => setAskPrint(true)}>Print or save as PDF</button>
+        <ConfirmDialog
+          open={askPrint}
+          title="Print without a password?"
+          onClose={() => setAskPrint(false)}
+          actions={
+            <>
+              <button className="primary" onClick={() => {
+                setAskPrint(false)
+                // After the dialog has handed focus back, move it to the export password.
+                setTimeout(() => {
+                  const pw = document.getElementById('export-password')
+                  pw?.scrollIntoView({ block: 'center' })
+                  pw?.focus()
+                }, 0)
+              }}>Make a locked file instead</button>
+              <button className="ghost" onClick={() => {
+                setAskPrint(false)
+                setTimeout(() => window.print(), 0)
+              }}>Print anyway</button>
+              <button className="ghost" onClick={() => setAskPrint(false)}>Cancel</button>
+            </>
+          }
+        >
+          <p>A printout, or a PDF saved from the print screen, has no password: anyone who gets it can read it.</p>
+          <p className="muted">The board's rule: every file that leaves this device is locked. A locked export opens in any browser with its password.</p>
+        </ConfirmDialog>
       </div>
       <div className="summary health-summary">
         <article className="card">
@@ -134,7 +162,9 @@ function ExportForm({ records, now, hideNamesDefault = false }: Props) {
   const [columns, setColumns] = useState<Area[]>([...AREAS])
   const [hide, setHide] = useState(hideNamesDefault)
   const [format, setFormat] = useState<Format>('md')
-  const [lock, setLock] = useState(false)
+  // Every export is locked (owner, 2026-12-15). The board asks before the file is made.
+  const lock = true
+  const [ask, setAsk] = useState<{ tables: number; rows: number } | null>(null)
   const [password, setPassword] = useState('')
   const [again, setAgain] = useState('')
   const [busy, setBusy] = useState(false)
@@ -143,8 +173,21 @@ function ExportForm({ records, now, hideNamesDefault = false }: Props) {
 
   const toggle = <T,>(list: T[], v: T, on: boolean) => (on ? [...list, v] : list.filter((x) => x !== v))
 
-  async function submit(e: FormEvent) {
+  function submit(e: FormEvent) {
     e.preventDefault()
+    setMessage('')
+    if (!from || !to || from > to) return setError('Pick a start date on or before the end date.')
+    if (!sections.length) return setError('Choose at least one section.')
+    if (!columns.length) return setError('Choose at least one column.')
+    if (password.length < MIN_EXPORT_PASSWORD) return setError(`The export password needs at least ${MIN_EXPORT_PASSWORD} characters.`)
+    if (password !== again) return setError('The two passwords are not the same.')
+    setError('')
+    const tables = buildTables(records, { from, to, sections, columns, hideNames: hide }, new Date())
+    setAsk({ tables: tables.length, rows: tables.reduce((s, t) => s + t.rows.length, 0) })
+  }
+
+  async function exportNow() {
+    setAsk(null)
     setMessage('')
     if (!from || !to || from > to) return setError('Pick a start date on or before the end date.')
     if (!sections.length) return setError('Choose at least one section.')
@@ -232,16 +275,13 @@ function ExportForm({ records, now, hideNamesDefault = false }: Props) {
           <input type="checkbox" checked={hide} onChange={(e) => setHide(e.target.checked)} />
           <span>Hide people's names (Person A, Person B…)</span>
         </label>
-        <label className="check">
-          <input type="checkbox" checked={lock} onChange={(e) => setLock(e.target.checked)} />
-          <span>Lock the file with a password</span>
-        </label>
       </fieldset>
+      <p className="muted">Every export is locked with a password of its own.</p>
       {lock && (
         <div className="field-row">
           <label>
             Export password
-            <input type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+            <input id="export-password" type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />
           </label>
           <label>
             Type it again
@@ -253,6 +293,26 @@ function ExportForm({ records, now, hideNamesDefault = false }: Props) {
       {error && <p role="alert" className="error">{error}</p>}
       {message && <p role="status">{message}</p>}
       <button className="primary" disabled={busy}>{busy ? 'Exporting…' : 'Export'}</button>
+      <ConfirmDialog
+        open={!!ask}
+        title="Export this file?"
+        onClose={() => setAsk(null)}
+        actions={
+          <>
+            <button type="button" className="primary" onClick={() => void exportNow()}>Export locked file</button>
+            <button type="button" className="ghost" onClick={() => setAsk(null)}>Cancel</button>
+          </>
+        }
+      >
+        {ask && (
+          <ul className="plain ask-list">
+            <li>{`${from} to ${to}: ${ask.tables} table${ask.tables === 1 ? '' : 's'}, ${ask.rows} row${ask.rows === 1 ? '' : 's'}`}</li>
+            <li>{FORMAT_LABEL[format]}</li>
+            <li>{hide ? "People's names hidden (Person A, Person B…)" : "People's names shown"}</li>
+            <li>Locked with the export password you typed</li>
+          </ul>
+        )}
+      </ConfirmDialog>
     </form>
   )
 }

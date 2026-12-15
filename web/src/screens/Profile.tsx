@@ -104,7 +104,7 @@ export function Profile({ profile, since, stats, sync, onSave, onSecurity, onLoc
         <section className="card" aria-labelledby="files-title">
           <h2 id="files-title">Files and privacy</h2>
           <ul className="prows">
-            <li><span><b>Locked exports</b><span className="muted">An export can be locked with a password in Reports.</span></span></li>
+            <li><span><b>Locked exports</b><span className="muted">Every export is locked with a password of its own, and the board asks before an export or a printout.</span></span></li>
           </ul>
           <label className="check">
             <input type="checkbox" checked={profile.hideNames} onChange={(e) => void save({ hideNames: e.target.checked }, e.target.checked ? 'Names will be hidden in exports.' : 'Names will be shown in exports.')} />

@@ -2698,3 +2698,22 @@ ul.plain {
     padding: 2.75rem 0.875rem 3.5rem;
   }
 }
+
+/* ---------------------------------------------------------- the board asks before a file leaves (2026-12-15) */
+
+.confirm-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.ask-list {
+  display: grid;
+  gap: 0.25rem;
+  margin: 0;
+}
+
+.ask-list li::before {
+  content: '• ';
+  color: var(--muted);
+}

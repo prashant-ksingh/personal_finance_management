@@ -701,7 +701,7 @@ test('reviews: periods hold, absent needs a reason, overturn and bylaw edits onl
   assert.deepEqual(problems, []);
 });
 
-test('export: CSV zip with names hidden, and a locked file that opens only with its password', async () => {
+test('export: every file is locked and the board asks first; CSV zip with names hidden; print asks too', async () => {
   const EXPORTS = join(SHOTS, '..', 'exports');
   mkdirSync(EXPORTS, { recursive: true });
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, acceptDownloads: true });
@@ -717,11 +717,40 @@ test('export: CSV zip with names hidden, and a locked file that opens only with 
   await p.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Reports' }).click();
   await p.getByLabel('CSV tables in a ZIP (for an auditor or Excel)').check();
   await p.getByLabel("Hide people's names (Person A, Person B…)").check();
-  const [zipDl] = await Promise.all([p.waitForEvent('download'), p.getByRole('button', { name: 'Export', exact: true }).click()]);
+  // No password, no file.
+  await p.getByRole('button', { name: 'Export', exact: true }).click();
+  await p.getByText('The export password needs at least 10 characters.').waitFor();
+  await p.getByLabel('Export password').fill('auditor-zip-2026');
+  await p.getByLabel('Type it again').fill('auditor-zip-2026');
+  // The board asks first, and says what is going out; Cancel makes nothing.
+  await p.getByRole('button', { name: 'Export', exact: true }).click();
+  const ask = p.getByRole('dialog', { name: 'Export this file?' });
+  await ask.getByText("People's names hidden (Person A, Person B…)").waitFor();
+  await ask.getByText('Locked with the export password you typed').waitFor();
+  for (const [name, [width, height]] of Object.entries(VIEWPORTS)) {
+    await p.setViewportSize({ width, height });
+    assert.ok(await onTop(ask.getByRole('button', { name: 'Export locked file' })), `${name}: export question on top`);
+    assert.deepEqual(await check(`${name} export question`, p), []);
+  }
+  await p.setViewportSize({ width: 1440, height: 900 });
+  await ask.getByRole('button', { name: 'Cancel' }).click();
+  await ask.waitFor({ state: 'hidden' });
+  await p.getByRole('button', { name: 'Export', exact: true }).click();
+  const [zipLockedDl] = await Promise.all([p.waitForEvent('download'), ask.getByRole('button', { name: 'Export locked file' }).click()]);
+  assert.match(zipLockedDl.suggestedFilename(), /^prfc-export-\d{4}-\d{2}-01-to-\d{4}-\d{2}-\d{2}\.zip\.locked\.html$/);
+  await p.getByText(/^Exported \d+ tables, \d+ rows, names hidden, locked\.$/).waitFor();
+  const zipLockedPath = join(EXPORTS, zipLockedDl.suggestedFilename());
+  await zipLockedDl.saveAs(zipLockedPath);
+  const zipOpener = await ctx.newPage();
+  await zipOpener.goto(`file:///${zipLockedPath.replace(/\\/g, '/')}`);
+  await zipOpener.getByLabel('Password').fill('auditor-zip-2026');
+  await zipOpener.getByRole('button', { name: 'Open' }).click();
+  const zipLink = zipOpener.getByRole('link', { name: /^Download prfc-export-.*\.zip$/ });
+  await zipLink.waitFor({ timeout: 20_000 });
+  const [zipDl] = await Promise.all([zipOpener.waitForEvent('download'), zipLink.click()]);
   const zipPath = join(EXPORTS, zipDl.suggestedFilename());
   await zipDl.saveAs(zipPath);
-  assert.match(zipDl.suggestedFilename(), /^prfc-export-\d{4}-\d{2}-01-to-\d{4}-\d{2}-\d{2}\.zip$/);
-  await p.getByText(/^Exported \d+ tables, \d+ rows, names hidden\.$/).waitFor();
+  await zipOpener.close();
   // An independent reader: Python's zipfile checks every CRC and reads the tables back.
   const out = execFileSync('py', ['-I', '-c', [
     'import sys, zipfile',
@@ -741,14 +770,14 @@ test('export: CSV zip with names hidden, and a locked file that opens only with 
   // Locked Markdown: a single HTML file that opens in any browser with the password.
   await p.getByLabel('Markdown (for an AI or to read)').check();
   await p.getByLabel("Hide people's names (Person A, Person B…)").uncheck();
-  await p.getByLabel('Lock the file with a password').check();
   await p.getByLabel('Export password').fill('short');
   await p.getByLabel('Type it again').fill('short');
   await p.getByRole('button', { name: 'Export', exact: true }).click();
   await p.getByText('The export password needs at least 10 characters.').waitFor();
   await p.getByLabel('Export password').fill('auditor-only-2026');
   await p.getByLabel('Type it again').fill('auditor-only-2026');
-  const [lockedDl] = await Promise.all([p.waitForEvent('download'), p.getByRole('button', { name: 'Export', exact: true }).click()]);
+  await p.getByRole('button', { name: 'Export', exact: true }).click();
+  const [lockedDl] = await Promise.all([p.waitForEvent('download'), ask.getByRole('button', { name: 'Export locked file' }).click()]);
   assert.match(lockedDl.suggestedFilename(), /\.md\.locked\.html$/);
   const lockedPath = join(EXPORTS, lockedDl.suggestedFilename());
   await lockedDl.saveAs(lockedPath);
@@ -759,6 +788,17 @@ test('export: CSV zip with names hidden, and a locked file that opens only with 
     assert.deepEqual(await check(`${name} reports`, p), []);
     await p.screenshot({ path: `${SHOTS}/${name}-reports.png`, fullPage: true });
   }
+
+  await p.setViewportSize({ width: 1440, height: 900 });
+  await p.getByRole('button', { name: 'Print or save as PDF' }).click();
+  const pq = p.getByRole('dialog', { name: 'Print without a password?' });
+  await pq.getByText(/has no password/).waitFor();
+  await pq.getByRole('button', { name: 'Make a locked file instead' }).click();
+  await pq.waitFor({ state: 'hidden' });
+  assert.equal(await p.evaluate(() => document.activeElement?.id), 'export-password');
+  await p.getByRole('button', { name: 'Print or save as PDF' }).click();
+  await pq.getByRole('button', { name: 'Cancel' }).click();
+  await pq.waitFor({ state: 'hidden' });
 
   const opener = await ctx.newPage();
   opener.on('pageerror', (e) => problems.push(`locked file: ${e.message}`));
