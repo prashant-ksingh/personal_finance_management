@@ -50,7 +50,7 @@ before(async () => {
     });
     await waitForServer(`${API}/health`);
   }
-  browser = await chromium.launch();
+  browser = await chromium.launch({ args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] });
   page = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
   page.on('pageerror', (e) => problems.push(`page error: ${e.message}`));
   page.on('console', (m) => m.type() === 'error' && problems.push(`console: ${m.text()}`));
@@ -951,6 +951,136 @@ test('dashboard: left menu folds, drawer on tablet, needs-you opens its screen, 
   assert.deepEqual(problems, []);
 });
 
+test('uploads: bill photos, camera, a bill on a spend, a bank statement read on the device, opened on a second device', { skip: !DB_URL && 'PRFC_E2E_DATABASE_URL not set' }, async () => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.context().grantPermissions(['camera'], { origin: BASE });
+  await page.goto(BASE);
+  await openWith(NEW_PASSWORD);
+  const sections = page.getByRole('navigation', { name: 'Sections' });
+  const link = await page.evaluate(() => JSON.parse(localStorage.getItem('prfc.server.v1')));
+  const before = (await serverRecords(link.token)).length;
+  await add({ text: 'DMart groceries', area: 'personal', kind: 'spend', amount: '1200', category: 'food', necessary: 'yes' });
+
+  // A bill for that spend: a large photo, made smaller and locked in pieces on this device.
+  await sections.getByRole('button', { name: 'Money' }).click();
+  await page.getByRole('button', { name: 'Add a bill for DMart groceries' }).click();
+  const up = page.getByRole('dialog', { name: 'Upload bills' });
+  await up.waitFor();
+  assert.match(await up.getByLabel('Link to a spend (optional)').locator('option:checked').textContent(), /DMart groceries/);
+  const photo = await page.evaluate(async () => {
+    const c = document.createElement('canvas');
+    c.width = 2600;
+    c.height = 2600;
+    const g = c.getContext('2d');
+    const d = g.createImageData(2600, 2600);
+    for (let i = 0; i < d.data.length; i++) d.data[i] = (i * 2654435761) >>> 24;
+    g.putImageData(d, 0, 0);
+    const b = await new Promise((r) => c.toBlob(r, 'image/jpeg', 0.95));
+    const bytes = new Uint8Array(await b.arrayBuffer());
+    let s = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    return btoa(s);
+  });
+  await up.getByLabel('Choose bills').setInputFiles([{ name: 'dmart-bill.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(photo, 'base64') }]);
+  await up.getByText('All bills saved').waitFor();
+  await up.getByText(/locked and saved/).waitFor();
+
+  // Too big: refused with the reason, and a Retry.
+  await up.getByLabel('Choose bills').setInputFiles([{ name: 'huge.pdf', mimeType: 'application/pdf', buffer: Buffer.alloc(16 * 1024 * 1024, 1) }]);
+  await up.getByText('Files can be up to 15 MB.').waitFor();
+  await up.getByRole('button', { name: 'Retry huge.pdf' }).waitFor();
+  await up.getByText('1 of 2 saved').waitFor();
+
+  // The camera inside the page.
+  await up.getByRole('button', { name: '📷 Open camera' }).click();
+  const cam = page.getByRole('dialog', { name: 'Photograph the bill' });
+  await cam.waitFor();
+  await cam.getByRole('button', { name: 'Take the photo' }).and(page.locator(':enabled')).waitFor();
+  for (const [name, [width, height]] of Object.entries(VIEWPORTS)) {
+    await page.setViewportSize({ width, height });
+    assert.ok(await onTop(cam.getByRole('button', { name: 'Take the photo' })), `${name}: capture on top`);
+    assert.deepEqual(await check(`${name} camera`), []);
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await cam.getByRole('button', { name: 'Take the photo' }).click();
+  await up.getByText(/^photo-\d{6}\.jpg$/).waitFor();
+  await up.getByText('2 of 3 saved').waitFor();
+  for (const [name, [width, height]] of Object.entries(VIEWPORTS)) {
+    await page.setViewportSize({ width, height });
+    await up.evaluate((d) => d.scrollTo(0, 0));
+    assert.ok(await onTop(up.getByRole('button', { name: 'Browse files' })), `${name}: upload screen on top`);
+    assert.deepEqual(await check(`${name} upload`), []);
+    await page.screenshot({ path: `${SHOTS}/${name}-upload-bills.png` });
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await up.getByRole('button', { name: 'Done' }).click();
+  await up.waitFor({ state: 'hidden' });
+
+  // The bill opens from the spend: put back together and checked.
+  await page.getByRole('button', { name: 'See the bill for DMart groceries' }).click();
+  const view = page.getByRole('dialog', { name: 'dmart-bill.jpg' });
+  await view.getByRole('img', { name: 'dmart-bill.jpg' }).waitFor();
+  await view.getByRole('img').evaluate((i) => (i.complete ? null : new Promise((r) => (i.onload = r))));
+  assert.equal(await view.getByRole('img').evaluate((i) => i.naturalWidth), 2000, 'made smaller to 2000 px');
+  await view.getByRole('button', { name: 'Close' }).click();
+  assert.equal(await page.getByRole('list', { name: 'Latest bills' }).getByRole('listitem').count(), 2);
+
+  // A bank statement: read on this device, one line already a spend, one to check.
+  const t = new Date();
+  const dd = `${String(t.getDate()).padStart(2, '0')}/${String(t.getMonth() + 1).padStart(2, '0')}/${String(t.getFullYear()).slice(2)}`;
+  const csv = `Date,Narration,Withdrawal Amt.,Deposit Amt.,Closing Balance\n${dd},UPI-DMART,"1,200.00",,9000\n${dd},TATA POWER BILL,4200.00,,4800\n${dd},SALARY,,"85,000.00",89800\n`;
+  await page.getByRole('button', { name: 'Upload statement' }).click();
+  const st = page.getByRole('dialog', { name: 'Upload bank statement' });
+  await st.getByLabel('Bank account').fill('HDFC savings');
+  await st.getByLabel('Choose statements').setInputFiles([{ name: 'hdfc-dec.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) }]);
+  await st.getByText('Statement saved').waitFor();
+  await st.getByText('2 money-out lines · 1 already spends · 1 to check in Money').waitFor();
+  await page.setViewportSize({ width: 390, height: 844 });
+  assert.deepEqual(await check('phone statement'), []);
+  await page.screenshot({ path: `${SHOTS}/phone-upload-statement.png` });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await st.getByRole('button', { name: 'Done' }).click();
+  await page.getByRole('button', { name: 'Check lines' }).click();
+  await page.getByRole('button', { name: 'Add TATA POWER BILL as a spend' }).click();
+  await page.getByText('Every line is dealt with: 1 already spends, 1 checked.').waitFor();
+  await page.locator('.spends').getByText('TATA POWER BILL').waitFor();
+  for (const [name, [width, height]] of Object.entries(VIEWPORTS)) {
+    await page.setViewportSize({ width, height });
+    assert.deepEqual(await check(`${name} money with bills`), []);
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await page.screenshot({ path: `${SHOTS}/${name}-money-bills.png`, fullPage: true });
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
+
+  // Synced: the server holds only locked pieces; a second device opens the bill.
+  // At least: 2 spends, 2 bills and their pieces, the statement (2 versions) and its piece.
+  await page.locator('.sync').click();
+  await waitUntil(async () => (await serverRecords(link.token)).length >= before + 9);
+  const raw = (await serverRecords(link.token)).map((r) => Buffer.from(r.envelope, 'base64').toString('latin1')).join('');
+  for (const secret of ['dmart-bill', 'TATA POWER', 'HDFC savings', 'JFIF']) assert.ok(!raw.includes(secret), `server holds "${secret}" readable`);
+  const { code } = await apiCall('/pair/start', link.token);
+  const second = await apiCall('/pair/complete', null, { code, name: 'Bills browser' });
+  const header = await page.evaluate(() => localStorage.getItem('prfc.vault.header.v1'));
+  const ctx2 = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  await ctx2.addInitScript(([h, l]) => {
+    if (!localStorage.getItem('prfc.vault.header.v1')) {
+      localStorage.setItem('prfc.vault.header.v1', h);
+      localStorage.setItem('prfc.server.v1', l);
+    }
+  }, [header, JSON.stringify({ base: API, token: second.token, deviceId: second.device_id })]);
+  const p2 = await ctx2.newPage();
+  p2.on('pageerror', (e) => problems.push(`bills device: ${e.message}`));
+  await p2.goto(BASE);
+  await p2.getByLabel('Password').fill(NEW_PASSWORD);
+  await p2.getByRole('button', { name: 'Open' }).click();
+  await p2.getByRole('heading', { name: 'Today' }).waitFor();
+  await p2.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Money' }).click();
+  await p2.getByRole('button', { name: 'See the bill for DMart groceries' }).click();
+  await p2.getByRole('dialog', { name: 'dmart-bill.jpg' }).getByRole('img', { name: 'dmart-bill.jpg' }).waitFor();
+  await ctx2.close();
+  assert.deepEqual(problems, []);
+});
+
 /** Opens an existing board again with the test password. */
 async function unlockAgain(p) {
   await p.getByRole('heading', { name: 'Open your board' }).waitFor();
@@ -984,8 +1114,16 @@ async function apiCall(path, token, body) {
 }
 
 async function serverRecords(token) {
-  const res = await fetch(`${API}/records?after=0&limit=1000`, { headers: { authorization: `Bearer ${token}` } });
-  return (await res.json()).records;
+  // Pages are capped by size (bill photos), so follow `more`.
+  const all = [];
+  let after = 0;
+  for (;;) {
+    const res = await fetch(`${API}/records?after=${after}&limit=1000`, { headers: { authorization: `Bearer ${token}` } });
+    const page = await res.json();
+    all.push(...page.records);
+    if (!page.more || !page.records.length) return all;
+    after = page.next;
+  }
 }
 
 async function waitUntil(check) {

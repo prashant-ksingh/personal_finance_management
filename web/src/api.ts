@@ -6,7 +6,7 @@ export type PulledRecord = StoredRecord & { seq: number }
 
 export interface Api {
   push(records: StoredRecord[]): Promise<{ accepted: number; duplicates: { id: string; version: number }[] }>
-  pull(after: number, limit: number): Promise<{ records: PulledRecord[]; next: number }>
+  pull(after: number, limit: number): Promise<{ records: PulledRecord[]; next: number; more?: boolean }>
 }
 
 export class ApiError extends Error {
@@ -47,12 +47,12 @@ export function httpApi(base: string, token: string, fetchFn: Fetch = fetch): Ap
         body: JSON.stringify({ records: records.map((r) => ({ id: r.id, version: r.version, envelope: toBase64(r.envelope) })) }),
       }),
     pull: async (after, limit) => {
-      const res = await call<{ records: { seq: number; id: string; version: number; envelope: string }[]; next: number }>(
+      const res = await call<{ records: { seq: number; id: string; version: number; envelope: string }[]; next: number; more?: boolean }>(
         fetchFn,
         `${root}/records?after=${after}&limit=${limit}`,
         { method: 'GET', headers },
       )
-      return { next: res.next, records: res.records.map((r) => ({ ...r, envelope: fromBase64(r.envelope) })) }
+      return { next: res.next, ...(res.more === true ? { more: true } : {}), records: res.records.map((r) => ({ ...r, envelope: fromBase64(r.envelope) })) }
     },
   }
 }

@@ -8,7 +8,10 @@ const csp = (api: string) => [
   "script-src 'self' 'wasm-unsafe-eval'",
   "style-src 'self'",
   "font-src 'self'",
-  "img-src 'self' data:",
+  // blob: only for bills and statements put back together on this device.
+  "img-src 'self' data: blob:",
+  "frame-src blob:",
+  "media-src 'self' blob:",
   `connect-src 'self'${api ? ` ${new URL(api).origin}` : ''}`,
   "object-src 'none'",
   "base-uri 'none'",

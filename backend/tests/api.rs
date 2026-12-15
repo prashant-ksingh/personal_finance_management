@@ -222,6 +222,60 @@ async fn pushed_records_come_back_in_order_with_a_cursor() {
 }
 
 #[tokio::test]
+async fn large_records_come_back_in_pages_capped_by_size() {
+    use base64::Engine;
+    let Some(s) = fresh_state().await else { return };
+    let t = first_device(&s).await;
+    // Six records of 1 MiB each (bill photos are split into pieces far smaller than this).
+    let mut env = vec![1u8];
+    env.extend(std::iter::repeat_n(7u8, 1024 * 1024));
+    let b64 = base64::engine::general_purpose::STANDARD.encode(&env);
+    for _ in 0..6 {
+        let push =
+            json!({"records": [{"id": uuid::Uuid::new_v4(), "version": 1, "envelope": b64}]});
+        let (st, body) = call(
+            &s,
+            Method::POST,
+            "/records",
+            Some(&t),
+            Some(push),
+            "10.0.0.9",
+        )
+        .await;
+        assert_eq!(st, StatusCode::OK, "{body}");
+    }
+    let (st, page) = call(
+        &s,
+        Method::GET,
+        "/records?after=0&limit=1000",
+        Some(&t),
+        None,
+        "10.0.0.9",
+    )
+    .await;
+    assert_eq!(st, StatusCode::OK);
+    let n = page["records"].as_array().unwrap().len();
+    assert!(
+        (1..6).contains(&n),
+        "a page stops near {} bytes, got {n} records",
+        prfc_server::routes::MAX_PULL_BYTES
+    );
+    assert_eq!(page["more"], true);
+    let next = page["next"].as_i64().unwrap();
+    let (_, page2) = call(
+        &s,
+        Method::GET,
+        &format!("/records?after={next}&limit=1000"),
+        Some(&t),
+        None,
+        "10.0.0.9",
+    )
+    .await;
+    assert_eq!(page2["records"].as_array().unwrap().len(), 6 - n);
+    assert_eq!(page2["more"], false);
+}
+
+#[tokio::test]
 async fn pushing_the_same_record_twice_is_reported_not_overwritten() {
     let Some(s) = fresh_state().await else { return };
     let t = first_device(&s).await;

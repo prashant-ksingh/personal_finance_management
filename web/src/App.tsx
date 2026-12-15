@@ -7,7 +7,7 @@ import type { Project } from './projects'
 import type { Contact, Person } from './people'
 import type { HealthLog, HealthTarget } from './health'
 import { eveningDue, inReview, type Review } from './reviews'
-import { newEntry, type Entry, type NewEntry } from './records'
+import { latestVersions, newEntry, type Entry, type NewEntry } from './records'
 import { headerStore, openIdbStore, type RecordStore } from './store'
 import { syncOnce } from './sync'
 import { createVault, loadCrypto, OpenVault } from './vault'
@@ -25,6 +25,8 @@ import { Shell, type View } from './screens/Shell'
 import { Profile } from './screens/Profile'
 import { currentProfile, updateProfile, type Profile as ProfileRecord } from './profile'
 import { needsYou, type BoardData } from './dashboard'
+import { FileViewer, UploadDialog } from './screens/Upload'
+import { assemble, filesOf, type FileChunk, type FileKind, type FileMeta } from './files'
 import { NewPassword } from './screens/NewPassword'
 import { type SecurityAction } from './screens/Security'
 import { RecoveryCode } from './screens/RecoveryCode'
@@ -60,6 +62,8 @@ export default function App() {
   const [view, setView] = useState<View>('home')
   /** Bumped by the "Add a spend" quick action: Today opens the input box as a spend. */
   const [quickSpend, setQuickSpend] = useState(0)
+  const [upload, setUpload] = useState<{ mode: FileKind; spendId?: string } | null>(null)
+  const [viewing, setViewing] = useState<FileMeta | null>(null)
   const [now, setNow] = useState(() => new Date())
   const vault = useRef<OpenVault | null>(null)
   const store = useRef<RecordStore | null>(null)
@@ -197,6 +201,22 @@ export default function App() {
     soon.current = setTimeout(() => void runSync(), SYNC_AFTER_WRITE_MS)
   }
 
+  /** A bill or statement: its pieces first, then the record that describes it, then a sync. */
+  async function storeFile(meta: FileMeta, chunks: FileChunk[], progress: (pct: number) => void) {
+    const v = vault.current
+    if (!v || !store.current) throw new Error('the board is locked')
+    for (let i = 0; i < chunks.length; i++) {
+      await store.current.add(v.seal(chunks[i]))
+      progress(Math.round(((i + 1) / (chunks.length + 1)) * 100))
+    }
+    await store.current.add(v.seal(meta))
+    setRecords((xs) => [...xs, ...chunks, meta])
+    clearTimeout(soon.current)
+    soon.current = setTimeout(() => void runSync(), SYNC_AFTER_WRITE_MS)
+  }
+
+  const loadFile = useCallback((m: FileMeta) => assemble(m, records.filter(isType<FileChunk>('fileChunk')).filter((c) => c.fileId === m.id)), [records])
+
   async function add(fields: NewEntry) {
     await save(newEntry(fields, new Date(), crypto.randomUUID()))
   }
@@ -254,8 +274,11 @@ export default function App() {
       const count = (v: View) => needs.filter((n) => n.view === v).length
       const due = eveningDue(reviews, now)
       const since = records.reduce<string | null>((min, r) => (!min || r.created < min ? r.created : min), null)
+      const bills = filesOf(records.filter(isType<FileMeta>('file')), 'bill')
+      const statements = filesOf(records.filter(isType<FileMeta>('file')), 'statement')
+      const spendsNewestFirst = latestVersions(records.filter(isEntry)).filter((e) => e.kind === 'spend').sort((a, b) => b.created.localeCompare(a.created))
       const linked: SyncStatus = link ? sync : { state: 'off' }
-      const distinct = new Set(records.map((r) => ('type' in r ? r.type : 'entry') + ':' + r.id)).size
+      const distinct = new Set(records.filter((r) => !('type' in r) || r.type !== 'fileChunk').map((r) => ('type' in r ? r.type : 'entry') + ':' + r.id)).size
       // Any other way to a screen ends a quick "Add a spend", so Today opens as usual next time.
       const goTo = (v: View) => {
         setView(v)
@@ -272,7 +295,8 @@ export default function App() {
           onLock={lock}
           name={profile.name}
           badges={{ home: needs.length, reviews: due ? 'Due' : '', decisions: count('decisions'), projects: count('projects'), people: count('people') }}
-          onQuick={() => {
+          onQuick={(a) => {
+            if (a === 'bills') return setUpload({ mode: 'bill' })
             setView('home')
             setQuickSpend((n) => n + 1)
           }}
@@ -308,13 +332,25 @@ export default function App() {
               onGo={setView}
             />
           )}
-          {view === 'money' && <Money entries={records.filter(isEntry)} limits={records.filter(isType<Limit>('limit'))} now={now} onSave={save} />}
+          {view === 'money' && <Money entries={records.filter(isEntry)} limits={records.filter(isType<Limit>('limit'))} now={now} onSave={save} bills={bills} statements={statements} onUpload={(mode, spendId) => setUpload({ mode, spendId })} onShow={setViewing} load={loadFile} />}
           {view === 'projects' && <Projects projects={records.filter(isType<Project>('project'))} now={now} onSave={save} />}
           {view === 'people' && <People people={records.filter(isType<Person>('person'))} contacts={records.filter(isType<Contact>('contact'))} decisions={records.filter(isType<Decision>('decision'))} now={now} onSave={save} />}
           {view === 'health' && <Health logs={records.filter(isType<HealthLog>('health'))} targets={records.filter(isType<HealthTarget>('healthTarget'))} now={now} onSave={save} />}
           {view === 'decisions' && <Decisions decisions={records.filter(isType<Decision>('decision'))} points={records.filter(isType<Point>('point'))} people={latestPeople(records)} inEveningReview={inReview(reviews, 'evening', now)} now={now} onSave={save} />}
           {view === 'bylaws' && <Bylaws bylaws={records.filter(isType<Bylaw>('bylaw'))} inMonthlyReview={inReview(reviews, 'monthly', now)} now={now} onSave={save} />}
           {view === 'reports' && <Reports records={records} now={now} hideNamesDefault={profile.hideNames} />}
+          <UploadDialog
+            mode={upload?.mode ?? 'bill'}
+            open={!!upload}
+            files={upload?.mode === 'statement' ? statements : bills}
+            spends={spendsNewestFirst}
+            linkTo={upload?.spendId}
+            now={now}
+            onStore={storeFile}
+            onShow={setViewing}
+            onClose={() => setUpload(null)}
+          />
+          <FileViewer meta={viewing} load={loadFile} onClose={() => setViewing(null)} />
         </Shell>
       )
     }

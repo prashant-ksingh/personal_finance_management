@@ -20,6 +20,9 @@ use crate::AppState;
 pub const MAX_PUSH: usize = 500;
 /// Most records returned in one pull.
 pub const MAX_PULL: i64 = 1000;
+/// A pull stops once it holds about this many envelope bytes (always at least one record),
+/// so pages of bill photos stay small; `more` tells the client to ask again.
+pub const MAX_PULL_BYTES: i64 = 4 * 1024 * 1024;
 /// How long a pairing code is valid.
 pub const PAIRING_SECONDS: i64 = 300;
 
@@ -269,11 +272,31 @@ pub async fn pull_records(
 ) -> Result<Json<Value>, ApiError> {
     let after = q.after.unwrap_or(0).max(0);
     let limit = q.limit.unwrap_or(200).clamp(1, MAX_PULL);
-    let rows: Vec<(i64, Uuid, i64, Vec<u8>)> = sqlx::query_as(
-        "SELECT seq, id, version, envelope FROM records WHERE seq > $1 ORDER BY seq LIMIT $2",
+    // Sizes first (octet_length does not unpack stored values), then only the envelopes that fit.
+    let sizes: Vec<(i64, i32)> = sqlx::query_as(
+        "SELECT seq, octet_length(envelope) FROM records WHERE seq > $1 ORDER BY seq LIMIT $2",
     )
     .bind(after)
     .bind(limit)
+    .fetch_all(state.db()?)
+    .await?;
+    let mut total = 0i64;
+    let mut last = after;
+    let mut taken = 0usize;
+    for (seq, len) in &sizes {
+        if taken > 0 && total + i64::from(*len) > MAX_PULL_BYTES {
+            break;
+        }
+        total += i64::from(*len);
+        last = *seq;
+        taken += 1;
+    }
+    let more = taken < sizes.len();
+    let rows: Vec<(i64, Uuid, i64, Vec<u8>)> = sqlx::query_as(
+        "SELECT seq, id, version, envelope FROM records WHERE seq > $1 AND seq <= $2 ORDER BY seq",
+    )
+    .bind(after)
+    .bind(last)
     .fetch_all(state.db()?)
     .await?;
     let next = rows.last().map(|r| r.0).unwrap_or(after);
@@ -281,5 +304,7 @@ pub async fn pull_records(
         .into_iter()
         .map(|(seq, id, version, env)| json!({ "seq": seq, "id": id, "version": version, "envelope": STANDARD.encode(env) }))
         .collect();
-    Ok(Json(json!({ "records": records, "next": next })))
+    Ok(Json(
+        json!({ "records": records, "next": next, "more": more }),
+    ))
 }

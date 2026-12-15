@@ -1,7 +1,7 @@
 import { describe, expect, test, vi } from 'vitest'
 import { ApiError, httpApi, setupFirstDevice, type Api, type PulledRecord } from './api'
 import { MemoryStore, type StoredRecord } from './store'
-import { PULL_BATCH, syncOnce } from './sync'
+import { PULL_BATCH, PUSH_BYTES, syncOnce } from './sync'
 
 const rec = (id: string, version = 1, fill = 1): StoredRecord => ({ id, version, envelope: new Uint8Array(41).fill(fill) })
 
@@ -90,6 +90,36 @@ describe('sync', () => {
     await store.add(rec('a'))
     await syncOnce(store, server)
     expect(await store.pending(10)).toEqual([])
+  })
+
+  test('big records go in several pushes, each under the server size limit', async () => {
+    const store = new MemoryStore()
+    const server = new FakeServer()
+    const big = (id: string) => ({ id, version: 1, envelope: new Uint8Array(400 * 1024).fill(3) })
+    for (let i = 0; i < 6; i++) await store.add(big(`b${i}`))
+    const sizes: number[] = []
+    const push = server.push.bind(server)
+    server.push = async (rs) => {
+      sizes.push(rs.reduce((s, r) => s + Math.ceil(r.envelope.length / 3) * 4 + 80, 0))
+      return push(rs)
+    }
+    expect((await syncOnce(store, server)).pushed).toBe(6)
+    expect(sizes.length).toBeGreaterThan(1)
+    for (const s of sizes) expect(s).toBeLessThan(PUSH_BYTES + 600 * 1024)
+    expect(Math.max(...sizes)).toBeLessThan(2 * 1024 * 1024)
+    expect(await store.pending(10)).toEqual([])
+  })
+
+  test('a page the server cut by size is followed by the next one', async () => {
+    const store = new MemoryStore()
+    const server = new FakeServer()
+    await server.push([rec('a'), rec('b'), rec('c')])
+    const pull = server.pull.bind(server)
+    server.pull = async (after) => {
+      const r = await pull(after, 1)
+      return { ...r, more: r.records.length > 0 && r.next < 3 }
+    }
+    expect((await syncOnce(store, server)).pulled.map((r) => r.id)).toEqual(['a', 'b', 'c'])
   })
 
   test('large backlogs come in pages', async () => {

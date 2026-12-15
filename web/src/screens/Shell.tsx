@@ -18,7 +18,7 @@ export interface Badges {
   people: number
 }
 
-export type QuickAction = 'spend'
+export type QuickAction = 'spend' | 'bills'
 
 interface Props {
   view: View
@@ -86,6 +86,10 @@ export function Shell({ view, onView, now, sync, onSync, onConnect, onLock, name
         <button className="s-item" title="Add a spend" onClick={() => { setDrawer(false); onQuick('spend') }}>
           <span className="ic" aria-hidden="true">＋</span>
           <span className="lbl">Add a spend</span>
+        </button>
+        <button className="s-item" title="Upload bills" onClick={() => { setDrawer(false); onQuick('bills') }}>
+          <span className="ic" aria-hidden="true">⇪</span>
+          <span className="lbl">Upload bills</span>
         </button>
         {item('reports', '⇩', 'Export (locked file)')}
         <div className="s-group">Watch</div>
