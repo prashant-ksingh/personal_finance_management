@@ -23,7 +23,10 @@ use sha2::{Digest, Sha256};
 use zeroize::{Zeroize, ZeroizeOnDrop};
 
 mod vault;
-pub use vault::{check_envelope_format, slot_offsets, UnlockedVault, VaultHeader, HEADER_LEN};
+pub use vault::{
+    check_envelope_format, header_backup_id, open_header_backup, seal_header_backup, slot_offsets,
+    UnlockedVault, VaultHeader, HEADER_LEN,
+};
 
 /// Version byte at the start of every envelope.
 pub const FORMAT_VERSION: u8 = 1;
@@ -206,6 +209,11 @@ const CODE_BYTES: usize = KEY_LEN + 2; // key + 16-bit typo check
 const CODE_SYMBOLS: usize = (CODE_BYTES * 8).div_ceil(5); // 55
 
 impl RecoveryKey {
+    /// A key from known bytes: for cross-platform test vectors.
+    pub fn from_bytes(key: [u8; KEY_LEN]) -> Self {
+        RecoveryKey(key)
+    }
+
     pub fn generate() -> Self {
         let mut k = [0u8; KEY_LEN];
         OsRng.fill_bytes(&mut k);

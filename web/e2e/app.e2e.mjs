@@ -155,7 +155,7 @@ test('first evening: set up, keep the code, write, lock, reopen', async () => {
     const bytes = rows.map((r) => String.fromCharCode(...r.envelope)).join('');
     return { count: rows.length, all: bytes + JSON.stringify({ ...localStorage }) };
   });
-  assert.equal(stored.count, 5);
+  assert.equal(stored.count, 6); // 5 records and the locked header copy (option C)
   for (const secret of ['standup', 'Evening walk', 'client', 'accountant', '20000', PASSWORD]) {
     assert.ok(!stored.all.includes(secret), `"${secret}" must not be stored readable`);
   }
@@ -223,9 +223,9 @@ test('sync: connect, send, a second device reads it, a removed device is told', 
 
   // Everything written before connecting went up, locked.
   const link = await page.evaluate(() => JSON.parse(localStorage.getItem('prfc.server.v1')));
-  assert.equal((await serverRecords(link.token)).length, 5);
+  assert.equal((await serverRecords(link.token)).length, 6); // 5 records and the locked header copy (option C)
   await add({ text: 'Written after connecting', area: 'both', kind: 'note' });
-  await waitUntil(async () => (await serverRecords(link.token)).length === 6);
+  await waitUntil(async () => (await serverRecords(link.token)).length === 7);
   const raw = (await serverRecords(link.token)).map((r) => Buffer.from(r.envelope, 'base64').toString('latin1')).join('');
   for (const secret of ['standup', 'Written after', 'client', PASSWORD]) assert.ok(!raw.includes(secret), `server holds "${secret}" readable`);
 
@@ -1154,6 +1154,61 @@ test('ask the board: points from the records, AI not connected yet, adopt puts a
   await ask.getByText('AI advisers: not connected yet.').waitFor();
   assert.deepEqual(await check('phone ask from menu', p), []);
   await ctx.close();
+  assert.deepEqual(problems, []);
+});
+
+test('recovery backup: a new browser brings the board back with a pairing code and the recovery code', { skip: !DB_URL && 'PRFC_E2E_DATABASE_URL not set' }, async () => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(BASE);
+  await openWith(NEW_PASSWORD);
+  await page.getByRole('button', { name: 'Your profile', exact: true }).click();
+  await page.getByText('Recovery backup').waitFor();
+  await page.locator('.tag-pill.green', { hasText: 'Made' }).waitFor();
+  const link = await page.evaluate(() => JSON.parse(localStorage.getItem('prfc.server.v1')));
+  const pairOnce = async () => {
+    await page.reload();
+    await openWith(NEW_PASSWORD);
+    await page.getByRole('button', { name: 'Your profile', exact: true }).click();
+    await page.getByRole('button', { name: 'Pair a new device' }).click();
+    return (await page.getByLabel('Pairing code').textContent()).trim();
+  };
+  let pairCode = await pairOnce();
+  assert.match(pairCode, /^\S{6,}$/);
+  for (const [name, [width, height]] of Object.entries(VIEWPORTS)) {
+    await page.setViewportSize({ width, height });
+    assert.deepEqual(await check(`${name} profile pairing`), []);
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
+
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  const p = await ctx.newPage();
+  p.on('pageerror', (e) => problems.push(`restored browser: ${e.message}`));
+  await p.goto(BASE);
+  await p.getByRole('heading', { name: 'Bring my board here' }).waitFor();
+  assert.deepEqual(await check('phone setup with restore', p), []);
+  await p.screenshot({ path: `${SHOTS}/phone-restore.png`, fullPage: true });
+  // A code with a typo is refused before the pairing code is used up.
+  await p.getByLabel('Pairing code').fill(pairCode);
+  await p.getByLabel('Recovery code from the paper').fill('NOT-A-REAL-CODE');
+  await p.getByRole('button', { name: 'Bring my board here' }).click();
+  await p.getByText('That recovery code is not right. Check it against the paper.').waitFor();
+  await p.getByLabel('Recovery code from the paper').fill(recoveryCode);
+  await p.getByRole('button', { name: 'Bring my board here' }).click();
+  await p.getByRole('heading', { name: 'Choose a new password' }).waitFor({ timeout: 30_000 });
+  await p.getByLabel('New password', { exact: true }).fill('restored browser 2026');
+  await p.getByLabel('Type it again').fill('restored browser 2026');
+  await p.getByRole('button', { name: 'Save and open' }).click();
+  await p.getByText('Written after connecting').waitFor();
+  // The pairing code worked once only.
+  const again = await fetch(`${API}/pair/complete`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code: pairCode, name: 'x' }) });
+  assert.equal(again.status, 403);
+  // The server holds the header copy only locked: none of the header's bytes in the clear.
+  const header = Buffer.from(await page.evaluate(() => localStorage.getItem('prfc.vault.header.v1')), 'base64');
+  const raw = Buffer.concat((await serverRecords(link.token)).map((r) => Buffer.from(r.envelope, 'base64')));
+  // The recovery slot (bytes 102–175) is the same in the backup and on this device.
+  assert.equal(raw.indexOf(header.subarray(102, 175)), -1, 'header bytes readable on the server');
+  await ctx.close();
+  pairCode = '';
   assert.deepEqual(problems, []);
 });
 

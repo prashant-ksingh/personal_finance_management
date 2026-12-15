@@ -227,6 +227,8 @@ button {
   display: grid;
   place-items: center;
   padding: 1.5rem 1rem;
+  gap: 1rem;
+  align-content: center;
 }
 
 .gate-card {
@@ -2764,4 +2766,23 @@ ul.plain {
   border-color: var(--ink);
   color: #fff;
   font-weight: 600;
+}
+
+/* ---------------------------------------------------------- recovery backup and pairing (2026-12-15) */
+
+.backup-form {
+  flex-basis: 100%;
+}
+
+.pair-code {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 1.125rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  font-variant-numeric: tabular-nums;
+  background: var(--soft);
+  border-radius: 12px;
+  padding: 0.25rem 0.75rem;
 }

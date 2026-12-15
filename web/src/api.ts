@@ -93,3 +93,22 @@ export const linkStore = {
 
 /** The server this build talks to (set at build time; the page's security policy allows only it). */
 export const SERVER: string = import.meta.env.VITE_PRFC_API ?? ''
+
+/** On a linked device: a one-time code (5 minutes) for a new device to join this server. */
+export async function startPairing(link: ServerLink, fetchFn: Fetch = fetch) {
+  const res = await call<{ code: string; expires_in: number }>(fetchFn, `${trim(link.base)}/pair/start`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${link.token}`, 'content-type': 'application/json' },
+  })
+  return { code: res.code, seconds: res.expires_in }
+}
+
+/** On the new device: the code from the other device gives this browser its own login. */
+export async function completePairing(base: string, code: string, name: string, fetchFn: Fetch = fetch) {
+  const res = await call<{ device_id: string; token: string }>(fetchFn, `${trim(base)}/pair/complete`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ code, name }),
+  })
+  return { deviceId: res.device_id, token: res.token }
+}

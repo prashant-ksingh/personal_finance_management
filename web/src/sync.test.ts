@@ -1,5 +1,5 @@
 import { describe, expect, test, vi } from 'vitest'
-import { ApiError, httpApi, setupFirstDevice, type Api, type PulledRecord } from './api'
+import { ApiError, completePairing, httpApi, setupFirstDevice, startPairing, type Api, type PulledRecord } from './api'
 import { MemoryStore, type StoredRecord } from './store'
 import { PULL_BATCH, PUSH_BYTES, syncOnce } from './sync'
 
@@ -170,5 +170,20 @@ describe('http client', () => {
     expect(url).toBe('https://api.example/setup')
     expect(new Headers(init.headers).get('x-prfc-setup-token')).toBe('setup-secret')
     expect(JSON.parse(init.body as string)).toEqual({ name: 'Website' })
+  })
+
+  test('pairing: the linked device asks for a code with its token; the new device sends the code and its name', async () => {
+    const start = vi.fn(async () => ok({ code: '123456', expires_in: 300 }))
+    expect(await startPairing({ base: 'https://api.example/', token: 'tok', deviceId: 'd1' }, start)).toEqual({ code: '123456', seconds: 300 })
+    const [url, init] = start.mock.calls[0] as unknown as [string, RequestInit]
+    expect(url).toBe('https://api.example/pair/start')
+    expect(new Headers(init.headers).get('authorization')).toBe('Bearer tok')
+    const done = vi.fn(async () => ok({ device_id: 'd2', token: 'new-token' }, 201))
+    expect(await completePairing('https://api.example', '123456', 'Laptop', done)).toEqual({ deviceId: 'd2', token: 'new-token' })
+    const [url2, init2] = done.mock.calls[0] as unknown as [string, RequestInit]
+    expect(url2).toBe('https://api.example/pair/complete')
+    expect(new Headers(init2.headers).get('authorization')).toBeNull()
+    expect(JSON.parse(init2.body as string)).toEqual({ code: '123456', name: 'Laptop' })
+    await expect(completePairing('https://api.example', 'bad', 'Laptop', vi.fn(async () => ok({ error: 'forbidden' }, 403)))).rejects.toMatchObject({ status: 403 })
   })
 })

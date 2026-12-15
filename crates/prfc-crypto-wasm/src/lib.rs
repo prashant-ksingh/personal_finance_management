@@ -174,3 +174,25 @@ impl Vault {
         .map_err(err)
     }
 }
+
+// ------------------------------------------------ header backup (option C)
+
+/// The server record id of the header backup for this recovery code.
+#[wasm_bindgen]
+pub fn header_backup_id(code: &str) -> Result<String, JsError> {
+    core::header_backup_id(code).map_err(err)
+}
+
+/// Locks a copy of the header with a key from the recovery code (record version 1).
+#[wasm_bindgen]
+pub fn seal_header_backup(code: &str, header: &[u8]) -> Result<Vec<u8>, JsError> {
+    Ok(core::seal_header_backup(code, header).map_err(err)?.1)
+}
+
+/// Opens the backup on a new device; returns the header bytes to store.
+#[wasm_bindgen]
+pub fn open_header_backup(code: &str, envelope: &[u8]) -> Result<Vec<u8>, JsError> {
+    Ok(core::open_header_backup(code, envelope)
+        .map_err(err)?
+        .to_bytes())
+}

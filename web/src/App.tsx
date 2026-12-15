@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ApiError, httpApi, linkStore, SERVER, setupFirstDevice, type ServerLink } from './api'
+import { ApiError, completePairing, httpApi, linkStore, SERVER, setupFirstDevice, startPairing, type ServerLink } from './api'
 import { watchForLock } from './lock'
 import { inForce, latest, type BoardRecord, type Bylaw, type Decision, type Point } from './decisions'
 import type { Limit } from './finance'
@@ -10,7 +10,7 @@ import { eveningDue, inReview, type Review } from './reviews'
 import { latestVersions, newEntry, type Entry, type NewEntry } from './records'
 import { headerStore, openIdbStore, type RecordStore } from './store'
 import { syncOnce } from './sync'
-import { createVault, loadCrypto, OpenVault } from './vault'
+import { createVault, headerBackup, headerBackupId, loadCrypto, openHeaderBackup, OpenVault } from './vault'
 import { type SyncStatus } from './screens/Connect'
 import { Bylaws } from './screens/Bylaws'
 import { Decisions } from './screens/Decisions'
@@ -56,6 +56,7 @@ const isType =
 const latestPeople = (records: BoardRecord[]) =>
   latest(records.filter(isType<Person>('person'))).filter((p) => p.status === 'active')
 const SYNC_AFTER_WRITE_MS = 1_500
+const BACKUP_KEY = 'prfc.backup.v1'
 
 export default function App() {
   const [phase, setPhase] = useState<Phase>({ name: 'loading' })
@@ -66,6 +67,8 @@ export default function App() {
   const [upload, setUpload] = useState<{ mode: FileKind; spendId?: string } | null>(null)
   const [viewing, setViewing] = useState<FileMeta | null>(null)
   const [asking, setAsking] = useState(false)
+  // Plain on purpose, like the server link: whether this browser made the recovery backup.
+  const [backupMade, setBackupMade] = useState(() => localStorage.getItem(BACKUP_KEY) === '1')
   const [now, setNow] = useState(() => new Date())
   const vault = useRef<OpenVault | null>(null)
   const store = useRef<RecordStore | null>(null)
@@ -136,6 +139,12 @@ export default function App() {
     await paint()
     const { header, code } = createVault(password)
     headerStore.set(header)
+    // Option C: the locked header copy goes up with the first sync.
+    if (store.current) {
+      await store.current.add(headerBackup(code, header))
+      localStorage.setItem(BACKUP_KEY, '1')
+      setBackupMade(true)
+    }
     setPhase({ name: 'code', code })
   }
 
@@ -154,6 +163,78 @@ export default function App() {
     // Records of the other vault (real or decoy) do not open and are not shown.
     setRecords(rows.map((r) => v.open(r)).filter((r): r is BoardRecord => r !== null))
     setNow(new Date())
+  }
+
+  /** Makes the recovery backup later, with the code typed again. */
+  async function makeBackup(code: string) {
+    const header = headerStore.get()
+    if (!header || !store.current) throw new Error('the board is locked')
+    let rec
+    try {
+      rec = headerBackup(code, header)
+    } catch {
+      throw new Error('That recovery code does not open this board.')
+    }
+    try {
+      await store.current.add(rec)
+    } catch {
+      // Already made (the same place and version): nothing to add.
+    }
+    localStorage.setItem(BACKUP_KEY, '1')
+    setBackupMade(true)
+    clearTimeout(soon.current)
+    soon.current = setTimeout(() => void runSync(), SYNC_AFTER_WRITE_MS)
+  }
+
+  /** A new browser: pair with the server, find the locked header copy, open it with the recovery code. */
+  async function restore(pairCode: string, code: string) {
+    if (!SERVER) throw new Error('This page has no server set.')
+    if (!store.current) throw new Error('This browser could not open its storage.')
+    let id: string
+    try {
+      id = headerBackupId(code)
+    } catch {
+      throw new Error('That recovery code is not right. Check it against the paper.')
+    }
+    let login
+    try {
+      login = await completePairing(SERVER, pairCode, 'Restored browser')
+    } catch {
+      throw new Error('That pairing code did not work. Make a new one on the linked browser.')
+    }
+    const link: ServerLink = { base: SERVER, token: login.token, deviceId: login.deviceId }
+    linkStore.set(link)
+    setLink(link)
+    const api = httpApi(link.base, link.token)
+    let backup: Uint8Array | null = null
+    for (let after = 0; ; ) {
+      const page = await api.pull(after, 1000)
+      for (const r of page.records) {
+        await store.current.addPulled({ id: r.id, version: r.version, envelope: r.envelope })
+        if (r.id === id && r.version === 1) backup = r.envelope
+      }
+      if (page.next > after) await store.current.setCursor(page.next)
+      if (!page.records.length || (page.records.length < 1000 && !page.more)) break
+      after = page.next
+    }
+    if (!backup) throw new Error('No recovery backup was found on the server for that code.')
+    let header: Uint8Array
+    try {
+      header = openHeaderBackup(code, backup)
+    } catch {
+      throw new Error('That recovery code does not open the backup.')
+    }
+    headerStore.set(header)
+    localStorage.setItem(BACKUP_KEY, '1')
+    setBackupMade(true)
+    await recover(code)
+  }
+
+  /** On this linked browser: a one-time code for another browser. */
+  async function pair() {
+    const link = linkStore.get()
+    if (!link) throw new Error('This browser is not linked to the server.')
+    return startPairing(link)
   }
 
   async function recover(code: string) {
@@ -253,7 +334,7 @@ export default function App() {
         </main>
       )
     case 'setup':
-      return <Setup onCreate={create} />
+      return <Setup onCreate={create} onRestore={SERVER ? restore : undefined} />
     case 'code':
       return <RecoveryCode code={phase.code} onDone={() => setPhase({ name: 'locked' })} />
     case 'locked':
@@ -314,6 +395,9 @@ export default function App() {
               onSave={saveProfile}
               onSecurity={changeSecurity}
               onLock={lock}
+              backupMade={backupMade}
+              onBackup={makeBackup}
+              onPair={link ? pair : undefined}
             />
           )}
           {view === 'reviews' && (

@@ -13,12 +13,19 @@ interface Props {
   onSave: (patch: Partial<Pick<ProfileRecord, 'name' | 'theme' | 'hideNames'>>) => Promise<void>
   onSecurity: (action: SecurityAction, current: string, next: string) => Promise<void>
   onLock: () => void
+  /** Whether this browser made the recovery backup (option C). */
+  backupMade?: boolean
+  onBackup?: (code: string) => Promise<void>
+  /** Only when this browser is linked to the server. */
+  onPair?: () => Promise<{ code: string; seconds: number }>
 }
 
 const THEME_LABEL: Record<Theme, string> = { system: 'Follow the device', light: 'Light', dark: 'Dark' }
 
 /** The owner: name, security, devices, display and file choices. */
-export function Profile({ profile, since, stats, sync, onSave, onSecurity, onLock }: Props) {
+export function Profile({ profile, since, stats, sync, onSave, onSecurity, onLock, backupMade = false, onBackup, onPair }: Props) {
+  const [code, setCode] = useState('')
+  const [pairing, setPairing] = useState<{ code: string; seconds: number } | null>(null)
   const [name, setName] = useState(profile.name)
   const [notice, setNotice] = useState('')
   const [error, setError] = useState('')
@@ -78,6 +85,28 @@ export function Profile({ profile, since, stats, sync, onSave, onSecurity, onLoc
             <ul className="prows">
               <li><span><b>Locks by itself</b><span className="muted">After {IDLE_MS / 60_000} minutes without use, or when the page is hidden.</span></span></li>
               <li><span><b>Recovery code</b><span className="muted">Kept on paper. It opens the board if the password is lost.</span></span></li>
+              {onBackup && (
+                <li>
+                  <span>
+                    <b>Recovery backup</b>
+                    <span className="muted">{backupMade ? 'Made. A new browser can bring the board back with the recovery code and a pairing code.' : 'Not made on this browser yet. Type the recovery code to make it; the server keeps it locked with a key only that code gives.'}</span>
+                  </span>
+                  {backupMade ? <span className="tag-pill green">Made</span> : <span className="tag-pill gold">Not made</span>}
+                  {!backupMade && (
+                    <form className="inline-form backup-form" onSubmit={(e) => {
+                      e.preventDefault()
+                      setError('')
+                      onBackup(code).then(() => { setCode(''); setNotice('Recovery backup made.') }, (err: unknown) => setError(err instanceof Error ? err.message : 'It was not made.'))
+                    }} noValidate aria-label="Make the recovery backup">
+                      <label>
+                        Recovery code
+                        <input value={code} autoComplete="off" spellCheck={false} onChange={(e) => setCode(e.target.value)} />
+                      </label>
+                      <button className="primary">Make backup</button>
+                    </form>
+                  )}
+                </li>
+              )}
               <li><span><b>Lock the board now</b><span className="muted">You will need your password again.</span></span><button className="ghost danger-btn" onClick={onLock}>Lock now</button></li>
             </ul>
           </section>
@@ -87,6 +116,17 @@ export function Profile({ profile, since, stats, sync, onSave, onSecurity, onLoc
           <h2 id="devices-title">Devices</h2>
           <ul className="prows">
             <li><span><b>This browser <span className="tag-pill blue">This one</span></b><span className="muted">{sync.state === 'off' ? 'Not linked to the server yet' : 'Linked to the server; records sync locked'}</span></span></li>
+            {onPair && (
+              <li>
+                <span>
+                  <b>Add a browser</b>
+                  <span className="muted">{pairing ? `On the new browser, choose "Bring my board here" and type this code within ${Math.round(pairing.seconds / 60)} minutes, with your recovery code.` : 'A one-time code lets another browser join this server.'}</span>
+                </span>
+                {pairing ? <span className="pair-code" aria-label="Pairing code">{pairing.code}</span> : (
+                  <button className="ghost" onClick={() => onPair().then(setPairing, (err: unknown) => setError(err instanceof Error ? err.message : 'No code was made.'))}>Pair a new device</button>
+                )}
+              </li>
+            )}
             <li><span><b>Realme X7 (RMX3092)</b><span className="muted">The Android app pairs by QR code once it is built.</span></span><span className="tag-pill grey">Not paired</span></li>
           </ul>
         </section>

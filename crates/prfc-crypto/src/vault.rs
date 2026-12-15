@@ -255,3 +255,55 @@ pub fn check_envelope_format(envelope: &[u8]) -> Result<()> {
         Some(_) => Ok(()),
     }
 }
+
+// ---------------------------------------------------------------- header backup (option C)
+
+const BACKUP_ID_INFO: &[u8] = b"prfc:header-backup:id:v1";
+const BACKUP_KEY_INFO: &[u8] = b"prfc:header-backup:key:v1";
+
+fn backup_parts(code: &str) -> Result<(String, Key)> {
+    let rk = RecoveryKey::parse(code)?;
+    let hk = Hkdf::<Sha256>::new(None, rk.as_bytes());
+    let mut id = [0u8; 16];
+    hk.expand(BACKUP_ID_INFO, &mut id)
+        .expect("16 bytes is a valid HKDF-SHA256 length");
+    // Shaped as a version-4 UUID so the server stores it like any record id.
+    id[6] = (id[6] & 0x0f) | 0x40;
+    id[8] = (id[8] & 0x3f) | 0x80;
+    let h: String = id.iter().map(|b| format!("{b:02x}")).collect();
+    let id = format!(
+        "{}-{}-{}-{}-{}",
+        &h[0..8],
+        &h[8..12],
+        &h[12..16],
+        &h[16..20],
+        &h[20..32]
+    );
+    let mut key = [0u8; KEY_LEN];
+    hk.expand(BACKUP_KEY_INFO, &mut key)
+        .expect("32 bytes is a valid HKDF-SHA256 length");
+    Ok((id, Key::from_bytes(key)))
+}
+
+/// Where the header backup is kept on the server: a record id that only the recovery code gives.
+pub fn header_backup_id(code: &str) -> Result<String> {
+    Ok(backup_parts(code)?.0)
+}
+
+/// Locks a copy of the header with a key from the recovery code, as version 1 of the record
+/// `header_backup_id(code)`. Refuses a header the code does not open, so a wrong code can never
+/// leave a useless backup.
+pub fn seal_header_backup(code: &str, header: &[u8]) -> Result<(String, Vec<u8>)> {
+    let parsed = VaultHeader::from_bytes(header)?;
+    parsed.unlock_with_recovery(code)?;
+    let (id, key) = backup_parts(code)?;
+    let envelope = seal(&key, &record_aad(&id, 1), header)?;
+    Ok((id, envelope))
+}
+
+/// Opens the backup on a new device. The header that comes back opens with the same code.
+pub fn open_header_backup(code: &str, envelope: &[u8]) -> Result<VaultHeader> {
+    let (id, key) = backup_parts(code).map_err(|_| CryptoError::Decrypt)?;
+    let bytes = open(&key, &record_aad(&id, 1), envelope)?;
+    VaultHeader::from_bytes(&bytes)
+}

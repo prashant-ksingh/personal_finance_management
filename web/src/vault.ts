@@ -1,7 +1,7 @@
 // The browser side of the shared Rust encryption core. An opened vault is a
 // handle into WebAssembly memory: the keys never become JavaScript values.
 
-import init, { initSync, Vault } from './wasm/prfc_crypto_wasm.js';
+import init, { header_backup_id, initSync, open_header_backup, seal_header_backup, Vault } from './wasm/prfc_crypto_wasm.js';
 import { decodeAny, type BoardRecord } from './decisions';
 import type { StoredRecord } from './store';
 
@@ -91,4 +91,22 @@ export class OpenVault {
     this.#v?.free();
     this.#v = null;
   }
+}
+
+/**
+ * Option C (owner, 2026-12-15): a copy of the header kept on the server as an ordinary-looking
+ * record, locked with a key from the recovery code. Its id comes from the code too, so a new
+ * device that knows the code can find and open it. Throws if the code does not open this header.
+ */
+export function headerBackup(code: string, header: Uint8Array): StoredRecord {
+  return { id: header_backup_id(code), version: 1, envelope: seal_header_backup(code, header) };
+}
+
+export function headerBackupId(code: string): string {
+  return header_backup_id(code);
+}
+
+/** The header from its backup; throws if the code does not open it. */
+export function openHeaderBackup(code: string, envelope: Uint8Array): Uint8Array {
+  return open_header_backup(code, envelope);
 }
