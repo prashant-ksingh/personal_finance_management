@@ -12,6 +12,8 @@ import { AREA_LABEL, AREAS, localDay, type Area } from '../records'
 interface Props {
   records: BoardRecord[]
   now: Date
+  /** Profile choice: tick "hide names" from the start. */
+  hideNamesDefault?: boolean
 }
 
 type Format = 'json' | 'md' | 'csv'
@@ -28,12 +30,12 @@ function download(data: BlobPart, name: string, type: string) {
   setTimeout(() => URL.revokeObjectURL(url), 10_000)
 }
 
-export function Reports({ records, now }: Props) {
+export function Reports({ records, now, hideNamesDefault = false }: Props) {
   return (
     <main className="home">
       <Report records={records} now={now} />
       <div className="no-print">
-        <ExportForm records={records} now={now} />
+        <ExportForm records={records} now={now} hideNamesDefault={hideNamesDefault} />
       </div>
     </main>
   )
@@ -124,13 +126,13 @@ function Report({ records, now }: Props) {
   )
 }
 
-function ExportForm({ records, now }: Props) {
+function ExportForm({ records, now, hideNamesDefault = false }: Props) {
   const today = localDay(now)
   const [from, setFrom] = useState(`${today.slice(0, 7)}-01`)
   const [to, setTo] = useState(today)
   const [sections, setSections] = useState<Section[]>([...SECTIONS])
   const [columns, setColumns] = useState<Area[]>([...AREAS])
-  const [hide, setHide] = useState(false)
+  const [hide, setHide] = useState(hideNamesDefault)
   const [format, setFormat] = useState<Format>('md')
   const [lock, setLock] = useState(false)
   const [password, setPassword] = useState('')

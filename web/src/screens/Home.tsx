@@ -1,4 +1,4 @@
-import { useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import {
   AREA_LABEL,
   AREAS,
@@ -19,61 +19,91 @@ import {
   type Kind,
   type NewEntry,
 } from '../records'
-import { overLimits, type Limit } from '../finance'
-import { SecurityCard, type SecurityAction } from './Security'
+import { necessity, overLimits, type Limit } from '../finance'
+import { greeting, needsYou, planFor, runningSpend, spendDays, type BoardData, type NeedItem } from '../dashboard'
+import { inForce, latest, type Bylaw } from '../decisions'
+import { currentTargets, weekSummary } from '../health'
+import { expectedProgress, isBehind } from '../projects'
+import { current, type Review } from '../reviews'
+import type { Section } from './Shell'
 
 interface Props {
   entries: Entry[]
   limits: Limit[]
+  /** Everything the dashboard cards read. Optional so the screen also works on its own. */
+  board?: BoardData
+  bylaws?: Bylaw[]
+  name?: string
   /** Today's evening review is due or open. */
   reviewDue?: boolean
   onReview?: () => void
+  onGo?: (v: Section) => void
+  /** Changes when "Add a spend" is chosen from the menu: the input box opens as a spend. */
+  quickSpend?: number
   now: Date
   onAdd: (e: NewEntry) => Promise<void>
-  onSecurity: (action: SecurityAction, current: string, next: string) => Promise<void>
 }
 
-export function Home({ entries, limits, reviewDue = false, onReview, now, onAdd, onSecurity }: Props) {
+const EMPTY: BoardData = { people: [], contacts: [], projects: [], decisions: [], reviews: [], health: [], healthTargets: [] }
+
+export function Home({ entries, limits, board = EMPTY, bylaws = [], name = '', reviewDue = false, onReview, onGo, quickSpend = 0, now, onAdd }: Props) {
   const day = localDay(now)
+  const month = day.slice(0, 7)
   const schedule = scheduleFor(entries, day)
-  const money = moneyLeft(entries, day.slice(0, 7))
+  const money = moneyLeft(entries, month)
   const byArea = columns(entries, day)
+  const needs = needsYou(board, now)
+  const first = (name.trim().split(/\s+/)[0] ?? '').trim()
 
   return (
     <main className="home">
-      {reviewDue && (
-        <div className="card notice review-due" role="status">
-          <p><strong>The evening review is due.</strong> About ten minutes: today, spending, decisions, tomorrow's plan.</p>
-          {onReview && <button className="primary" onClick={onReview}>Go to the evening review</button>}
+      <div className="headrow">
+        <h1>{greeting(now)}{first ? `, ${first}` : ''}</h1>
+        <div className="chips">
+          <span className="chip">{now.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })}</span>
+          {needs.length > 0 && onGo && (
+            <button className="chip primary" onClick={() => onGo(needs[0].view)}>✓ Review {needs.length} {needs.length === 1 ? 'item' : 'items'}</button>
+          )}
         </div>
-      )}
-        <section className="summary">
-          <article className="card" aria-labelledby="today-title">
-            <h2 id="today-title">Today</h2>
-            {schedule.length ? (
-              <ol className="schedule">
-                {schedule.map((e) => (
-                  <li key={e.id}>
-                    <time>{e.time}</time>
-                    <span className="text">{e.text}</span>
-                    <span className="tag">{AREA_LABEL[e.area]}</span>
-                  </li>
-                ))}
-              </ol>
-            ) : (
-              <p className="muted">Nothing scheduled today.</p>
-            )}
-          </article>
+      </div>
 
-          <article className="card money" aria-labelledby="money-title">
-            <h2 id="money-title">Money left this month</h2>
-            <Money money={money} onSetBudget={(amount) => onAdd({ area: 'personal', kind: 'budget', text: 'Monthly budget', amount })} />
-          </article>
-        </section>
+      <Composer quickSpend={quickSpend} onAdd={onAdd} check={(s) => overLimits(entries, limits, month, s)} />
 
-        <Composer onAdd={onAdd} check={(s) => overLimits(entries, limits, day.slice(0, 7), s)} />
+      <section className="bento" aria-label="Board at a glance">
+        <ReviewCard reviewDue={reviewDue} onReview={onReview} reviews={board.reviews} bylaws={bylaws} now={now} />
 
-        <section className="columns" aria-label="Today by area">
+        <article className="card" aria-labelledby="today-title">
+          <h2 id="today-title">Today</h2>
+          {schedule.length ? (
+            <ol className="schedule">
+              {schedule.map((e) => (
+                <li key={e.id}>
+                  <time>{e.time}</time>
+                  <span className="text">{e.text}</span>
+                  <span className="tag">{AREA_LABEL[e.area]}</span>
+                </li>
+              ))}
+            </ol>
+          ) : (
+            <p className="muted">Nothing scheduled today.</p>
+          )}
+        </article>
+
+        <article className="card money blue-card" aria-labelledby="money-title">
+          <h2 id="money-title">Money left this month</h2>
+          <Money money={money} onSetBudget={(amount) => onAdd({ area: 'personal', kind: 'budget', text: 'Monthly budget', amount })} />
+          <Necessity entries={entries} month={month} />
+        </article>
+
+        <NeedsCard needs={needs} onGo={onGo} plan={planFor(entries, board.reviews, now)} />
+
+        <SpendDots entries={entries} month={month} today={day} />
+        <HealthRing board={board} now={now} onGo={onGo} />
+        <ProjectsCard board={board} now={now} onGo={onGo} />
+        <SpendLine entries={entries} now={now} budget={money.budget} />
+      </section>
+
+      <section className="columns" aria-label="Today by area">
           {AREAS.map((a) => (
             <article key={a} className="card column" aria-labelledby={`col-${a}`}>
               <h2 id={`col-${a}`}>{AREA_LABEL[a]}</h2>
@@ -94,9 +124,205 @@ export function Home({ entries, limits, reviewDue = false, onReview, now, onAdd,
             </article>
           ))}
         </section>
-
-        <SecurityCard onChange={onSecurity} />
     </main>
+  )
+}
+
+function ReviewCard({ reviewDue, onReview, reviews, bylaws, now }: { reviewDue: boolean; onReview?: () => void; reviews: Review[]; bylaws: Bylaw[]; now: Date }) {
+  const r = current(reviews, 'evening', now)
+  const at = r ? new Date(r.scheduledAt) : new Date(now.getFullYear(), now.getMonth(), now.getDate(), 21, 0)
+  const time = `${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}`
+  const laws = inForce(bylaws).slice(0, 3)
+  return (
+    <article className="card hero" aria-labelledby="hero-title">
+      <div className="hero-top">
+        <span className="pill-w">● Board in session</span>
+        <span className="pill-w">{now.toLocaleDateString('en-IN', { month: 'short', year: 'numeric' })}</span>
+      </div>
+      <h2 id="hero-title" className="visually-hidden">The board</h2>
+      {laws.length ? (
+        <ol className="motto laws">{laws.map((b) => <li key={b.id}>{b.title}</li>)}</ol>
+      ) : (
+        <p className="motto">Spend on purpose.<br />Keep promises.<br />Review every evening.</p>
+      )}
+      <div className={reviewDue ? 'hero-foot notice review-due' : 'hero-foot'} role={reviewDue ? 'status' : undefined}>
+        <div>
+          {reviewDue ? <strong>The evening review is due.</strong> : <strong>Evening review at {time}</strong>}
+          <span>About ten minutes: today, spending, decisions, tomorrow's plan.</span>
+        </div>
+        {onReview && (reviewDue ? <button className="primary" onClick={onReview}>Go to the evening review</button> : <button className="round" onClick={onReview} aria-label="Open reviews">›</button>)}
+      </div>
+    </article>
+  )
+}
+
+function Necessity({ entries, month }: { entries: Entry[]; month: string }) {
+  const n = necessity(entries, month)
+  const total = n.necessary + n.notNecessary + n.unanswered
+  if (!total) return null
+  const pct = Math.round((n.necessary / total) * 100)
+  return (
+    <div className="inner">
+      <span className="muted">Not necessary</span>
+      <span className="big2">{100 - pct}%</span>
+      <span className="muted">{formatRupees(n.notNecessary + n.unanswered)} you could have kept</span>
+    </div>
+  )
+}
+
+const TONE_ICON: Record<NeedItem['view'], string> = { home: '⌂', reviews: '◷', money: '₹', projects: '⚑', people: '☺', health: '♥', decisions: '§', bylaws: '✎', reports: '▦' }
+
+function NeedsCard({ needs, onGo, plan }: { needs: NeedItem[]; onGo?: (v: Section) => void; plan: ReturnType<typeof planFor> }) {
+  return (
+    <article className="card needs" aria-labelledby="needs-title">
+      <p className="kicker">Waiting on you</p>
+      <div className="row">
+        <h2 id="needs-title">Needs you</h2>
+        <span className="tag-pill blue">{needs.length} {needs.length === 1 ? 'item' : 'items'}</span>
+      </div>
+      {needs.length ? (
+        <ul className="need-list">
+          {needs.map((n) => (
+            <li key={n.key}>
+              <button className="need" onClick={() => onGo?.(n.view)}>
+                <span className={`need-ic ${n.tone}`} aria-hidden="true">{TONE_ICON[n.view]}</span>
+                <span className="t"><b>{n.title}</b><span>{n.sub}</span></span>
+                <span className={`tag-pill ${n.tone}`}>{n.tag}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <p className="muted">Nothing is waiting on you.</p>
+      )}
+      <div className="darkcard">
+        <p className="dk-muted">Tomorrow's plan{plan.items.length ? (plan.approved ? ' · approved' : ', waiting for the evening review') : ''}</p>
+        {plan.items.length ? (
+          <ul className="plan">
+            {plan.items.map((e) => <li key={e.id}><span>{e.time} · {e.text}</span></li>)}
+          </ul>
+        ) : (
+          <p className="dk-muted small">Nothing planned yet. Add schedule items for tomorrow in the evening review.</p>
+        )}
+        {plan.items.length > 0 && (plan.approved ? <span className="tag-pill green">Approved</span> : onGo && <button className="gold-btn" onClick={() => onGo('reviews')}>Approve in the evening review</button>)}
+      </div>
+    </article>
+  )
+}
+
+function SpendDots({ entries, month, today }: { entries: Entry[]; month: string; today: string }) {
+  const days = spendDays(entries, month)
+  const spends = days.reduce((s, d) => s + d.count, 0)
+  const total = days.reduce((s, d) => s + d.total, 0)
+  const label = (d: (typeof days)[number]) => `${Number(d.day.slice(8))}: ${d.count ? `${d.count} ${d.count === 1 ? 'spend' : 'spends'}, ${formatRupees(d.total)}${d.mark === 'unnecessary' ? ', something not necessary' : ''}` : 'nothing spent'}`
+  return (
+    <article className="card" aria-labelledby="dots-title">
+      <div className="row">
+        <div>
+          <span className="stat">{spends}</span> <span className="tag-pill blue">{formatRupees(total)}</span>
+          <h2 id="dots-title" className="sub-h">spends so far this month</h2>
+        </div>
+      </div>
+      <ul className="dots" aria-label="Spends by day">
+        {days.map((d) => (
+          <li key={d.day} className={`day-dot ${d.mark}${d.day > today ? ' future' : ''}`} title={label(d)} aria-label={label(d)} />
+        ))}
+      </ul>
+      <p className="legend">
+        <span><i className="day-dot necessary" />All necessary</span>
+        <span><i className="day-dot unnecessary" />Something not necessary</span>
+        <span><i className="day-dot none" />Nothing spent</span>
+      </p>
+    </article>
+  )
+}
+
+function HealthRing({ board, now, onGo }: { board: BoardData; now: Date; onGo?: (v: Section) => void }) {
+  const t = currentTargets(board.healthTargets)
+  const w = weekSummary(board.health, now)
+  const goal = t.stepsPerDay
+  const pct = goal ? Math.min(100, Math.round((w.stepsPerDay / goal) * 100)) : null
+  const r = 52
+  const c = 2 * Math.PI * r
+  return (
+    <article className="card" aria-labelledby="ring-title">
+      <div className="row">
+        <div><p className="kicker">This week</p><h2 id="ring-title">Health</h2></div>
+        {onGo && <button className="iconbtn" onClick={() => onGo('health')} aria-label="Open health">›</button>}
+      </div>
+      {pct !== null ? (
+        <div className="ringwrap" role="img" aria-label={`${pct}% of the step goal`}>
+          <svg width="140" height="140" viewBox="0 0 140 140" aria-hidden="true">
+            <circle cx="70" cy="70" r={r} fill="none" className="ring-bg" strokeWidth="10" />
+            <circle cx="70" cy="70" r={r} fill="none" className="ring-fg" strokeWidth="10" strokeLinecap="round" strokeDasharray={`${(c * pct) / 100} ${c}`} transform="rotate(-90 70 70)" />
+          </svg>
+          <div className="mid"><b>{pct}%</b><span className="muted">of step goal</span></div>
+        </div>
+      ) : (
+        <p className="muted">Set a steps target in Health to see the ring.</p>
+      )}
+      <ul className="hrows">
+        <li><span>Steps a day</span><b>{w.stepsPerDay.toLocaleString('en-IN')}{goal ? ` / ${goal.toLocaleString('en-IN')}` : ''}</b></li>
+        <li><span>Workouts</span><b>{w.workouts}{t.workouts !== undefined ? ` / ${t.workouts}` : ''}</b></li>
+        <li><span>Sleep, average</span><b>{w.sleepAverage === null ? '—' : `${w.sleepAverage} h`}</b></li>
+      </ul>
+    </article>
+  )
+}
+
+function ProjectsCard({ board, now, onGo }: { board: BoardData; now: Date; onGo?: (v: Section) => void }) {
+  const active = latest(board.projects).filter((p) => p.status === 'active')
+  const shown = [...active].sort((a, b) => Number(isBehind(b, now)) - Number(isBehind(a, now))).slice(0, 4)
+  return (
+    <article className="card" aria-labelledby="proj-title">
+      <div className="row">
+        <div><p className="kicker">{active.length} active</p><h2 id="proj-title">Projects</h2></div>
+        {onGo && <button className="iconbtn" onClick={() => onGo('projects')} aria-label="Open projects">›</button>}
+      </div>
+      {shown.length ? (
+        <ul className="proj">
+          {shown.map((p) => {
+            const exp = expectedProgress(p, now)
+            const behind = isBehind(p, now)
+            return (
+              <li key={p.id} className={behind ? 'behind' : undefined}>
+                <div className="row"><span>{p.name}</span><span className="muted">{p.progress}%{behind && <span className="danger"> · behind</span>}</span></div>
+                <div className="pbar" aria-hidden="true"><div className="fill" style={{ width: `${p.progress}%` }} /><span className="exp" style={{ left: `${exp}%` }} /></div>
+              </li>
+            )
+          })}
+        </ul>
+      ) : (
+        <p className="muted">No active projects.</p>
+      )}
+      {shown.length > 0 && <p className="muted small">The mark is where each project should be today.</p>}
+    </article>
+  )
+}
+
+function SpendLine({ entries, now, budget }: { entries: Entry[]; now: Date; budget: number | null }) {
+  const pts = runningSpend(entries, now)
+  const daysIn = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate()
+  const total = pts.at(-1) ?? 0
+  const top = Math.max(budget ?? 0, total, 1)
+  const W = 300
+  const H = 110
+  const x = (i: number) => (i / (daysIn - 1)) * W
+  const y = (v: number) => H - (v / top) * H
+  const line = pts.map((v, i) => `${x(i).toFixed(1)},${y(v).toFixed(1)}`).join(' ')
+  return (
+    <article className="card" aria-labelledby="line-title">
+      <p className="kicker">Spent so far</p>
+      <div className="row start"><span className="stat">{formatRupees(total)}</span><span className="tag-pill blue">day {pts.length} of {daysIn}</span></div>
+      <h2 id="line-title" className="visually-hidden">Spending this month</h2>
+      <svg className="spark" viewBox={`0 0 ${W} ${H + 4}`} preserveAspectRatio="none" role="img" aria-label={`Running total this month: ${formatRupees(total)}${budget ? ` of ${formatRupees(budget)}` : ''}`}>
+        {budget ? <line x1="0" y1={H} x2={W} y2={y(budget)} className="pace" /> : null}
+        {pts.length > 1 && <polyline points={`${line} ${x(pts.length - 1)},${H} 0,${H}`} className="area" />}
+        {pts.length > 1 && <polyline points={line} className="ln" />}
+        {pts.length > 0 && <circle cx={x(pts.length - 1)} cy={y(total)} r="4" className="end" />}
+      </svg>
+      <p className="muted small">{budget ? 'Dotted line: an even pace to the budget.' : 'Set a monthly budget to see the pace line.'}</p>
+    </article>
   )
 }
 
@@ -137,9 +363,9 @@ function Money({ money, onSetBudget }: { money: ReturnType<typeof moneyLeft>; on
 }
 
 /** One input box; area, type, time and amount switch inside it, like choosing a model in a chat box. */
-function Composer({ onAdd, check }: { onAdd: (e: NewEntry) => Promise<void>; check: (s: { category: Category; amount: number }) => string[] }) {
+function Composer({ quickSpend, onAdd, check }: { quickSpend: number; onAdd: (e: NewEntry) => Promise<void>; check: (s: { category: Category; amount: number }) => string[] }) {
   const [area, setArea] = useState<Area>('both')
-  const [kind, setKind] = useState<Exclude<Kind, 'budget'>>('note')
+  const [kind, setKind] = useState<Exclude<Kind, 'budget'>>(quickSpend ? 'spend' : 'note')
   const [text, setText] = useState('')
   const [time, setTime] = useState('')
   const [amount, setAmount] = useState('')
@@ -150,6 +376,19 @@ function Composer({ onAdd, check }: { onAdd: (e: NewEntry) => Promise<void>; che
   const [reason, setReason] = useState('')
   const [error, setError] = useState('')
   const form = useRef<HTMLFormElement>(null)
+  const box = useRef<HTMLTextAreaElement>(null)
+
+  // A new quick action switches the box to a spend (during render, as React recommends), then focuses it.
+  const [seen, setSeen] = useState(quickSpend)
+  if (quickSpend !== seen) {
+    setSeen(quickSpend)
+    setKind('spend')
+  }
+  useEffect(() => {
+    if (!quickSpend) return
+    box.current?.focus()
+    box.current?.scrollIntoView({ block: 'center' })
+  }, [quickSpend])
 
   async function submit(e: FormEvent) {
     e.preventDefault()
@@ -206,6 +445,7 @@ function Composer({ onAdd, check }: { onAdd: (e: NewEntry) => Promise<void>; che
       <label className="visually-hidden" htmlFor="entry-text">What happened, or what is next</label>
       <textarea
         id="entry-text"
+        ref={box}
         rows={2}
         maxLength={MAX_TEXT}
         placeholder="Type a note, task, plan or spend…"

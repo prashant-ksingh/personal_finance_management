@@ -1,9 +1,24 @@
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { ConnectDialog, SyncButton, type SyncStatus } from './Connect'
+import { initials } from '../profile'
 
 export const VIEWS = ['home', 'reviews', 'money', 'projects', 'people', 'health', 'decisions', 'bylaws', 'reports'] as const
-export type View = (typeof VIEWS)[number]
-const LABEL: Record<View, string> = { home: 'Today', reviews: 'Reviews', money: 'Money', projects: 'Projects', people: 'People', health: 'Health', decisions: 'Decisions', bylaws: 'Bylaws', reports: 'Reports' }
+export type Section = (typeof VIEWS)[number]
+/** The sections, plus the profile page (opened from the avatar, not a tab). */
+export type View = Section | 'profile'
+const LABEL: Record<Section, string> = { home: 'Today', reviews: 'Reviews', money: 'Money', projects: 'Projects', people: 'People', health: 'Health', decisions: 'Decisions', bylaws: 'Bylaws', reports: 'Reports' }
+const ICON: Record<Section, string> = { home: '⌂', reviews: '◷', money: '₹', projects: '▤', people: '☺', health: '♥', decisions: '§', bylaws: '✎', reports: '▦' }
+
+/** Counts shown beside the left-menu items. */
+export interface Badges {
+  home: number
+  reviews: string
+  decisions: number
+  projects: number
+  people: number
+}
+
+export type QuickAction = 'spend'
 
 interface Props {
   view: View
@@ -13,31 +28,103 @@ interface Props {
   onSync: () => void
   onConnect: (setupToken: string, name: string) => Promise<void>
   onLock: () => void
+  name: string
+  badges: Badges
+  onQuick: (a: QuickAction) => void
   children: ReactNode
 }
 
-/** The frame around every section of an open board: top bar, section tabs, server link. */
-export function Shell({ view, onView, now, sync, onSync, onConnect, onLock, children }: Props) {
+const FOLD_KEY = 'prfc.menu.folded'
+
+/** The frame around every section of an open board: left menu, top bar, section tabs, server link. */
+export function Shell({ view, onView, now, sync, onSync, onConnect, onLock, name, badges, onQuick, children }: Props) {
   const [connecting, setConnecting] = useState(false)
+  const [folded, setFolded] = useState(() => localStorage.getItem(FOLD_KEY) === '1')
+  const [drawer, setDrawer] = useState(false)
   const dateLabel = now.toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })
 
+  useEffect(() => {
+    if (!drawer) return
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && setDrawer(false)
+    window.addEventListener('keydown', esc)
+    return () => window.removeEventListener('keydown', esc)
+  }, [drawer])
+
+  function fold() {
+    localStorage.setItem(FOLD_KEY, folded ? '0' : '1')
+    setFolded(!folded)
+  }
+  const go = (v: View) => {
+    setDrawer(false)
+    onView(v)
+  }
+
+  const item = (v: View, icon: string, label: string, badge?: string | number) => (
+    <button key={label} className="s-item" aria-current={v === view ? 'page' : undefined} title={label} onClick={() => go(v)}>
+      <span className="ic" aria-hidden="true">{icon}</span>
+      <span className="lbl">{label}</span>
+      {badge ? <span className="badge">{badge}</span> : null}
+    </button>
+  )
+
   return (
-    <div className="app">
-      <header className="topbar">
-        <span className="brand">PRFC</span>
-        <span className="date muted">{dateLabel}</span>
-        <SyncButton status={sync} onClick={sync.state === 'off' ? () => setConnecting(true) : onSync} />
-        <button className="ghost" onClick={onLock}>Lock</button>
-      </header>
-      <nav className="tabs" aria-label="Sections">
-        {VIEWS.map((v) => (
-          <button key={v} className={v === view ? 'tab active' : 'tab'} aria-current={v === view ? 'page' : undefined} onClick={() => onView(v)}>
-            {LABEL[v]}
+    <div className={folded ? 'app with-side folded' : 'app with-side'}>
+      <nav className={drawer ? 'side open' : 'side'} aria-label="Main menu">
+        <div className="s-head">
+          <span className="brand s-brand">PRFC</span>
+          <button className="iconbtn fold-btn" onClick={fold} aria-label={folded ? 'Open the menu' : 'Fold the menu'} aria-expanded={!folded}>
+            {folded ? '»' : '«'}
           </button>
-        ))}
+          <button className="iconbtn close-btn" onClick={() => setDrawer(false)} aria-label="Close the menu">✕</button>
+        </div>
+        <div className="s-group">Important</div>
+        {item('home', ICON.home, 'Today', badges.home)}
+        {item('reviews', ICON.reviews, 'Evening review', badges.reviews)}
+        {item('money', ICON.money, 'Money')}
+        {item('decisions', ICON.decisions, 'Decisions', badges.decisions)}
+        <div className="s-group">Quick actions</div>
+        <button className="s-item" title="Add a spend" onClick={() => { setDrawer(false); onQuick('spend') }}>
+          <span className="ic" aria-hidden="true">＋</span>
+          <span className="lbl">Add a spend</span>
+        </button>
+        {item('reports', '⇩', 'Export (locked file)')}
+        <div className="s-group">Watch</div>
+        {item('projects', ICON.projects, 'Projects', badges.projects)}
+        {item('people', ICON.people, 'People', badges.people)}
+        <div className="s-foot">
+          <button className="me" aria-current={view === 'profile' ? 'page' : undefined} title="Profile and settings" onClick={() => go('profile')}>
+            <span className="av" aria-hidden="true">{initials(name)}</span>
+            <span className="lbl"><b>{name || 'Your profile'}</b><small>Profile and settings</small></span>
+          </button>
+          <button className="s-item" title="Lock the board" onClick={onLock}>
+            <span className="ic" aria-hidden="true">🔒</span>
+            <span className="lbl">Lock the board</span>
+          </button>
+        </div>
       </nav>
-      <ConnectDialog open={connecting} onClose={() => setConnecting(false)} onConnect={onConnect} />
-      {children}
+      {drawer && <div className="side-scrim" onClick={() => setDrawer(false)} />}
+
+      <div className="main-col">
+        <header className="topbar">
+          <button className="iconbtn hamb" onClick={() => setDrawer(true)} aria-label="Open the menu" aria-expanded={drawer}>☰</button>
+          <span className="brand">PRFC</span>
+          <span className="date muted">{dateLabel}</span>
+          <SyncButton status={sync} onClick={sync.state === 'off' ? () => setConnecting(true) : onSync} />
+          <button className="ghost" onClick={onLock}>Lock</button>
+          <button className="av av-btn" onClick={() => go('profile')} aria-label="Your profile" aria-current={view === 'profile' ? 'page' : undefined}>
+            {initials(name)}
+          </button>
+        </header>
+        <nav className="tabs" aria-label="Sections">
+          {VIEWS.map((v) => (
+            <button key={v} className={v === view ? 'tab active' : 'tab'} aria-current={v === view ? 'page' : undefined} onClick={() => go(v)}>
+              {LABEL[v]}
+            </button>
+          ))}
+        </nav>
+        <ConnectDialog open={connecting} onClose={() => setConnecting(false)} onConnect={onConnect} />
+        {children}
+      </div>
     </div>
   )
 }

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ApiError, httpApi, linkStore, SERVER, setupFirstDevice, type ServerLink } from './api'
 import { watchForLock } from './lock'
-import { latest, type BoardRecord, type Bylaw, type Decision, type Point } from './decisions'
+import { inForce, latest, type BoardRecord, type Bylaw, type Decision, type Point } from './decisions'
 import type { Limit } from './finance'
 import type { Project } from './projects'
 import type { Contact, Person } from './people'
@@ -22,6 +22,9 @@ import { Health } from './screens/Health'
 import { Reviews } from './screens/Reviews'
 import { Reports } from './screens/Reports'
 import { Shell, type View } from './screens/Shell'
+import { Profile } from './screens/Profile'
+import { currentProfile, updateProfile, type Profile as ProfileRecord } from './profile'
+import { needsYou, type BoardData } from './dashboard'
 import { NewPassword } from './screens/NewPassword'
 import { type SecurityAction } from './screens/Security'
 import { RecoveryCode } from './screens/RecoveryCode'
@@ -55,6 +58,8 @@ export default function App() {
   const [phase, setPhase] = useState<Phase>({ name: 'loading' })
   const [records, setRecords] = useState<BoardRecord[]>([])
   const [view, setView] = useState<View>('home')
+  /** Bumped by the "Add a spend" quick action: Today opens the input box as a spend. */
+  const [quickSpend, setQuickSpend] = useState(0)
   const [now, setNow] = useState(() => new Date())
   const vault = useRef<OpenVault | null>(null)
   const store = useRef<RecordStore | null>(null)
@@ -84,6 +89,7 @@ export default function App() {
     vault.current = null
     setRecords([])
     setView('home')
+    setQuickSpend(0)
     setPhase((p) => (p.name === 'open' || p.name === 'newPassword' ? { name: 'locked' } : p))
   }, [])
 
@@ -195,6 +201,19 @@ export default function App() {
     await save(newEntry(fields, new Date(), crypto.randomUUID()))
   }
 
+  const profile = currentProfile(records.filter(isType<ProfileRecord>('profile')))
+
+  // Light, dark, or the device setting (the default).
+  useEffect(() => {
+    const root = document.documentElement
+    if (profile.theme === 'system') delete root.dataset.theme
+    else root.dataset.theme = profile.theme
+  }, [profile.theme])
+
+  async function saveProfile(patch: Partial<Pick<ProfileRecord, 'name' | 'theme' | 'hideNames'>>) {
+    await save(updateProfile(profile, patch, new Date()))
+  }
+
   async function connect(setupToken: string, name: string) {
     const { token, deviceId } = await setupFirstDevice(SERVER, setupToken, name)
     const l = { base: SERVER, token, deviceId }
@@ -221,9 +240,55 @@ export default function App() {
       return <NewPassword onSave={setNewPassword} />
     case 'open': {
       const reviews = records.filter(isType<Review>('review'))
+      const bylaws = records.filter(isType<Bylaw>('bylaw'))
+      const board: BoardData = {
+        people: records.filter(isType<Person>('person')),
+        contacts: records.filter(isType<Contact>('contact')),
+        projects: records.filter(isType<Project>('project')),
+        decisions: records.filter(isType<Decision>('decision')),
+        reviews,
+        health: records.filter(isType<HealthLog>('health')),
+        healthTargets: records.filter(isType<HealthTarget>('healthTarget')),
+      }
+      const needs = needsYou(board, now)
+      const count = (v: View) => needs.filter((n) => n.view === v).length
+      const due = eveningDue(reviews, now)
+      const since = records.reduce<string | null>((min, r) => (!min || r.created < min ? r.created : min), null)
+      const linked: SyncStatus = link ? sync : { state: 'off' }
+      const distinct = new Set(records.map((r) => ('type' in r ? r.type : 'entry') + ':' + r.id)).size
+      // Any other way to a screen ends a quick "Add a spend", so Today opens as usual next time.
+      const goTo = (v: View) => {
+        setView(v)
+        setQuickSpend(0)
+      }
       return (
-        <Shell view={view} onView={setView} now={now} sync={link ? sync : { state: 'off' }} onSync={() => void runSync()} onConnect={connect} onLock={lock}>
-          {view === 'home' && <Home entries={records.filter(isEntry)} limits={records.filter(isType<Limit>('limit'))} reviewDue={eveningDue(reviews, now)} onReview={() => setView('reviews')} now={now} onAdd={add} onSecurity={changeSecurity} />}
+        <Shell
+          view={view}
+          onView={goTo}
+          now={now}
+          sync={linked}
+          onSync={() => void runSync()}
+          onConnect={connect}
+          onLock={lock}
+          name={profile.name}
+          badges={{ home: needs.length, reviews: due ? 'Due' : '', decisions: count('decisions'), projects: count('projects'), people: count('people') }}
+          onQuick={() => {
+            setView('home')
+            setQuickSpend((n) => n + 1)
+          }}
+        >
+          {view === 'home' && <Home entries={records.filter(isEntry)} limits={records.filter(isType<Limit>('limit'))} board={board} bylaws={bylaws} name={profile.name} reviewDue={due} onReview={() => setView('reviews')} onGo={goTo} quickSpend={quickSpend} now={now} onAdd={add} />}
+          {view === 'profile' && (
+            <Profile
+              profile={profile}
+              since={since}
+              stats={{ records: distinct, reviews: latest(reviews).filter((r) => r.status === 'done').length, bylaws: inForce(bylaws).length }}
+              sync={linked}
+              onSave={saveProfile}
+              onSecurity={changeSecurity}
+              onLock={lock}
+            />
+          )}
           {view === 'reviews' && (
             <Reviews
               reviews={reviews}
@@ -249,7 +314,7 @@ export default function App() {
           {view === 'health' && <Health logs={records.filter(isType<HealthLog>('health'))} targets={records.filter(isType<HealthTarget>('healthTarget'))} now={now} onSave={save} />}
           {view === 'decisions' && <Decisions decisions={records.filter(isType<Decision>('decision'))} points={records.filter(isType<Point>('point'))} people={latestPeople(records)} inEveningReview={inReview(reviews, 'evening', now)} now={now} onSave={save} />}
           {view === 'bylaws' && <Bylaws bylaws={records.filter(isType<Bylaw>('bylaw'))} inMonthlyReview={inReview(reviews, 'monthly', now)} now={now} onSave={save} />}
-          {view === 'reports' && <Reports records={records} now={now} />}
+          {view === 'reports' && <Reports records={records} now={now} hideNamesDefault={profile.hideNames} />}
         </Shell>
       )
     }

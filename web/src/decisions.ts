@@ -11,6 +11,7 @@ import { decodeHealthLog, decodeHealthTarget, type HealthLog, type HealthTarget 
 import { decodeContact, decodePerson, type Contact, type Person } from './people'
 import { decodeProject, type Project } from './projects'
 import { decodeReview, type Review } from './reviews'
+import { decodeProfile, type Profile } from './profile'
 import { AREAS, decodeEntry, localDay, MAX_TEXT, type Area, type Entry } from './records'
 
 export const COOLING_HOURS = [24, 48] as const
@@ -61,7 +62,7 @@ export interface Bylaw {
   status: 'in-force' | 'repealed'
 }
 
-export type BoardRecord = Entry | Decision | Point | Bylaw | Limit | Project | Person | Contact | HealthLog | HealthTarget | Review
+export type BoardRecord = Entry | Decision | Point | Bylaw | Limit | Project | Person | Contact | HealthLog | HealthTarget | Review | Profile
 
 export const MAX_TITLE = 200
 const DAY = /^\d{4}-\d{2}-\d{2}$/
@@ -265,6 +266,8 @@ export function decodeAny(bytes: Uint8Array, id: string, version: number): Board
       return decodeHealthLog(v, version)
     case 'healthTarget':
       return decodeHealthTarget(v, version)
+    case 'profile':
+      return decodeProfile(v)
     case 'review':
       return decodeReview(v)
     default:

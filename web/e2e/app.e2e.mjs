@@ -201,7 +201,7 @@ test('Rule of 3: desktop, tablet and phone', async () => {
     await box.scrollIntoViewIfNeeded();
     assert.ok(await onTop(box), `${name}: input box covered`);
 
-    await page.getByRole('button', { name: 'Lock' }).click();
+    await page.getByRole('button', { name: 'Lock', exact: true }).click();
   }
   assert.deepEqual(report, []);
   assert.deepEqual(problems, []);
@@ -259,7 +259,7 @@ test('sync: connect, send, a second device reads it, a removed device is told', 
 
 test('recovery code, new password, and the decoy board', async () => {
   await page.setViewportSize({ width: 1440, height: 900 });
-  const lockBtn = page.getByRole('button', { name: 'Lock' });
+  const lockBtn = page.getByRole('button', { name: 'Lock', exact: true });
   if (await lockBtn.count()) await lockBtn.click();
   await page.getByRole('heading', { name: 'Open your board' }).waitFor();
 
@@ -278,7 +278,7 @@ test('recovery code, new password, and the decoy board', async () => {
   await page.getByText('Team standup').first().waitFor();
 
   // The old password is gone; the new one works.
-  await page.getByRole('button', { name: 'Lock' }).click();
+  await page.getByRole('button', { name: 'Lock', exact: true }).click();
   await page.getByLabel('Password').fill(PASSWORD);
   await page.getByRole('button', { name: 'Open' }).click();
   await page.getByText('That password did not open the board.').waitFor();
@@ -286,30 +286,32 @@ test('recovery code, new password, and the decoy board', async () => {
   await page.getByText('Team standup').first().waitFor();
 
   // Decoy: the current password must be right, then a separate empty board.
+  await page.getByRole('button', { name: 'Your profile', exact: true }).click();
   await page.getByRole('button', { name: 'Decoy password' }).click();
   await page.getByLabel('Current password').fill('not the password');
   await page.getByLabel('New decoy password').fill(DECOY);
   await page.getByLabel('Type it again').fill(DECOY);
-  await page.getByRole('button', { name: 'Save' }).click();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
   await page.getByText('Your current password is not right.').waitFor();
   await page.getByLabel('Current password').fill(NEW_PASSWORD);
-  await page.getByRole('button', { name: 'Save' }).click();
+  await page.getByRole('button', { name: 'Save', exact: true }).click();
   await page.getByText('Decoy password set.').waitFor();
 
-  await page.getByRole('button', { name: 'Lock' }).click();
+  await page.getByRole('button', { name: 'Lock', exact: true }).click();
   await openWith(DECOY);
   assert.equal(await page.getByText('Team standup').count(), 0, 'the decoy shows none of the real board');
   await page.getByLabel('Monthly budget (₹)').waitFor();
   await add({ text: 'Buy milk', area: 'personal', kind: 'task' });
   await shoot('decoy-home');
 
-  await page.getByRole('button', { name: 'Lock' }).click();
+  await page.getByRole('button', { name: 'Lock', exact: true }).click();
   await openWith(NEW_PASSWORD);
   await page.getByText('Team standup').first().waitFor();
   assert.equal(await page.getByText('Buy milk').count(), 0, 'the real board shows none of the decoy');
 
   // The security dialog on a phone: nothing off screen, targets big enough.
   await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole('button', { name: 'Your profile', exact: true }).click();
   await page.getByRole('button', { name: 'Change password' }).click();
   assert.deepEqual(await check('phone security dialog'), []);
   assert.ok(await onTop(page.getByLabel('Current password')), 'dialog is on top');
@@ -332,7 +334,7 @@ test('decisions cool then bind; bylaws close after the founding day (fake clock)
   await unlock(p);
 
   // Record, change (the appeal), add a point, withdraw another.
-  await p.getByRole('button', { name: 'Decisions' }).click();
+  await p.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Decisions' }).click();
   await p.getByLabel('What was decided').fill('No lending money this month');
   await p.getByLabel('Why').fill('Savings goal');
   await p.getByRole('button', { name: 'Record decision' }).click();
@@ -355,7 +357,7 @@ test('decisions cool then bind; bylaws close after the founding day (fake clock)
   await p.getByText('Closed decisions (1)').waitFor();
 
   // Founding bylaws.
-  await p.getByRole('button', { name: 'Bylaws' }).click();
+  await p.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Bylaws' }).click();
   await p.getByLabel('Bylaw 1 — title').fill('Savings first');
   await p.getByLabel('Text').fill('Save 20% of income before any spending.');
   await p.getByRole('button', { name: 'Adopt bylaw 1' }).click();
@@ -368,7 +370,7 @@ test('decisions cool then bind; bylaws close after the founding day (fake clock)
   for (const [name, [width, height]] of Object.entries(VIEWPORTS)) {
     await p.setViewportSize({ width, height });
     for (const tab of ['Decisions', 'Bylaws']) {
-      await p.getByRole('button', { name: tab }).click();
+      await p.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: tab }).click();
       assert.deepEqual(await check(`${name} ${tab}`, p), []);
       await p.screenshot({ path: `${SHOTS}/${name}-${tab.toLowerCase()}.png`, fullPage: true });
     }
@@ -377,9 +379,9 @@ test('decisions cool then bind; bylaws close after the founding day (fake clock)
 
   // A day and a half later: the decision binds; the founding window has closed.
   await p.clock.setSystemTime(new Date('2026-12-17T08:00:00'));
-  await p.getByRole('button', { name: 'Lock' }).click();
+  await p.getByRole('button', { name: 'Lock', exact: true }).click();
   await unlock(p);
-  await p.getByRole('button', { name: 'Decisions' }).click();
+  await p.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Decisions' }).click();
   const bound = p.getByRole('article', { name: 'Lend at most ₹2,000 this month' });
   await bound.getByText('Binding', { exact: true }).waitFor();
   assert.equal(await bound.getByRole('button', { name: 'Change' }).count(), 0, 'binding cannot be changed');
@@ -388,11 +390,11 @@ test('decisions cool then bind; bylaws close after the founding day (fake clock)
   await bound.getByText('Cousin asked again today').waitFor();
   await p.screenshot({ path: `${SHOTS}/desktop-decisions-binding.png`, fullPage: true });
 
-  await p.getByRole('button', { name: 'Bylaws' }).click();
+  await p.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Bylaws' }).click();
   await p.getByText('Bylaws change only in the monthly review.').waitFor();
   assert.equal(await p.getByRole('button', { name: /Adopt bylaw/ }).count(), 0);
 
-  await bound.page().getByRole('button', { name: 'Decisions' }).click();
+  await bound.page().getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Decisions' }).click();
   await bound.getByRole('button', { name: 'Mark completed' }).click();
   await p.getByText('Closed decisions (2)').waitFor();
   await ctx.close();
@@ -419,14 +421,14 @@ test('money: limits, the board objects to a broken limit, a reason is recorded',
   await p.getByRole('button', { name: 'Add', exact: true }).click();
   await p.locator('.columns').getByText('Snacks', { exact: true }).waitFor();
 
-  await p.getByRole('button', { name: 'Money' }).click();
+  await p.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Money' }).click();
   await p.getByLabel('Limit for').selectOption('food');
   await p.getByLabel('Per month (₹)').fill('500');
   await p.getByRole('button', { name: 'Set limit' }).click();
   await p.getByRole('cell', { name: '₹500', exact: true }).waitFor();
 
   // Breaking the limit: the board objects; nothing is saved without a reason.
-  await p.getByRole('button', { name: 'Today' }).click();
+  await p.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Today' }).click();
   await p.getByLabel('What happened, or what is next').fill('Dinner out');
   await p.getByLabel('Type', { exact: true }).selectOption('spend');
   await p.getByLabel('Amount (₹)').fill('250');
@@ -442,7 +444,7 @@ test('money: limits, the board objects to a broken limit, a reason is recorded',
   await p.getByRole('button', { name: 'Add', exact: true }).click();
   await p.locator('.columns').getByText('Dinner out', { exact: true }).waitFor();
 
-  await p.getByRole('button', { name: 'Money' }).click();
+  await p.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Money' }).click();
   assert.equal(await p.locator('.money .big').textContent(), '₹4,410');
   await p.getByText('Over a limit — reason: Friend’s birthday').waitFor();
   assert.equal(await p.locator('td.over').textContent(), '−₹90');
@@ -451,10 +453,10 @@ test('money: limits, the board objects to a broken limit, a reason is recorded',
     await p.setViewportSize({ width, height });
     assert.deepEqual(await check(`${name} money`, p), []);
     await p.screenshot({ path: `${SHOTS}/${name}-money.png`, fullPage: true });
-    await p.getByRole('button', { name: 'Today' }).click();
+    await p.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Today' }).click();
     await p.getByLabel('Type', { exact: true }).selectOption('spend');
     assert.deepEqual(await check(`${name} spend input`, p), []);
-    await p.getByRole('button', { name: 'Money' }).click();
+    await p.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Money' }).click();
   }
   await ctx.close();
   assert.deepEqual(problems, []);
@@ -464,7 +466,7 @@ test('projects: behind is named, an update that stays behind needs a reason', as
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   await ctx.clock.install({ time: new Date('2026-12-15T10:00:00') });
   const p = await freshBoard(ctx);
-  await p.getByRole('button', { name: 'Projects' }).click();
+  await p.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Projects' }).click();
 
   const addProject = async (name, start, due) => {
     await p.getByLabel('Name', { exact: true }).fill(name);
@@ -507,7 +509,7 @@ test('people: last contact, keep in touch, helping against a binding decision ne
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   await ctx.clock.install({ time: new Date('2026-12-15T10:00:00') });
   const p = await freshBoard(ctx);
-  await p.getByRole('button', { name: 'People' }).click();
+  await p.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'People' }).click();
 
   await p.getByLabel('Name', { exact: true }).fill('Ravi');
   await p.getByLabel('Who they are').fill('Cousin');
@@ -519,7 +521,7 @@ test('people: last contact, keep in touch, helping against a binding decision ne
   await ravi.getByRole('button', { name: 'Log contact' }).click();
   await ravi.getByText(/Last contact .* \(today\)/).waitFor();
 
-  await p.getByRole('button', { name: 'Decisions' }).click();
+  await p.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Decisions' }).click();
   await p.getByLabel('What was decided').fill('Do not lend Ravi money again');
   await p.getByLabel('About a person (optional)').selectOption({ label: 'Ravi' });
   await p.getByRole('button', { name: 'Record decision' }).click();
@@ -527,9 +529,9 @@ test('people: last contact, keep in touch, helping against a binding decision ne
 
   // Nine days later: the decision binds and he is due a call.
   await p.clock.setSystemTime(new Date('2026-12-24T10:00:00'));
-  await p.getByRole('button', { name: 'Lock' }).click();
+  await p.getByRole('button', { name: 'Lock', exact: true }).click();
   await unlock(p);
-  await p.getByRole('button', { name: 'People' }).click();
+  await p.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'People' }).click();
   await p.getByText('Time to get in touch:').waitFor();
   await ravi.getByText('Do not lend Ravi money again').waitFor();
 
@@ -560,7 +562,7 @@ test('health: logs, weekly summary, targets and where the week falls short', asy
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   await ctx.clock.install({ time: new Date('2026-12-17T21:00:00') }); // a Thursday
   const p = await freshBoard(ctx);
-  await p.getByRole('button', { name: 'Health' }).click();
+  await p.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Health' }).click();
 
   const logIt = async (what, amount, day) => {
     await p.getByLabel(/^What/).selectOption(what);
@@ -604,16 +606,16 @@ test('reviews: periods hold, absent needs a reason, overturn and bylaw edits onl
   const reviewCard = (name) => p.getByRole('article', { name });
 
   // Day 1: a bylaw, a decision, and tonight's review moved to 20:30.
-  await p.getByRole('button', { name: 'Bylaws' }).click();
+  await p.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Bylaws' }).click();
   await p.getByLabel('Bylaw 1 — title').fill('Sleep by eleven');
   await p.getByLabel('Text', { exact: true }).fill('Lights out by 23:00 on weekdays.');
   await p.getByRole('button', { name: 'Adopt bylaw 1' }).click();
   await p.getByRole('heading', { name: 'Sleep by eleven' }).waitFor();
-  await p.getByRole('button', { name: 'Decisions' }).click();
+  await p.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Decisions' }).click();
   await p.getByLabel('What was decided').fill('No sweets this month');
   await p.getByRole('button', { name: 'Record decision' }).click();
   await p.getByRole('article', { name: 'No sweets this month' }).waitFor();
-  await p.getByRole('button', { name: 'Reviews' }).click();
+  await p.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Reviews' }).click();
   await reviewCard('Evening review').getByRole('button', { name: 'Move' }).click();
   await p.getByLabel(/^New time/).fill('2026-12-17T20:30');
   await p.getByRole('button', { name: 'Move it' }).click();
@@ -621,16 +623,16 @@ test('reviews: periods hold, absent needs a reason, overturn and bylaw edits onl
 
   // Day 2, 9 pm: yesterday's review was missed; the decision is binding.
   await p.clock.setSystemTime(new Date('2026-12-18T21:00:00'));
-  await p.getByRole('button', { name: 'Lock' }).click();
+  await p.getByRole('button', { name: 'Lock', exact: true }).click();
   await unlock(p);
-  await p.getByRole('button', { name: 'Decisions' }).click();
+  await p.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Decisions' }).click();
   const sweets = p.getByRole('article', { name: 'No sweets this month' });
   await sweets.getByText('Binding', { exact: true }).waitFor();
   assert.equal(await sweets.getByRole('button', { name: 'Overturn' }).count(), 0, 'no overturn outside the evening review');
-  await p.getByRole('button', { name: 'Bylaws' }).click();
+  await p.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Bylaws' }).click();
   assert.equal(await p.getByRole('button', { name: 'Amend' }).count(), 0, 'no bylaw edits outside the monthly review');
 
-  await p.getByRole('button', { name: 'Reviews' }).click();
+  await p.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Reviews' }).click();
   const missed = p.getByRole('form', { name: 'Missed Evening review' });
   await missed.getByText('(2026-12-17)').waitFor();
   await missed.getByRole('button', { name: 'Mark absent' }).click();
@@ -667,7 +669,7 @@ test('reviews: periods hold, absent needs a reason, overturn and bylaw edits onl
   await p.getByText('Overturned in the evening review: Sister’s wedding week; resume on the 1st.').waitFor();
 
   // Tomorrow's plan must be approved before the review ends.
-  await p.getByRole('button', { name: 'Reviews' }).click();
+  await p.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Reviews' }).click();
   await evening.getByLabel('Add to tomorrow').fill('Gym');
   await evening.getByLabel('At', { exact: true }).fill('06:30');
   await evening.getByRole('button', { name: 'Add', exact: true }).click();
@@ -688,10 +690,10 @@ test('reviews: periods hold, absent needs a reason, overturn and bylaw edits onl
   await p.getByRole('form', { name: 'Amend bylaw 1' }).getByLabel(/^Text/).fill('Lights out by 23:30 on weekdays.');
   await p.getByRole('button', { name: 'Save amendment' }).click();
   await p.getByText('Lights out by 23:30 on weekdays.').waitFor();
-  await p.getByRole('button', { name: 'Reviews' }).click();
+  await p.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Reviews' }).click();
   await monthly.getByRole('button', { name: 'Finish review' }).click();
   await monthly.getByText(/^Done/).waitFor();
-  await p.getByRole('button', { name: 'Bylaws' }).click();
+  await p.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Bylaws' }).click();
   await p.getByText('Lights out by 23:30 on weekdays.').waitFor();
   assert.equal(await p.getByRole('button', { name: 'Amend' }).count(), 0, 'closed again after the monthly review');
 
@@ -704,18 +706,18 @@ test('export: CSV zip with names hidden, and a locked file that opens only with 
   mkdirSync(EXPORTS, { recursive: true });
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, acceptDownloads: true });
   const p = await freshBoard(ctx);
-  await p.getByRole('button', { name: 'People' }).click();
+  await p.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'People' }).click();
   await p.getByLabel('Name', { exact: true }).fill('Ravi');
   await p.getByRole('button', { name: 'Add person' }).click();
   await p.getByRole('article', { name: 'Ravi' }).waitFor();
-  await p.getByRole('button', { name: 'Today' }).click();
+  await p.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Today' }).click();
   await add({ text: 'Called Ravi about the loan', area: 'personal', kind: 'note' }, p);
   await add({ text: '=1+1 tea', area: 'both', kind: 'spend', amount: '20', category: 'food', necessary: 'yes' }, p);
 
-  await p.getByRole('button', { name: 'Reports' }).click();
+  await p.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Reports' }).click();
   await p.getByLabel('CSV tables in a ZIP (for an auditor or Excel)').check();
   await p.getByLabel("Hide people's names (Person A, Person B…)").check();
-  const [zipDl] = await Promise.all([p.waitForEvent('download'), p.getByRole('button', { name: 'Export' }).click()]);
+  const [zipDl] = await Promise.all([p.waitForEvent('download'), p.getByRole('button', { name: 'Export', exact: true }).click()]);
   const zipPath = join(EXPORTS, zipDl.suggestedFilename());
   await zipDl.saveAs(zipPath);
   assert.match(zipDl.suggestedFilename(), /^prfc-export-\d{4}-\d{2}-01-to-\d{4}-\d{2}-\d{2}\.zip$/);
@@ -742,11 +744,11 @@ test('export: CSV zip with names hidden, and a locked file that opens only with 
   await p.getByLabel('Lock the file with a password').check();
   await p.getByLabel('Export password').fill('short');
   await p.getByLabel('Type it again').fill('short');
-  await p.getByRole('button', { name: 'Export' }).click();
+  await p.getByRole('button', { name: 'Export', exact: true }).click();
   await p.getByText('The export password needs at least 10 characters.').waitFor();
   await p.getByLabel('Export password').fill('auditor-only-2026');
   await p.getByLabel('Type it again').fill('auditor-only-2026');
-  const [lockedDl] = await Promise.all([p.waitForEvent('download'), p.getByRole('button', { name: 'Export' }).click()]);
+  const [lockedDl] = await Promise.all([p.waitForEvent('download'), p.getByRole('button', { name: 'Export', exact: true }).click()]);
   assert.match(lockedDl.suggestedFilename(), /\.md\.locked\.html$/);
   const lockedPath = join(EXPORTS, lockedDl.suggestedFilename());
   await lockedDl.saveAs(lockedPath);
@@ -785,12 +787,12 @@ test('reports: graphs with readouts and tables, over-limit in words, print view 
   const p = await freshBoard(ctx);
   await add({ text: 'Groceries', area: 'personal', kind: 'spend', amount: '400', category: 'food', necessary: 'yes' }, p);
   await add({ text: 'Cab', area: 'professional', kind: 'spend', amount: '250', category: 'transport', necessary: 'no' }, p);
-  await p.getByRole('button', { name: 'Money' }).click();
+  await p.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Money' }).click();
   await p.getByLabel('Limit for').selectOption('food');
   await p.getByLabel('Per month (₹)').fill('300');
   await p.getByRole('button', { name: 'Set limit' }).click();
   await p.getByRole('cell', { name: '₹300', exact: true }).waitFor();
-  await p.getByRole('button', { name: 'Health' }).click();
+  await p.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Health' }).click();
   for (const [what, amount, day] of [['walk', '7000', '2026-12-15'], ['weight', '80.2', '2026-12-01'], ['weight', '79.4', '2026-12-16']]) {
     await p.getByLabel(/^What/).selectOption(what);
     await p.getByLabel(/^Amount \(/).fill(amount);
@@ -799,7 +801,7 @@ test('reports: graphs with readouts and tables, over-limit in words, print view 
     await p.locator('.spends').getByText(day === '2026-12-15' ? '7,000 steps' : `${amount} kg`, { exact: true }).waitFor();
   }
 
-  await p.getByRole('button', { name: 'Reports' }).click();
+  await p.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Reports' }).click();
   const spendChart = p.getByRole('figure').filter({ hasText: 'Spending by month' });
   await spendChart.locator('.readout').getByText('Dec: ₹650').waitFor();
   await spendChart.getByRole('listitem', { name: 'Nov: ₹0' }).hover();
@@ -842,7 +844,7 @@ test('today says when the evening review is due, and stops once it is done', asy
   assert.equal(await p.getByText('The evening review is due.').count(), 0, 'not before 9 pm');
 
   await p.clock.setSystemTime(new Date('2026-12-17T21:01:00'));
-  await p.getByRole('button', { name: 'Lock' }).click();
+  await p.getByRole('button', { name: 'Lock', exact: true }).click();
   await unlock(p);
   await p.getByText('The evening review is due.').waitFor();
   for (const [name, [width, height]] of Object.entries(VIEWPORTS)) {
@@ -856,18 +858,106 @@ test('today says when the evening review is due, and stops once it is done', asy
   await p.getByRole('button', { name: 'Go to the evening review' }).click();
   const evening = p.getByRole('article', { name: 'Evening review' });
   await evening.getByRole('button', { name: 'Start evening review' }).click();
-  await p.getByRole('button', { name: 'Today' }).click();
+  await p.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Today' }).click();
   await p.getByText('The evening review is due.').waitFor(); // still open
-  await p.getByRole('button', { name: 'Reviews' }).click();
+  await p.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Reviews' }).click();
   await evening.getByLabel("I approve tomorrow's plan").check();
   await evening.getByRole('button', { name: 'Finish review' }).click();
   await evening.getByText(/^Done/).waitFor();
-  await p.getByRole('button', { name: 'Today' }).click();
+  await p.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Today' }).click();
   await p.getByLabel('What happened, or what is next').waitFor();
   assert.equal(await p.getByText('The evening review is due.').count(), 0, 'gone once done');
   await ctx.close();
   assert.deepEqual(problems, []);
 });
+
+test('dashboard: left menu folds, drawer on tablet, needs-you opens its screen, profile name and theme', async () => {
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  await ctx.clock.install({ time: new Date('2026-12-15T10:00:00') });
+  const p = await freshBoard(ctx);
+  const menu = p.getByRole('navigation', { name: 'Main menu' });
+
+  // Something waiting: a project behind its timeline.
+  await p.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Projects' }).click();
+  await p.getByLabel('Name', { exact: true }).fill('Home renovation');
+  await p.getByLabel('Start', { exact: true }).fill('2026-11-01');
+  await p.getByLabel('Due', { exact: true }).fill('2026-12-20');
+  await p.getByRole('button', { name: 'Add project' }).click();
+  await p.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Today' }).click();
+  const needs = p.getByRole('article', { name: 'Needs you' });
+  await needs.getByRole('button', { name: /Home renovation/ }).waitFor();
+  assert.equal(await menu.getByRole('button', { name: /^Projects/ }).locator('.badge').textContent(), '1');
+  await p.getByText(/^Good morning$/).waitFor();
+  for (const [name, [width, height]] of Object.entries(VIEWPORTS)) {
+    await p.setViewportSize({ width, height });
+    await p.evaluate(() => window.scrollTo(0, 0));
+    assert.deepEqual(await check(`${name} dashboard`, p), []);
+    await p.screenshot({ path: `${SHOTS}/${name}-dashboard.png`, fullPage: true });
+  }
+
+  // A needs-you item opens the screen where it is dealt with.
+  await p.setViewportSize({ width: 1440, height: 900 });
+  await needs.getByRole('button', { name: /Home renovation/ }).click();
+  await p.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Projects', exact: true }).and(p.locator('[aria-current="page"]')).waitFor();
+
+  // Quick action: the input box opens as a spend, focused.
+  await menu.getByRole('button', { name: 'Add a spend' }).click();
+  assert.equal(await p.getByLabel('Type', { exact: true }).inputValue(), 'spend');
+  assert.equal(await p.evaluate(() => document.activeElement?.id), 'entry-text');
+
+  // The menu folds to icons and stays folded after a reload.
+  await menu.getByRole('button', { name: 'Fold the menu' }).click();
+  await p.waitForFunction(() => document.querySelector('nav.side').getBoundingClientRect().width < 90); // folded to icons
+  assert.deepEqual(await check('desktop folded', p), []);
+  await p.reload();
+  await unlockAgain(p);
+  assert.ok((await p.getByRole('navigation', { name: 'Main menu' }).boundingBox()).width < 90, 'still folded');
+  await p.getByRole('button', { name: 'Open the menu' }).first().click();
+
+  // Tablet: the menu hides; the ☰ button opens it as a drawer that Escape closes.
+  await p.setViewportSize({ width: 820, height: 1180 });
+  assert.equal(await menu.isVisible(), false);
+  await p.getByRole('button', { name: 'Open the menu' }).click();
+  await menu.getByRole('button', { name: 'Evening review' }).waitFor();
+  assert.ok(await onTop(menu.getByRole('button', { name: 'Evening review' }), p), 'drawer on top');
+  assert.deepEqual(await check('tablet drawer', p), []);
+  await p.screenshot({ path: `${SHOTS}/tablet-drawer.png` });
+  await p.keyboard.press('Escape');
+  assert.equal(await menu.isVisible(), false);
+
+  // Profile: name in the greeting and avatar; theme choice applied and kept.
+  await p.setViewportSize({ width: 1440, height: 900 });
+  await p.getByRole('button', { name: 'Your profile', exact: true }).click();
+  await p.getByLabel('Name on the board').fill('Prashant K Singh');
+  await p.getByRole('button', { name: 'Save name' }).click();
+  await p.getByText('Name saved.').waitFor();
+  assert.equal(await p.getByRole('button', { name: 'Your profile', exact: true }).textContent(), 'PK');
+  await p.getByLabel('Theme').selectOption('dark');
+  await p.waitForFunction(() => document.documentElement.dataset.theme === 'dark');
+  for (const [name, [width, height]] of Object.entries(VIEWPORTS)) {
+    await p.setViewportSize({ width, height });
+    await p.evaluate(() => window.scrollTo(0, 0));
+    assert.deepEqual(await check(`${name} profile dark`, p), []);
+    await p.screenshot({ path: `${SHOTS}/${name}-profile-dark.png`, fullPage: true });
+  }
+  await p.setViewportSize({ width: 1440, height: 900 });
+  await p.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Today' }).click();
+  await p.getByText(/^Good morning, Prashant$/).waitFor();
+  await p.screenshot({ path: `${SHOTS}/desktop-dashboard-dark.png`, fullPage: true });
+  await p.getByRole('button', { name: 'Lock', exact: true }).click();
+  await unlockAgain(p);
+  await p.waitForFunction(() => document.documentElement.dataset.theme === 'dark');
+  await ctx.close();
+  assert.deepEqual(problems, []);
+});
+
+/** Opens an existing board again with the test password. */
+async function unlockAgain(p) {
+  await p.getByRole('heading', { name: 'Open your board' }).waitFor();
+  await p.getByLabel('Password').fill(PASSWORD);
+  await p.getByRole('button', { name: 'Open' }).click();
+  await p.getByRole('heading', { name: 'Today' }).waitFor();
+}
 
 async function openWith(password) {
   await page.getByRole('heading', { name: 'Open your board' }).waitFor();
