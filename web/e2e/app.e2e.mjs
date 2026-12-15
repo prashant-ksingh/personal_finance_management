@@ -128,7 +128,7 @@ test('first evening: set up, keep the code, write, lock, reopen', async () => {
   await shoot('unlock');
   await page.getByLabel('Password').fill(PASSWORD);
   await page.getByRole('button', { name: 'Open' }).click();
-  await page.getByRole('heading', { name: 'Today' }).waitFor();
+  await page.getByRole('heading', { name: 'Today', exact: true }).waitFor();
 
   await page.getByLabel('Monthly budget (₹)').fill('20,000');
   await page.getByRole('button', { name: 'Set budget' }).click();
@@ -192,7 +192,7 @@ test('Rule of 3: desktop, tablet and phone', async () => {
 
     await page.getByLabel('Password').fill(PASSWORD);
     await page.getByRole('button', { name: 'Open' }).click();
-    await page.getByRole('heading', { name: 'Today' }).waitFor();
+    await page.getByRole('heading', { name: 'Today', exact: true }).waitFor();
     report.push(...(await check(`${name} home`)));
     await shoot(`${name}-home`, true);
 
@@ -515,11 +515,53 @@ test('people: last contact, keep in touch, helping against a binding decision ne
   await p.getByLabel('Who they are').fill('Cousin');
   await p.getByLabel('Keep in touch every (days)').fill('7');
   await p.getByRole('button', { name: 'Add person' }).click();
-  const ravi = p.getByRole('article', { name: 'Ravi' });
-  await ravi.getByText('No contact logged yet').waitFor();
-  await ravi.getByLabel('Note', { exact: true }).fill('Asked about the loan again');
-  await ravi.getByRole('button', { name: 'Log contact' }).click();
+  const card = p.getByRole('article', { name: 'Ravi' });
+  await card.getByText(/no contact yet/).waitFor();
+  // One tap logs a call; the colour chip and the money line sit on the card.
+  await card.getByRole('button', { name: '📞 Called' }).click();
+  await card.getByText(/contacted today/).waitFor();
+  await card.getByLabel('Colour for Ravi').selectOption('orange');
+  await p.getByRole('button', { name: /Careful 1/ }).click();
+  await card.waitFor();
+  await p.getByRole('button', { name: /^All 1/ }).click();
+  await card.getByRole('button', { name: '₹ History and limit ›' }).click();
+  // His page: a monthly limit, money given and got, every transaction.
+  await p.getByLabel('Most you spend on Ravi in a month').fill('2000');
+  await p.getByRole('button', { name: 'Save', exact: true }).click();
+  await p.getByText('At most ₹2,000 a month.').waitFor();
+  await p.getByRole('button', { name: '− I gave' }).click();
+  await p.getByLabel('Amount (₹)').fill('1500');
+  await p.getByLabel('What for').fill('Bike repair');
+  await p.getByRole('button', { name: 'Save', exact: true }).last().click();
+  await p.getByText('Gave ₹1,500 · saved').waitFor();
+  await p.getByRole('button', { name: '＋ I got' }).click();
+  await p.getByLabel('Amount (₹)').fill('400');
+  await p.getByLabel('What for').fill('Paid back part');
+  await p.getByRole('button', { name: 'Save', exact: true }).last().click();
+  await p.getByRole('button', { name: '− I gave' }).click();
+  await p.getByLabel('Amount (₹)').fill('1000');
+  await p.getByText("Over Ravi's monthly limit by ₹500.").waitFor();
+  await p.getByRole('button', { name: 'Save', exact: true }).last().click();
+  await p.getByText('This goes over the limit. Say why first.').waitFor();
+  await p.getByLabel('Why is it worth it?').fill('Petrol, stuck on the highway');
+  await p.getByRole('button', { name: 'Save', exact: true }).last().click();
+  await p.getByText('Gave ₹1,000 · saved').waitFor();
+  await p.getByText('Over by ₹500').first().waitFor();
+  const tx = p.getByRole('region', { name: 'All transactions' });
+  assert.equal(await tx.locator('.txlist li').count(), 3);
+  await tx.getByText('−₹2,500 · +₹400').waitFor();
+  await tx.getByText(/over the limit: Petrol, stuck on the highway/).waitFor();
+  await tx.getByRole('button', { name: 'Got', exact: true }).click();
+  assert.equal(await tx.locator('.txlist li').count(), 1);
+  for (const [name, [width, height]] of Object.entries(VIEWPORTS)) {
+    await p.setViewportSize({ width, height });
+    assert.deepEqual(await check(`${name} person page`, p), []);
+    await p.screenshot({ path: `${SHOTS}/${name}-person.png`, fullPage: true });
+  }
+  await p.setViewportSize({ width: 1440, height: 900 });
+  const ravi = p.getByRole('region', { name: 'Contact' });
   await ravi.getByText(/Last contact .* \(today\)/).waitFor();
+  await p.getByRole('button', { name: '‹ People' }).click();
 
   await p.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Decisions' }).click();
   await p.getByLabel('What was decided').fill('Do not lend Ravi money again');
@@ -532,7 +574,8 @@ test('people: last contact, keep in touch, helping against a binding decision ne
   await p.getByRole('button', { name: 'Lock', exact: true }).click();
   await unlock(p);
   await p.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'People' }).click();
-  await p.getByText('Time to get in touch:').waitFor();
+  await p.getByText('1 due for a call: Ravi').waitFor();
+  await card.getByRole('button', { name: '₹ History and limit ›' }).click();
   await ravi.getByText('Do not lend Ravi money again').waitFor();
 
   await ravi.getByLabel('What happened').selectOption('helped');
@@ -544,10 +587,11 @@ test('people: last contact, keep in touch, helping against a binding decision ne
   await ravi.getByLabel('Why are you going against it?').fill('Medical emergency');
   await ravi.getByRole('button', { name: 'Log contact' }).click();
   await ravi.getByText(/Last contact .* \(today\)/).waitFor();
-  assert.equal(await p.getByText('Time to get in touch:').count(), 0);
-  await ravi.getByText('History (2)').click();
+  await ravi.getByText('Contact history (2)').click();
   await ravi.getByText('Against a decision — reason: Medical emergency').waitFor();
   assert.equal(await ravi.getByText('The board objects.').count(), 0, 'objection closes once logged');
+  await p.getByRole('button', { name: '‹ People' }).click();
+  await p.getByText('Everyone in touch').waitFor();
 
   for (const [name, [width, height]] of Object.entries(VIEWPORTS)) {
     await p.setViewportSize({ width, height });
@@ -1113,11 +1157,63 @@ test('uploads: bill photos, camera, a bill on a spend, a bank statement read on 
   await p2.goto(BASE);
   await p2.getByLabel('Password').fill(NEW_PASSWORD);
   await p2.getByRole('button', { name: 'Open' }).click();
-  await p2.getByRole('heading', { name: 'Today' }).waitFor();
+  await p2.getByRole('heading', { name: 'Today', exact: true }).waitFor();
   await p2.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Money' }).click();
   await p2.getByRole('button', { name: 'See the bill for DMart groceries' }).click();
   await p2.getByRole('dialog', { name: 'dmart-bill.jpg' }).getByRole('img', { name: 'dmart-bill.jpg' }).waitFor();
   await ctx2.close();
+  assert.deepEqual(problems, []);
+});
+
+test('tasks: a work board with status, priority, due day and label; today ticks and moves to tomorrow', async () => {
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  await ctx.clock.install({ time: new Date('2026-12-16T09:00:00') });
+  const p = await freshBoard(ctx);
+  await p.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Tasks' }).click();
+  await p.getByRole('heading', { name: 'Tasks', exact: true }).waitFor();
+  await p.getByLabel('New task in Todo').fill('Call the bank about the card');
+  await p.getByLabel('New task in Todo').press('Enter');
+  await p.getByLabel('New task in Todo').fill('Buy medicine for Maa');
+  await p.getByLabel('New task in Todo').press('Enter');
+  await p.getByLabel('New task in Backlog').fill('Renew the car insurance');
+  await p.getByLabel('New task in Backlog').press('Enter');
+  const todo = p.getByRole('region', { name: 'Todo' });
+  await todo.getByRole('article', { name: 'T-1 Call the bank about the card' }).waitFor();
+  assert.equal(await todo.getByRole('article').count(), 2);
+  // Chips change a task: urgent goes to the top of its column.
+  await p.getByLabel('Priority of T-2').selectOption('urgent');
+  await p.getByText('T-2 · Urgent priority').waitFor();
+  assert.match(await todo.getByRole('article').first().getAttribute('aria-label'), /^T-2 /);
+  await p.getByLabel('Label of T-2').selectOption('Health');
+  await p.getByLabel('Status of T-3').selectOption('progress');
+  await p.getByRole('region', { name: 'In progress' }).getByRole('article', { name: 'T-3 Renew the car insurance' }).waitFor();
+  assert.equal(await p.getByRole('region', { name: 'Backlog' }).getByRole('article').count(), 0);
+  await p.getByRole('link', { name: /Done 0/ }).waitFor();
+  for (const [name, [width, height]] of Object.entries(VIEWPORTS)) {
+    await p.setViewportSize({ width, height });
+    assert.deepEqual(await check(`${name} tasks board`, p), []);
+    await p.screenshot({ path: `${SHOTS}/${name}-tasks.png`, fullPage: true });
+  }
+  await p.setViewportSize({ width: 1440, height: 900 });
+  // Today: tick to finish, or move to tomorrow; the board follows.
+  await p.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Today' }).click();
+  const card = p.getByRole('article', { name: "Today's tasks" });
+  await card.getByText('0 of 3 done').waitFor();
+  await card.getByRole('button', { name: 'Done: Buy medicine for Maa' }).click();
+  await card.getByText('1 of 3 done').waitFor();
+  await card.getByRole('button', { name: 'Move to tomorrow: Call the bank about the card' }).click();
+  await card.getByText('Moved to tomorrow').waitFor();
+  await card.getByText('1 of 2 done').waitFor();
+  for (const [name, [width, height]] of Object.entries(VIEWPORTS)) {
+    await p.setViewportSize({ width, height });
+    assert.deepEqual(await check(`${name} today tasks`, p), []);
+  }
+  await p.setViewportSize({ width: 1440, height: 900 });
+  await card.getByRole('button', { name: 'Board ›' }).click();
+  const done = p.getByRole('region', { name: 'Done' });
+  await done.getByRole('article', { name: 'T-2 Buy medicine for Maa' }).waitFor();
+  assert.equal(await p.getByLabel('Due day of T-1').inputValue(), '2026-12-17');
+  await ctx.close();
   assert.deepEqual(problems, []);
 });
 
@@ -1217,21 +1313,21 @@ async function unlockAgain(p) {
   await p.getByRole('heading', { name: 'Open your board' }).waitFor();
   await p.getByLabel('Password').fill(PASSWORD);
   await p.getByRole('button', { name: 'Open' }).click();
-  await p.getByRole('heading', { name: 'Today' }).waitFor();
+  await p.getByRole('heading', { name: 'Today', exact: true }).waitFor();
 }
 
 async function openWith(password) {
   await page.getByRole('heading', { name: 'Open your board' }).waitFor();
   await page.getByLabel('Password').fill(password);
   await page.getByRole('button', { name: 'Open' }).click();
-  await page.getByRole('heading', { name: 'Today' }).waitFor();
+  await page.getByRole('heading', { name: 'Today', exact: true }).waitFor();
 }
 
 async function unlock(p) {
   await p.getByRole('heading', { name: 'Open your board' }).waitFor();
   await p.getByLabel('Password').fill(PASSWORD);
   await p.getByRole('button', { name: 'Open' }).click();
-  await p.getByRole('heading', { name: 'Today' }).waitFor();
+  await p.getByRole('heading', { name: 'Today', exact: true }).waitFor();
 }
 
 async function apiCall(path, token, body) {

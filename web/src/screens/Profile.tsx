@@ -1,4 +1,5 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
+import QRCode from 'qrcode'
 import { initials, type Profile as ProfileRecord, type Theme } from '../profile'
 import { IDLE_MS } from '../lock'
 import { SecurityCard, type SecurityAction } from './Security'
@@ -16,20 +17,38 @@ interface Props {
   /** Whether this browser made the recovery backup (option C). */
   backupMade?: boolean
   onBackup?: (code: string) => Promise<void>
-  /** Only when this browser is linked to the server. */
-  onPair?: () => Promise<{ code: string; seconds: number }>
+  /** Only when this browser is linked to the server. `qr` is what the phone scans. */
+  onPair?: () => Promise<{ code: string; seconds: number; qr?: string }>
 }
 
 const THEME_LABEL: Record<Theme, string> = { system: 'Follow the device', light: 'Light', dark: 'Dark' }
 
-/** The owner: name, security, devices, display and file choices. */
+function Row({ icon, title, sub, children }: { icon: string; title: ReactNode; sub?: ReactNode; children?: ReactNode }) {
+  return (
+    <li className="srow">
+      <span className="sic" aria-hidden="true">{icon}</span>
+      <span className="stx"><b>{title}</b>{sub && <span>{sub}</span>}</span>
+      {children && <span className="sright">{children}</span>}
+    </li>
+  )
+}
+
+/** The owner's profile, laid out like other apps: a header with photo and name, then grouped settings. */
 export function Profile({ profile, since, stats, sync, onSave, onSecurity, onLock, backupMade = false, onBackup, onPair }: Props) {
   const [code, setCode] = useState('')
-  const [pairing, setPairing] = useState<{ code: string; seconds: number } | null>(null)
+  const [pairing, setPairing] = useState<{ code: string; seconds: number; qr?: string } | null>(null)
+  const [qrImg, setQrImg] = useState('')
   const [name, setName] = useState(profile.name)
   const [notice, setNotice] = useState('')
   const [error, setError] = useState('')
+  const nameRef = useRef<HTMLInputElement>(null)
   const sinceLabel = since ? new Date(since).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : 'today'
+
+  useEffect(() => {
+    let live = true
+    if (pairing?.qr) QRCode.toDataURL(pairing.qr, { margin: 1, width: 220, errorCorrectionLevel: 'M' }).then((u) => { if (live) setQrImg(u) }, () => {})
+    return () => { live = false }
+  }, [pairing])
 
   async function save(patch: Parameters<Props['onSave']>[0], done: string) {
     setError('')
@@ -49,109 +68,123 @@ export function Profile({ profile, since, stats, sync, onSave, onSecurity, onLoc
 
   return (
     <main className="page profile">
-      <h1>Profile</h1>
+      <section className="pcover" aria-label="You">
+        <div className="pband" />
+        <div className="pmain">
+          <span className="av av-xl" aria-hidden="true">{initials(profile.name)}</span>
+          <div className="pname"><b>{profile.name || 'Your name'}</b><span>Member since {sinceLabel}</span></div>
+          <button className="ghost" onClick={() => { nameRef.current?.focus(); nameRef.current?.scrollIntoView({ block: 'center' }) }}>Edit profile</button>
+        </div>
+        <div className="pstats">
+          <div><b>{stats.records}</b><span>Records</span></div>
+          <div><b>{stats.reviews}</b><span>Reviews held</span></div>
+          <div><b>{stats.bylaws}</b><span>Bylaws</span></div>
+        </div>
+      </section>
       {notice && <p role="status" className="notice-line">{notice}</p>}
       {error && <p role="alert" className="error">{error}</p>}
-      <div className="pgrid">
-        <section className="card phead" aria-label="You">
-          <span className="av av-lg" aria-hidden="true">{initials(profile.name)}</span>
-          <div className="who">
-            <b>{profile.name || 'Chair of the board'}</b>
-            <span className="muted">Chair of the board · since {sinceLabel}</span>
-          </div>
-          <div className="stats">
-            <div className="stat-box"><b>{stats.records}</b><span>records</span></div>
-            <div className="stat-box"><b>{stats.reviews}</b><span>reviews held</span></div>
-            <div className="stat-box"><b>{stats.bylaws}</b><span>bylaws</span></div>
-          </div>
-        </section>
 
-        <section className="card" aria-labelledby="about-title">
-          <h2 id="about-title">About you</h2>
-          <form className="inline-form" onSubmit={submitName} noValidate>
-            <label>
-              Name on the board
-              <input value={name} maxLength={40} onChange={(e) => setName(e.target.value)} placeholder="Your name" />
-            </label>
-            <button className="primary">Save name</button>
-          </form>
-          <p className="muted small">Shown in the greeting and on reports. It is locked like every record; the server never sees it.</p>
-        </section>
-
-        <div className="card-stack">
-          <SecurityCard onChange={onSecurity} />
-          <section className="card" aria-labelledby="lock-title">
-            <h2 id="lock-title">Locking</h2>
-            <ul className="prows">
-              <li><span><b>Locks by itself</b><span className="muted">After {IDLE_MS / 60_000} minutes without use, or when the page is hidden.</span></span></li>
-              <li><span><b>Recovery code</b><span className="muted">Kept on paper. It opens the board if the password is lost.</span></span></li>
-              {onBackup && (
-                <li>
-                  <span>
-                    <b>Recovery backup</b>
-                    <span className="muted">{backupMade ? 'Made. A new browser can bring the board back with the recovery code and a pairing code.' : 'Not made on this browser yet. Type the recovery code to make it; the server keeps it locked with a key only that code gives.'}</span>
-                  </span>
-                  {backupMade ? <span className="tag-pill green">Made</span> : <span className="tag-pill gold">Not made</span>}
-                  {!backupMade && (
-                    <form className="inline-form backup-form" onSubmit={(e) => {
-                      e.preventDefault()
-                      setError('')
-                      onBackup(code).then(() => { setCode(''); setNotice('Recovery backup made.') }, (err: unknown) => setError(err instanceof Error ? err.message : 'It was not made.'))
-                    }} noValidate aria-label="Make the recovery backup">
-                      <label>
-                        Recovery code
-                        <input value={code} autoComplete="off" spellCheck={false} onChange={(e) => setCode(e.target.value)} />
-                      </label>
-                      <button className="primary">Make backup</button>
-                    </form>
-                  )}
-                </li>
-              )}
-              <li><span><b>Lock the board now</b><span className="muted">You will need your password again.</span></span><button className="ghost danger-btn" onClick={onLock}>Lock now</button></li>
+      <div className="sgroups">
+        <section aria-labelledby="acc-title">
+          <h2 className="sgh" id="acc-title">Account</h2>
+          <div className="scard">
+            <form className="srow sform" onSubmit={submitName} noValidate>
+              <span className="sic" aria-hidden="true">👤</span>
+              <label className="stx">Name on the board
+                <input ref={nameRef} value={name} maxLength={40} onChange={(e) => setName(e.target.value)} placeholder="Your name" />
+              </label>
+              <button className="primary">Save name</button>
+            </form>
+            <ul className="slist">
+              <Row icon="✉️" title="Email" sub="For getting back in if every device is lost. Comes with account recovery."><span className="tag-pill grey">Not set up</span></Row>
+              <Row icon="📱" title="Mobile" sub="A one-time code by SMS when getting back in. Comes with account recovery."><span className="tag-pill grey">Not set up</span></Row>
             </ul>
-          </section>
-        </div>
+          </div>
+        </section>
 
-        <section className="card" aria-labelledby="devices-title">
-          <h2 id="devices-title">Devices</h2>
-          <ul className="prows">
-            <li><span><b>This browser <span className="tag-pill blue">This one</span></b><span className="muted">{sync.state === 'off' ? 'Not linked to the server yet' : 'Linked to the server; records sync locked'}</span></span></li>
-            {onPair && (
-              <li>
-                <span>
-                  <b>Add a browser</b>
-                  <span className="muted">{pairing ? `On the new browser, choose "Bring my board here" and type this code within ${Math.round(pairing.seconds / 60)} minutes, with your recovery code.` : 'A one-time code lets another browser join this server.'}</span>
-                </span>
-                {pairing ? <span className="pair-code" aria-label="Pairing code">{pairing.code}</span> : (
-                  <button className="ghost" onClick={() => onPair().then(setPairing, (err: unknown) => setError(err instanceof Error ? err.message : 'No code was made.'))}>Pair a new device</button>
-                )}
-              </li>
+        <section aria-labelledby="sec-title">
+          <h2 className="sgh" id="sec-title">Security</h2>
+          <div className="scard">
+            <ul className="slist">
+              <Row icon="⏱️" title="Locks by itself" sub={`After ${IDLE_MS / 60_000} minutes without use, or when the page is hidden.`} />
+              <Row icon="📄" title="Recovery code" sub="Kept on paper. It opens the board if the password is lost." />
+              {onBackup && (
+                <Row icon="🛟" title="Recovery backup" sub={backupMade ? 'Made. A new browser can bring the board back with the recovery code and a pairing code.' : 'Not made on this browser yet. Type the recovery code to make it; the server keeps it locked with a key only that code gives.'}>
+                  {backupMade ? <span className="tag-pill green">Made</span> : <span className="tag-pill gold">Not made</span>}
+                </Row>
+              )}
+            </ul>
+            {onBackup && !backupMade && (
+              <form className="inline-form backup-form spad" onSubmit={(e) => {
+                e.preventDefault()
+                setError('')
+                onBackup(code).then(() => { setCode(''); setNotice('Recovery backup made.') }, (err: unknown) => setError(err instanceof Error ? err.message : 'It was not made.'))
+              }} noValidate aria-label="Make the recovery backup">
+                <label>
+                  Recovery code
+                  <input value={code} autoComplete="off" spellCheck={false} onChange={(e) => setCode(e.target.value)} />
+                </label>
+                <button className="primary">Make backup</button>
+              </form>
             )}
-            <li><span><b>Realme X7 (RMX3092)</b><span className="muted">The Android app pairs by QR code once it is built.</span></span><span className="tag-pill grey">Not paired</span></li>
-          </ul>
+          </div>
+          <div className="scard spaced"><SecurityCard onChange={onSecurity} /></div>
         </section>
 
-        <section className="card" aria-labelledby="display-title">
-          <h2 id="display-title">Display</h2>
-          <label>
-            Theme
-            <select value={profile.theme} onChange={(e) => void save({ theme: e.target.value as Theme }, 'Theme changed.')}>
-              {(Object.keys(THEME_LABEL) as Theme[]).map((t) => <option key={t} value={t}>{THEME_LABEL[t]}</option>)}
-            </select>
-          </label>
+        <section aria-labelledby="devices-title">
+          <h2 className="sgh" id="devices-title">Devices</h2>
+          <div className="scard">
+            <ul className="slist">
+              <Row icon="💻" title={<>This browser <span className="tag-pill blue">This one</span></>} sub={sync.state === 'off' ? 'Not linked to the server yet' : 'Linked to the server; records sync locked'} />
+              {onPair && (
+                <Row icon="➕" title="Pair a phone or browser" sub={pairing ? `Scan the QR with the phone app, or type the code on a new browser (with your recovery code), within ${Math.round(pairing.seconds / 60)} minutes.` : 'A one-time QR code and number lets another device join.'}>
+                  {!pairing && <button className="ghost" onClick={() => onPair().then(setPairing, (err: unknown) => setError(err instanceof Error ? err.message : 'No code was made.'))}>Pair a new device</button>}
+                </Row>
+              )}
+            </ul>
+            {pairing && (
+              <div className="pairbox">
+                {qrImg && <img src={qrImg} width={220} height={220} alt="Pairing QR code for the phone app" />}
+                <span className="pair-code" aria-label="Pairing code">{pairing.code}</span>
+              </div>
+            )}
+          </div>
         </section>
 
-        <section className="card" aria-labelledby="files-title">
-          <h2 id="files-title">Files and privacy</h2>
-          <ul className="prows">
-            <li><span><b>Locked exports</b><span className="muted">Every export is locked with a password of its own, and the board asks before an export or a printout.</span></span></li>
-          </ul>
-          <label className="check">
-            <input type="checkbox" checked={profile.hideNames} onChange={(e) => void save({ hideNames: e.target.checked }, e.target.checked ? 'Names will be hidden in exports.' : 'Names will be shown in exports.')} />
-            <span>Hide people's names in exports by default (Person A, Person B…)</span>
-          </label>
+        <section aria-labelledby="display-title">
+          <h2 className="sgh" id="display-title">Appearance</h2>
+          <div className="scard">
+            <ul className="slist">
+              <li className="srow">
+                <span className="sic" aria-hidden="true">🎨</span>
+                <label className="stx">Theme
+                  <select value={profile.theme} onChange={(e) => void save({ theme: e.target.value as Theme }, 'Theme changed.')}>
+                    {(Object.keys(THEME_LABEL) as Theme[]).map((t) => <option key={t} value={t}>{THEME_LABEL[t]}</option>)}
+                  </select>
+                </label>
+              </li>
+            </ul>
+          </div>
+        </section>
+
+        <section aria-labelledby="files-title">
+          <h2 className="sgh" id="files-title">Privacy</h2>
+          <div className="scard">
+            <ul className="slist">
+              <Row icon="🔒" title="Locked exports" sub="Every export is locked with a password of its own, and the board asks before an export or a printout." />
+              <li className="srow">
+                <span className="sic" aria-hidden="true">🙈</span>
+                <label className="check stx">
+                  <input type="checkbox" checked={profile.hideNames} onChange={(e) => void save({ hideNames: e.target.checked }, e.target.checked ? 'Names will be hidden in exports.' : 'Names will be shown in exports.')} />
+                  <span>Hide people's names in exports by default (Person A, Person B…)</span>
+                </label>
+              </li>
+            </ul>
+          </div>
         </section>
       </div>
+      <button className="lockall" onClick={onLock}>🔒 Lock now</button>
+      <p className="pver">Your records are locked on your devices; the server sees none of them.</p>
     </main>
   )
 }

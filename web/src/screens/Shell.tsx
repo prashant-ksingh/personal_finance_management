@@ -2,12 +2,12 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { ConnectDialog, SyncButton, type SyncStatus } from './Connect'
 import { initials } from '../profile'
 
-export const VIEWS = ['home', 'reviews', 'money', 'projects', 'people', 'health', 'decisions', 'bylaws', 'reports'] as const
+export const VIEWS = ['home', 'tasks', 'reviews', 'money', 'projects', 'people', 'health', 'decisions', 'bylaws', 'reports'] as const
 export type Section = (typeof VIEWS)[number]
 /** The sections, plus the profile page (opened from the avatar, not a tab). */
 export type View = Section | 'profile'
-const LABEL: Record<Section, string> = { home: 'Today', reviews: 'Reviews', money: 'Money', projects: 'Projects', people: 'People', health: 'Health', decisions: 'Decisions', bylaws: 'Bylaws', reports: 'Reports' }
-const ICON: Record<Section, string> = { home: '⌂', reviews: '◷', money: '₹', projects: '▤', people: '☺', health: '♥', decisions: '§', bylaws: '✎', reports: '▦' }
+const LABEL: Record<Section, string> = { home: 'Today', tasks: 'Tasks', reviews: 'Reviews', money: 'Money', projects: 'Projects', people: 'People', health: 'Health', decisions: 'Decisions', bylaws: 'Bylaws', reports: 'Reports' }
+const ICON: Record<Section, string> = { home: '⌂', tasks: '☑', reviews: '◷', money: '₹', projects: '▤', people: '☺', health: '♥', decisions: '§', bylaws: '✎', reports: '▦' }
 
 /** Counts shown beside the left-menu items. */
 export interface Badges {

@@ -112,3 +112,11 @@ export async function completePairing(base: string, code: string, name: string, 
   })
   return { deviceId: res.device_id, token: res.token }
 }
+
+/** What the phone scans to join: the server, the one-time pairing code, and the board header
+ *  (still locked by the password). Matches PairingCode.parse in the phone app. */
+export function pairingQrText(base: string, code: string, header: Uint8Array): string {
+  const server = base.replace(/\/+$/, '')
+  if (!/^https?:\/\//i.test(server)) throw new Error('The server address must start with http:// or https://.')
+  return JSON.stringify({ prfc: 1, server, code, header: toBase64(header) })
+}

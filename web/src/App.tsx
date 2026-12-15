@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ApiError, completePairing, httpApi, linkStore, SERVER, setupFirstDevice, startPairing, type ServerLink } from './api'
+import { ApiError, completePairing, httpApi, linkStore, pairingQrText, SERVER, setupFirstDevice, startPairing, type ServerLink } from './api'
 import { watchForLock } from './lock'
 import { inForce, latest, type BoardRecord, type Bylaw, type Decision, type Point } from './decisions'
 import type { Limit } from './finance'
@@ -22,6 +22,7 @@ import { Health } from './screens/Health'
 import { Reviews } from './screens/Reviews'
 import { Reports } from './screens/Reports'
 import { Shell, type View } from './screens/Shell'
+import { Tasks } from './screens/Tasks'
 import { Profile } from './screens/Profile'
 import { currentProfile, updateProfile, type Profile as ProfileRecord } from './profile'
 import { needsYou, type BoardData } from './dashboard'
@@ -234,7 +235,9 @@ export default function App() {
   async function pair() {
     const link = linkStore.get()
     if (!link) throw new Error('This browser is not linked to the server.')
-    return startPairing(link)
+    const res = await startPairing(link)
+    const header = headerStore.get()
+    return { ...res, qr: header ? pairingQrText(link.base, res.code, header) : undefined }
   }
 
   async function recover(code: string) {
@@ -385,7 +388,7 @@ export default function App() {
             setQuickSpend((n) => n + 1)
           }}
         >
-          {view === 'home' && <Home entries={records.filter(isEntry)} limits={records.filter(isType<Limit>('limit'))} board={board} bylaws={bylaws} name={profile.name} reviewDue={due} onReview={() => setView('reviews')} onGo={goTo} quickSpend={quickSpend} onAsk={() => setAsking(true)} now={now} onAdd={add} />}
+          {view === 'home' && <Home entries={records.filter(isEntry)} onSave={save} limits={records.filter(isType<Limit>('limit'))} board={board} bylaws={bylaws} name={profile.name} reviewDue={due} onReview={() => setView('reviews')} onGo={goTo} quickSpend={quickSpend} onAsk={() => setAsking(true)} now={now} onAdd={add} />}
           {view === 'profile' && (
             <Profile
               profile={profile}
@@ -420,8 +423,9 @@ export default function App() {
             />
           )}
           {view === 'money' && <Money entries={records.filter(isEntry)} limits={records.filter(isType<Limit>('limit'))} now={now} onSave={save} bills={bills} statements={statements} onUpload={(mode, spendId) => setUpload({ mode, spendId })} onShow={setViewing} load={loadFile} />}
+          {view === 'tasks' && <Tasks entries={records.filter(isEntry)} now={now} onSave={save} onAdd={add} />}
           {view === 'projects' && <Projects projects={records.filter(isType<Project>('project'))} now={now} onSave={save} />}
-          {view === 'people' && <People people={records.filter(isType<Person>('person'))} contacts={records.filter(isType<Contact>('contact'))} decisions={records.filter(isType<Decision>('decision'))} now={now} onSave={save} />}
+          {view === 'people' && <People people={records.filter(isType<Person>('person'))} entries={records.filter(isEntry)} contacts={records.filter(isType<Contact>('contact'))} decisions={records.filter(isType<Decision>('decision'))} now={now} onSave={save} />}
           {view === 'health' && <Health logs={records.filter(isType<HealthLog>('health'))} targets={records.filter(isType<HealthTarget>('healthTarget'))} now={now} onSave={save} />}
           {view === 'decisions' && <Decisions decisions={records.filter(isType<Decision>('decision'))} points={records.filter(isType<Point>('point'))} people={latestPeople(records)} inEveningReview={inReview(reviews, 'evening', now)} now={now} onSave={save} />}
           {view === 'bylaws' && <Bylaws bylaws={records.filter(isType<Bylaw>('bylaw'))} inMonthlyReview={inReview(reviews, 'monthly', now)} now={now} onSave={save} />}

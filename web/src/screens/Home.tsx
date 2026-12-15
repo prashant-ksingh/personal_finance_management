@@ -26,6 +26,7 @@ import { currentTargets, weekSummary } from '../health'
 import { expectedProgress, isBehind } from '../projects'
 import { current, type Review } from '../reviews'
 import type { Section } from './Shell'
+import { TodayTasksCard } from './Tasks'
 
 interface Props {
   entries: Entry[]
@@ -44,11 +45,13 @@ interface Props {
   onAsk?: () => void
   now: Date
   onAdd: (e: NewEntry) => Promise<void>
+  /** Saves a new version of a record (ticking a task). */
+  onSave?: (e: Entry) => Promise<void>
 }
 
 const EMPTY: BoardData = { people: [], contacts: [], projects: [], decisions: [], reviews: [], health: [], healthTargets: [] }
 
-export function Home({ entries, limits, board = EMPTY, bylaws = [], name = '', reviewDue = false, onReview, onGo, quickSpend = 0, onAsk, now, onAdd }: Props) {
+export function Home({ entries, limits, board = EMPTY, bylaws = [], name = '', reviewDue = false, onReview, onGo, quickSpend = 0, onAsk, now, onAdd, onSave }: Props) {
   const day = localDay(now)
   const month = day.slice(0, 7)
   const schedule = scheduleFor(entries, day)
@@ -74,6 +77,7 @@ export function Home({ entries, limits, board = EMPTY, bylaws = [], name = '', r
 
       <section className="bento" aria-label="Board at a glance">
         <ReviewCard reviewDue={reviewDue} onReview={onReview} reviews={board.reviews} bylaws={bylaws} now={now} />
+        {onSave && <TodayTasksCard entries={entries} now={now} onSave={onSave} onBoard={() => onGo?.('tasks')} />}
 
         <article className="card" aria-labelledby="today-title">
           <h2 id="today-title">Today</h2>
