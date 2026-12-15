@@ -3,18 +3,20 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:prfc_app/src/app_state.dart';
 import 'package:prfc_app/src/db_store.dart';
+import 'package:prfc_app/src/fingerprint.dart';
 import 'package:prfc_app/src/reminders.dart';
 import 'package:prfc_app/src/rust/frb_generated.dart';
 import 'package:prfc_app/src/ui/gate.dart';
+import 'package:prfc_app/src/ui/home.dart';
 import 'package:prfc_app/src/ui/theme.dart';
-import 'package:prfc_app/src/ui/today.dart';
 
-/// PRFC phone app (plan Day 9): link by QR, unlock, today's view, quick capture, reminders, sync.
+/// PRFC phone app: link by QR, unlock (fingerprint or password), Today, tasks board, money,
+/// people, reviews and the rest of the board; quick add, reminders, sync.
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await RustLib.init();
   final reminders = PhoneReminders();
-  final state = AppState(store: await DbStore.open(), reminders: reminders);
+  final state = AppState(store: await DbStore.open(), reminders: reminders, fingerprint: PhoneFingerprint());
   await state.start();
   runApp(PrfcApp(state: state));
   unawaited(reminders.init());
@@ -32,18 +34,21 @@ class PrfcApp extends StatefulWidget {
 
 class _PrfcAppState extends State<PrfcApp> with WidgetsBindingObserver {
   Timer? _idle;
+  final _nav = GlobalKey<NavigatorState>();
+  bool _wasUnlocked = false;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
-    widget.state.addListener(_touch);
+    _wasUnlocked = widget.state.unlocked;
+    widget.state.addListener(_changed);
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    widget.state.removeListener(_touch);
+    widget.state.removeListener(_changed);
     _idle?.cancel();
     super.dispose();
   }
@@ -51,6 +56,14 @@ class _PrfcAppState extends State<PrfcApp> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState s) {
     if (s == AppLifecycleState.paused || s == AppLifecycleState.hidden) widget.state.lock();
+  }
+
+  void _changed() {
+    final unlocked = widget.state.unlocked;
+    // On lock, close every screen, sheet and dialog over the board: nothing stays on screen.
+    if (_wasUnlocked && !unlocked) _nav.currentState?.popUntil((r) => r.isFirst);
+    _wasUnlocked = unlocked;
+    _touch();
   }
 
   void _touch() {
@@ -61,19 +74,27 @@ class _PrfcAppState extends State<PrfcApp> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) => Listener(
         onPointerDown: (_) => _touch(),
-        child: MaterialApp(
-          title: 'PRFC',
-          theme: prfcTheme(),
-          home: ListenableBuilder(
-            listenable: widget.state,
-            builder: (context, _) {
-              final s = widget.state;
-              if (!s.ready) return const Scaffold(body: Center(child: CircularProgressIndicator()));
-              if (!s.paired) return PairScreen(state: s);
-              if (!s.unlocked) return UnlockScreen(state: s);
-              return TodayScreen(state: s);
-            },
-          ),
+        child: ListenableBuilder(
+          listenable: widget.state,
+          builder: (context, _) {
+            final s = widget.state;
+            final theme = s.unlocked ? s.profile.theme : 'system';
+            return MaterialApp(
+              title: 'PRFC',
+              navigatorKey: _nav,
+              debugShowCheckedModeBanner: false,
+              theme: prfcTheme(),
+              darkTheme: prfcTheme(Brightness.dark),
+              themeMode: switch (theme) { 'light' => ThemeMode.light, 'dark' => ThemeMode.dark, _ => ThemeMode.system },
+              home: !s.ready
+                  ? const Scaffold(body: Center(child: CircularProgressIndicator()))
+                  : !s.paired
+                      ? PairScreen(state: s)
+                      : !s.unlocked
+                          ? UnlockScreen(state: s)
+                          : HomeShell(state: s),
+            );
+          },
         ),
       );
 }

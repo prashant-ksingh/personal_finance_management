@@ -93,7 +93,7 @@ class Entry {
 
   /// The next version, the same record with some fields changed. Pass a value of ''
   /// for [due] or [label] to clear them.
-  Entry next(DateTime now, {String? text, String? status, String? priority, String? due, String? label}) => Entry(
+  Entry next(DateTime now, {String? text, String? status, String? priority, String? due, String? label, bool? necessary}) => Entry(
         id: id,
         version: version + 1,
         created: isoOf(now),
@@ -104,7 +104,7 @@ class Entry {
         time: time,
         amount: amount,
         category: category,
-        necessary: necessary,
+        necessary: necessary ?? this.necessary,
         important: important,
         overReason: overReason,
         status: status ?? this.status,
@@ -189,6 +189,15 @@ class Limit {
   final String category;
   final int amount;
 
+  Map<String, Object> toJson() => {'type': 'limit', 'id': id, 'version': version, 'created': created, 'category': category, 'amount': amount};
+
+  /// A monthly limit for one category (a change is a new limit; the newest wins).
+  static Limit fresh(String category, int amount, DateTime now, String id) {
+    if (!categories.contains(category)) throw ArgumentError('Pick a category.');
+    if (amount <= 0) throw ArgumentError('A limit must be more than zero.');
+    return Limit(id, 1, isoOf(now), category, amount);
+  }
+
   static Limit? fromJson(Map<String, Object?> v, String id, int version) {
     final ok = v['type'] == 'limit' &&
         v['id'] == id &&
@@ -242,7 +251,17 @@ Decoded? decode(List<int> bytes, String id, int version) {
 }
 
 /// Any record the phone writes, in its stored form.
-List<int> encodeAny(Object r) => utf8.encode(jsonEncode(r is Entry ? r.toJson() : (r as Rec).m));
+List<int> encodeAny(Object r) => utf8.encode(jsonEncode(switch (r) {
+      Entry e => e.toJson(),
+      Limit l => l.toJson(),
+      _ => (r as Rec).m,
+    }));
+
+/// The monthly budget is an entry of kind budget (as the website writes it from the money card).
+Entry newBudget(int amount, DateTime now, String id) {
+  if (amount <= 0) throw ArgumentError('A budget must be more than zero.');
+  return Entry(id: id, version: 1, created: isoOf(now), day: localDay(now), area: 'personal', kind: 'budget', text: 'Monthly budget', amount: amount);
+}
 
 List<int> encode(Entry e) => utf8.encode(jsonEncode(e.toJson()));
 

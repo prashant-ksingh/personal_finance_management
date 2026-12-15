@@ -623,3 +623,33 @@ String initials(String name) {
   final parts = name.trim().split(RegExp(r'\s+')).where((w) => w.isNotEmpty).toList();
   return parts.isEmpty ? '?' : parts.take(2).map((w) => w[0].toUpperCase()).join();
 }
+
+/// Binding decisions about this person that helping them would go against.
+List<Decision> conflicts(String personId, String how, Iterable<Decision> decisions, DateTime now) {
+  if (how != 'helped') return [];
+  return latestOf(decisions).where((d) => d.personId == personId && d.statusAt(now) == 'binding').toList();
+}
+
+HealthTarget newHealthTarget(String target, num amount, DateTime now, String id) {
+  if (!targetLabel.containsKey(target)) throw ArgumentError('Pick a target.');
+  if (!amount.isFinite || amount <= 0) throw ArgumentError('A target is more than zero.');
+  return HealthTarget({'type': 'healthTarget', 'id': id, 'version': 1, 'created': isoOf(now), 'target': target, 'amount': amount});
+}
+
+Project newProject({required String name, required String area, required String start, required String due, required DateTime now, required String id}) {
+  final n = _need(name, 'The project name', 200);
+  if (!areas.contains(area)) throw ArgumentError('Pick an area.');
+  if (!_dayRe.hasMatch(start) || !_dayRe.hasMatch(due)) throw ArgumentError('Pick a start and a due date.');
+  if (due.compareTo(start) < 0) throw ArgumentError('The due date is before the start.');
+  return Project({'type': 'project', 'id': id, 'version': 1, 'created': isoOf(now), 'name': n, 'area': area, 'start': start, 'due': due, 'progress': 0, 'status': 'active'});
+}
+
+/// Where this week falls short of the targets, in plain words.
+List<String> shortfalls(Iterable<HealthLog> logs, Map<String, num> t, DateTime now) {
+  final w = weekSummary(logs, now);
+  final out = <String>[];
+  if (t['workouts'] != null && w.workouts < t['workouts']!) out.add('Workouts: ${w.workouts} of ${t['workouts']} this week.');
+  if (t['stepsPerDay'] != null && w.stepsPerDay < t['stepsPerDay']!) out.add('Steps: ${w.stepsPerDay} a day so far; target ${t['stepsPerDay']}.');
+  if (t['sleepHours'] != null && w.sleepAverage != null && w.sleepAverage! < t['sleepHours']!) out.add('Sleep: ${w.sleepAverage} hours a night; target ${t['sleepHours']}.');
+  return out;
+}

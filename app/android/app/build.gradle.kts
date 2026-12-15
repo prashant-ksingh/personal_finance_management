@@ -5,6 +5,9 @@ plugins {
 }
 
 android {
+    buildFeatures {
+        buildConfig = true
+    }
     namespace = "com.prfc.prfc_app"
     compileSdk = flutter.compileSdkVersion
     ndkVersion = flutter.ndkVersion

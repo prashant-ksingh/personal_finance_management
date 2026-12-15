@@ -1,0 +1,362 @@
+// The tasks board, like a work tracker (owner 2026-12-16): five columns (Backlog, Todo, In
+// progress, Done, Cancelled). On the phone one column fills the screen and you swipe between
+// them; each card shows its T-number, priority, due day and label as chips that open a picker.
+
+import 'package:material_ui/material_ui.dart';
+
+import '../app_state.dart';
+import '../board.dart';
+import '../tasks.dart';
+import 'common.dart';
+import 'theme.dart';
+
+const statusIcon = {'backlog': '◌', 'todo': '○', 'progress': '◐', 'done': '●', 'cancelled': '⊘'};
+const statusColour = {'backlog': Color(0xFF8A94A6), 'todo': Color(0xFF5B6575), 'progress': Color(0xFFD97706), 'done': Color(0xFF1E8E3E), 'cancelled': Color(0xFFC5221F)};
+const priorityColour = {'urgent': Color(0xFFC5221F), 'high': Color(0xFFD97706), 'medium': Color(0xFFB08900), 'low': Color(0xFF2F6FB5), 'none': Color(0xFF8A94A6)};
+
+/// Signal bars for priority (urgent is a filled square with "!").
+class PriorityMark extends StatelessWidget {
+  const PriorityMark(this.priority, {super.key});
+  final String priority;
+  @override
+  Widget build(BuildContext context) {
+    final c = priorityColour[priority]!;
+    if (priority == 'urgent') {
+      return Container(
+        width: 20,
+        height: 20,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(color: c, borderRadius: BorderRadius.circular(5)),
+        child: const Text('!', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 14, height: 1)),
+      );
+    }
+    final n = switch (priority) { 'high' => 3, 'medium' => 2, 'low' => 1, _ => 0 };
+    return SizedBox(
+      width: 20,
+      height: 20,
+      child: Row(crossAxisAlignment: CrossAxisAlignment.end, mainAxisAlignment: MainAxisAlignment.spaceEvenly, children: [
+        for (var i = 0; i < 3; i++)
+          Container(width: 4, height: 6.0 + i * 5, decoration: BoxDecoration(color: i < n ? c : c.withValues(alpha: .25), borderRadius: BorderRadius.circular(2))),
+      ]),
+    );
+  }
+}
+
+class TasksBoardPage extends StatefulWidget {
+  const TasksBoardPage({super.key, required this.state});
+  final AppState state;
+  @override
+  State<TasksBoardPage> createState() => _TasksBoardPageState();
+}
+
+class _TasksBoardPageState extends State<TasksBoardPage> {
+  final pages = PageController(initialPage: 1);
+  int column = 1;
+  String filter = 'all';
+
+  @override
+  void dispose() {
+    pages.dispose();
+    super.dispose();
+  }
+
+  void _jump(int i) {
+    tapFeel();
+    setState(() => column = i);
+    pages.animateToPage(i, duration: const Duration(milliseconds: 250), curve: Curves.easeOut);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final s = widget.state;
+    final p = Pal.of(context);
+    final latest = s.latest.where((e) => filter == 'all' || e.area == filter || e.area == 'both').toList();
+    final cols = board(latest);
+    final refs = taskRefs(s.entries);
+    final open = cols['backlog']!.length + cols['todo']!.length + cols['progress']!.length;
+    return Scaffold(
+      appBar: AppBar(toolbarHeight: 60, leading: const BackButton(), title: const Text('Tasks board', style: TextStyle(fontWeight: FontWeight.w800))),
+      floatingActionButton: FloatingActionButton.extended(
+        heroTag: 'newtask',
+        onPressed: () => editTask(context, s, null, status: taskStatuses[column], area: filter == 'all' ? 'both' : filter),
+        icon: const Icon(Icons.add),
+        label: Text('New task in ${statusLabel[taskStatuses[column]]}'),
+      ),
+      body: Column(children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(14, 0, 14, 6),
+          child: Wrap(spacing: 6, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
+            Padding(padding: const EdgeInsets.only(right: 4), child: Text('$open open', style: TextStyle(fontSize: 15, color: p.muted, fontWeight: FontWeight.w600))),
+            for (final (v, l) in [('all', 'All'), ('professional', 'Work'), ('personal', 'Personal')])
+              Padding(
+                padding: EdgeInsets.zero,
+                child: ChoiceChip(
+                  label: Text(l),
+                  selected: filter == v,
+                  showCheckmark: false,
+                  onSelected: (_) {
+                    tapFeel();
+                    setState(() => filter = v);
+                  },
+                ),
+              ),
+          ]),
+        ),
+        SizedBox(
+          height: 56,
+          child: ListView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.symmetric(horizontal: 10),
+            children: [
+              for (var i = 0; i < taskStatuses.length; i++)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+                  child: Semantics(
+                    selected: column == i,
+                    button: true,
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(999),
+                      onTap: () => _jump(i),
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 14),
+                        alignment: Alignment.center,
+                        decoration: BoxDecoration(
+                          color: column == i ? p.surface : Colors.transparent,
+                          border: Border.all(color: column == i ? statusColour[taskStatuses[i]]! : p.line, width: column == i ? 2 : 1),
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Text(
+                          '${statusIcon[taskStatuses[i]]} ${statusLabel[taskStatuses[i]]}  ${cols[taskStatuses[i]]!.length}',
+                          style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: column == i ? p.text : p.muted),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: PageView(
+            controller: pages,
+            onPageChanged: (i) => setState(() => column = i),
+            children: [
+              for (final st in taskStatuses)
+                ListView(
+                  padding: const EdgeInsets.fromLTRB(14, 6, 14, 96),
+                  children: [
+                    if (cols[st]!.isEmpty)
+                      Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 30),
+                        child: Text('Nothing in ${statusLabel[st]}.', textAlign: TextAlign.center, style: TextStyle(color: p.muted, fontSize: 15)),
+                      ),
+                    for (final e in cols[st]!) TaskCard(state: s, entry: e, ref: refs[e.id] ?? ''),
+                  ],
+                ),
+            ],
+          ),
+        ),
+      ]),
+    );
+  }
+}
+
+class TaskCard extends StatelessWidget {
+  const TaskCard({super.key, required this.state, required this.entry, required this.ref});
+  final AppState state;
+  final Entry entry;
+  final String ref;
+
+  Future<void> _change(BuildContext context, Entry next, String message) async {
+    final before = entry;
+    await state.save(next);
+    if (!context.mounted) return;
+    toast(context, message, undo: () {
+      state.save(updateTask(next, state.clock(),
+          status: taskStatus(before), priority: before.priority ?? 'none', due: before.due, clearDue: before.due == null, label: before.label, clearLabel: before.label == null));
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Pal.of(context);
+    final st = taskStatus(entry);
+    final pr = entry.priority ?? 'none';
+    final today = localDay(state.clock());
+    final late = entry.due != null && entry.due!.compareTo(today) < 0 && (st == 'todo' || st == 'progress' || st == 'backlog');
+    Widget chip(String text, VoidCallback onTap, {Widget? lead, Color? colour, String? semantic}) => Semantics(
+          button: true,
+          label: semantic,
+          excludeSemantics: semantic != null,
+          child: InkWell(
+            borderRadius: BorderRadius.circular(999),
+            onTap: onTap,
+            child: Container(
+              constraints: const BoxConstraints(minHeight: 48),
+              alignment: Alignment.center,
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                decoration: BoxDecoration(border: Border.all(color: p.line), borderRadius: BorderRadius.circular(999)),
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  if (lead != null) ...[lead, const SizedBox(width: 6)],
+                  Text(text, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: colour ?? p.text)),
+                ]),
+              ),
+            ),
+          ),
+        );
+    return Card(
+      child: InkWell(
+        borderRadius: BorderRadius.circular(radius),
+        onTap: () => editTask(context, state, entry),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 12, 10, 6),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              Text(ref, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: p.muted)),
+              const SizedBox(width: 8),
+              PriorityMark(pr),
+              const Spacer(),
+              areaTag(context, entry.area),
+            ]),
+            const SizedBox(height: 6),
+            Text(entry.text,
+                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: st == 'done' || st == 'cancelled' ? p.muted : p.text, decoration: st == 'cancelled' ? TextDecoration.lineThrough : null)),
+            Wrap(children: [
+              chip(statusLabel[st]!, () async {
+                final v = await pickOne<String>(context, title: 'Status of $ref', current: st, options: [
+                  for (final x in taskStatuses) (x, statusLabel[x]!, Text(statusIcon[x]!, style: TextStyle(fontSize: 18, color: statusColour[x]))),
+                ]);
+                if (v != null && v != st && context.mounted) _change(context, updateTask(entry, state.clock(), status: v), 'Moved to ${statusLabel[v]}');
+              }, lead: Text(statusIcon[st]!, style: TextStyle(color: statusColour[st], fontSize: 15)), semantic: 'Status of $ref: ${statusLabel[st]}'),
+              chip(priorityLabel[pr]!, () async {
+                final v = await pickOne<String>(context, title: 'Priority of $ref', current: pr, options: [for (final x in priorities) (x, priorityLabel[x]!, PriorityMark(x))]);
+                if (v != null && v != pr && context.mounted) _change(context, updateTask(entry, state.clock(), priority: v), 'Priority: ${priorityLabel[v]}');
+              }, lead: PriorityMark(pr), semantic: 'Priority of $ref: ${priorityLabel[pr]}'),
+              chip(entry.due == null ? 'Due day' : dayWords(entry.due!, today), () async {
+                final v = await pickDue(context, entry.due, today);
+                if (v == null || !context.mounted) return;
+                _change(context, v.isEmpty ? updateTask(entry, state.clock(), clearDue: true) : updateTask(entry, state.clock(), due: v), v.isEmpty ? 'Due day removed' : 'Due ${dayWords(v, today)}');
+              }, lead: Icon(Icons.event, size: 16, color: late ? p.red : p.muted), colour: late ? p.red : (entry.due == null ? p.muted : null), semantic: 'Due day of $ref: ${entry.due ?? 'none'}'),
+              chip(entry.label ?? 'Label', () async {
+                final v = await pickOne<String>(context, title: 'Label of $ref', current: entry.label ?? '', options: [('', 'No label', null), for (final l in suggestedLabels) (l, l, const Icon(Icons.label_outline))]);
+                if (v == null || !context.mounted) return;
+                _change(context, v.isEmpty ? updateTask(entry, state.clock(), clearLabel: true) : updateTask(entry, state.clock(), label: v), v.isEmpty ? 'Label removed' : 'Label: $v');
+              }, lead: const Icon(Icons.label_outline, size: 16), colour: entry.label == null ? p.muted : null, semantic: 'Label of $ref: ${entry.label ?? 'none'}'),
+            ]),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+/// Returns a YYYY-MM-DD day, '' to remove the due day, or null when closed.
+Future<String?> pickDue(BuildContext context, String? current, String today) async {
+  final v = await pickOne<String>(context, title: 'Due day', current: current ?? '', options: [
+    (today, 'Today', const Icon(Icons.today)),
+    (nextDay(today), 'Tomorrow', const Icon(Icons.event)),
+    (localDay(DateTime.parse('${today}T12:00:00').add(const Duration(days: 7))), 'In a week', const Icon(Icons.date_range)),
+    ('pick', 'Pick a day…', const Icon(Icons.calendar_month)),
+    ('', 'No due day', const Icon(Icons.event_busy)),
+  ]);
+  if (v != 'pick' || !context.mounted) return v;
+  final d = await showDatePicker(context: context, initialDate: DateTime.parse('${current ?? today}T12:00:00'), firstDate: DateTime(2020), lastDate: DateTime(2100));
+  return d == null ? null : localDay(d);
+}
+
+/// The full task: words, status, priority, due day, label, area. [entry] null makes a new task.
+Future<void> editTask(BuildContext context, AppState s, Entry? entry, {String status = 'todo', String area = 'both'}) {
+  tapFeel();
+  return showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
+    builder: (_) => _TaskSheet(state: s, entry: entry, status: status, area: area),
+  );
+}
+
+class _TaskSheet extends StatefulWidget {
+  const _TaskSheet({required this.state, required this.entry, required this.status, required this.area});
+  final AppState state;
+  final Entry? entry;
+  final String status, area;
+  @override
+  State<_TaskSheet> createState() => _TaskSheetState();
+}
+
+class _TaskSheetState extends State<_TaskSheet> {
+  late final text = TextEditingController(text: widget.entry?.text ?? '');
+  late String status = widget.entry == null ? widget.status : taskStatus(widget.entry!);
+  late String priority = widget.entry?.priority ?? 'none';
+  late String? due = widget.entry?.due;
+  late String? label = widget.entry?.label;
+  late String area = widget.entry?.area ?? widget.area;
+  String error = '';
+  bool busy = false;
+
+  Future<void> _save() async {
+    final s = widget.state;
+    final now = s.clock();
+    setState(() => error = '');
+    try {
+      final e = widget.entry;
+      final next = e == null
+          ? newEntry(area: area, kind: 'task', text: text.text, now: now, id: s.newId(), status: status, priority: priority == 'none' ? null : priority, due: due, label: label)
+          : updateTask(e, now, text: text.text, status: status, priority: priority, due: due, clearDue: due == null, label: label, clearLabel: label == null);
+      setState(() => busy = true);
+      await s.save(next);
+      doneFeel();
+      if (mounted) Navigator.of(context).pop();
+    } on ArgumentError catch (e) {
+      setState(() {
+        error = '${e.message}';
+        busy = false;
+      });
+    }
+  }
+
+  Widget _row(String label, String value, Widget lead, VoidCallback onTap) => Line(lead: SizedBox(width: 28, child: Center(child: lead)), title: value, sub: label, onTap: onTap, trailing: const Icon(Icons.expand_more));
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Pal.of(context);
+    final today = localDay(widget.state.clock());
+    final ref = widget.entry == null ? 'New task' : (taskRefs(widget.state.entries)[widget.entry!.id] ?? 'Task');
+    return Padding(
+      padding: EdgeInsets.fromLTRB(18, 0, 18, 18 + MediaQuery.viewInsetsOf(context).bottom),
+      child: SingleChildScrollView(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+          Text(ref, style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: p.text)),
+          const SizedBox(height: 10),
+          Field(text, 'The task', lines: 2, autofocus: widget.entry == null, maxLength: maxText),
+          _row('Status', statusLabel[status]!, Text(statusIcon[status]!, style: TextStyle(fontSize: 18, color: statusColour[status])), () async {
+            final v = await pickOne<String>(context, title: 'Status', current: status, options: [for (final x in taskStatuses) (x, statusLabel[x]!, Text(statusIcon[x]!, style: TextStyle(fontSize: 18, color: statusColour[x])))]);
+            if (v != null) setState(() => status = v);
+          }),
+          _row('Priority', priorityLabel[priority]!, PriorityMark(priority), () async {
+            final v = await pickOne<String>(context, title: 'Priority', current: priority, options: [for (final x in priorities) (x, priorityLabel[x]!, PriorityMark(x))]);
+            if (v != null) setState(() => priority = v);
+          }),
+          _row('Due day', due == null ? 'None' : dayWords(due!, today), const Icon(Icons.event), () async {
+            final v = await pickDue(context, due, today);
+            if (v != null) setState(() => due = v.isEmpty ? null : v);
+          }),
+          _row('Label', label ?? 'None', const Icon(Icons.label_outline), () async {
+            final v = await pickOne<String>(context, title: 'Label', current: label ?? '', options: [('', 'No label', null), for (final l in suggestedLabels) (l, l, const Icon(Icons.label_outline))]);
+            if (v != null) setState(() => label = v.isEmpty ? null : v);
+          }),
+          if (widget.entry == null)
+            _row('Area', areaLabel[area]!, const Icon(Icons.layers_outlined), () async {
+              final v = await pickOne<String>(context, title: 'Area', current: area, options: [for (final a in areas) (a, areaLabel[a]!, null)]);
+              if (v != null) setState(() => area = v);
+            }),
+          ErrorText(error),
+          const SizedBox(height: 14),
+          FilledButton(onPressed: busy ? null : _save, child: Text(busy ? 'Saving…' : (widget.entry == null ? 'Add task' : 'Save changes'))),
+        ]),
+      ),
+    );
+  }
+}

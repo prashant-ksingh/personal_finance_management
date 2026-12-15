@@ -1,118 +1,324 @@
-import 'dart:convert';
+// The phone screens with the real encryption (Windows bridge) and a fake server, on a
+// Realme X7 sized screen (360 x 800). Each screen is checked for overflow, 48 px tap targets
+// and labels; with --dart-define=SHOTS=true each is also saved as a picture in
+// D:/new_pc/e/misc_prfc/phone (outside the repo) to look at:
+//   flutter test test/screens_test.dart --update-goldens --dart-define=SHOTS=true
 
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/services.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:prfc_app/main.dart';
 import 'package:prfc_app/src/app_state.dart';
 import 'package:prfc_app/src/board.dart';
+import 'package:prfc_app/src/model.dart';
 import 'package:prfc_app/src/rust/api/crypto.dart';
 import 'package:prfc_app/src/rust/frb_generated.dart';
 import 'package:prfc_app/src/sync.dart';
+import 'package:prfc_app/src/tasks.dart';
 
-import 'app_flow_test.dart' show ListReminders, MemoryPhoneStore;
+import 'app_flow_test.dart' show FakeFingerprint, ListReminders, MemoryPhoneStore;
 import 'fake_server.dart';
 
 const password = 'correct horse battery 2026';
-final now = DateTime(2026, 12, 15, 10, 0);
+final now = DateTime(2026, 12, 16, 10, 0);
+const shots = bool.fromEnvironment('SHOTS');
+
+Future<void> loadFonts() async {
+  const dir = 'C:/dev/flutter/bin/cache/artifacts/material_fonts';
+  final roboto = FontLoader('Roboto');
+  for (final f in ['roboto-regular', 'roboto-medium', 'roboto-bold', 'roboto-black', 'roboto-light']) {
+    final file = File('$dir/$f.ttf');
+    if (file.existsSync()) roboto.addFont(Future.value(ByteData.sublistView(file.readAsBytesSync())));
+  }
+  await roboto.load();
+  // Text with no font named falls back to the test font (boxes); on the phone it is Roboto.
+  final fallback = FontLoader('FlutterTest');
+  for (final f in ['roboto-regular', 'roboto-bold']) {
+    fallback.addFont(Future.value(ByteData.sublistView(File('$dir/$f.ttf').readAsBytesSync())));
+  }
+  await fallback.load();
+  final icons = FontLoader('MaterialIcons')..addFont(Future.value(ByteData.sublistView(File('$dir/materialicons-regular.otf').readAsBytesSync())));
+  await icons.load();
+}
 
 void main() {
   late CreatedVault created;
   setUpAll(() async {
     await RustLib.init(externalLibrary: ExternalLibrary.open('../target/release/prfc_bridge.dll'));
     created = await Vault.create(password: password, mKib: 19456, t: 1, p: 1);
+    if (shots) await loadFonts();
   });
 
-  Future<(AppState, FakeServer)> unlocked(WidgetTester tester, {int? foodLimit}) async {
-    final server = FakeServer();
-    if (foodLimit != null) {
-      final v = await Vault.unlock(header: created.header, password: password);
-      final l = utf8.encode(jsonEncode({'type': 'limit', 'id': 'l1', 'version': 1, 'created': '2026-12-01T00:00:00Z', 'category': 'food', 'amount': foodLimit}));
-      await Api('http://x', 'w', client: server.client()).push([StoredRecord('l1', 1, v.sealRecord(recordId: 'l1', version: BigInt.one, plaintext: l))]);
+  Future<void> phoneSize(WidgetTester tester, {double width = 360}) async {
+    tester.view.physicalSize = Size(width * 3, 800 * 3);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    // The phone has a spell checker; the test machine says it has one too.
+    tester.binding.platformDispatcher.nativeSpellCheckServiceDefinedTestValue = true;
+    addTearDown(tester.binding.platformDispatcher.clearNativeSpellCheckServiceDefined);
+  }
+
+  /// Lets real async work (sealing, saving, sync) finish, then draws.
+  Future<void> settle(WidgetTester tester, [int ms = 150]) async {
+    await tester.runAsync(() => Future<void>.delayed(Duration(milliseconds: ms)));
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(const Duration(milliseconds: 120));
     }
+  }
+
+  Future<void> tapIt(WidgetTester tester, Finder f) async {
+    await tester.ensureVisible(f);
+    await tester.pump();
+    await tester.tap(f);
+    await settle(tester);
+  }
+
+  Future<void> check(WidgetTester tester, String name) async {
+    expect(tester.takeException(), isNull, reason: '$name: no overflow or error');
+    await expectLater(tester, meetsGuideline(androidTapTargetGuideline), reason: '$name: tap targets');
+    await expectLater(tester, meetsGuideline(labeledTapTargetGuideline), reason: '$name: every button has words');
+    if (shots) await expectLater(find.byType(MaterialApp), matchesGoldenFile('file:///D:/new_pc/e/misc_prfc/phone/$name.png'));
+  }
+
+  Future<AppState> board(WidgetTester tester, {bool seed = true, String theme = 'light', FingerprintKey? finger}) async {
+    final server = FakeServer();
     final s = AppState(
       store: MemoryPhoneStore(),
       reminders: ListReminders(),
       api: (l) => Api(l.base, l.token, client: server.client()),
       pair: (b, c, n) => completePairing(b, c, n, client: server.client()),
       clock: () => now,
+      fingerprint: finger,
     );
     await tester.runAsync(() async {
       await s.start();
       await s.pairWithQr(PairingCode.parse(jsonEncode({'prfc': 1, 'server': 'http://x', 'code': '123456', 'header': base64Encode(created.header)}))!);
-    });
-    await tester.pumpWidget(PrfcApp(state: s));
-    expect(find.text('Open your board'), findsOneWidget);
-    await tester.enterText(find.byType(TextField), password);
-    await tester.runAsync(() async {
       await s.unlock(password);
+      if (!seed) return;
+      var n = 0;
+      String id() => 'id-${++n}';
+      final t0 = now.subtract(const Duration(days: 3));
+      await s.save(s.profile.update(now, name: 'Prashant Singh', theme: theme));
+      final ravi = Person.fresh(name: 'Ravi', relation: 'cousin', now: t0, id: 'p-ravi', keepInTouchDays: 7);
+      await s.save(ravi);
+      await s.save(ravi.update(t0, colour: 'orange', monthlyLimit: 200000));
+      final sunil = Person.fresh(name: 'Sunil', relation: 'old friend', now: t0, id: 'p-sunil');
+      await s.save(sunil);
+      await s.save(sunil.update(t0, colour: 'red', monthlyLimit: 0));
+      final anita = Person.fresh(name: 'Anita', relation: 'sister', now: t0, id: 'p-anita', keepInTouchDays: 14);
+      await s.save(anita);
+      await s.save(anita.update(t0, colour: 'blue'));
+      await s.save(Contact.fresh(personId: 'p-anita', day: '2026-12-14', how: 'call', note: '', now: t0, id: id()));
+      for (final (text, area, st, pr, due) in [
+        ('Send the invoice to Mehta', 'professional', 'done', 'high', '2026-12-16'),
+        ('Call the bank about the card', 'personal', 'todo', 'urgent', '2026-12-16'),
+        ('Review the site plan', 'professional', 'progress', 'medium', '2026-12-16'),
+        ('Buy medicine for Maa', 'personal', 'todo', 'low', '2026-12-16'),
+        ('Renew the car insurance', 'personal', 'backlog', 'none', null),
+        ('Draft the Q1 plan', 'professional', 'todo', 'high', '2026-12-18'),
+      ]) {
+        await s.save(newEntry(area: area, kind: 'task', text: text, now: t0, id: id(), status: st, priority: pr, due: due, label: area == 'personal' ? 'Bank' : null));
+      }
+      await s.save(newEntry(area: 'personal', kind: 'schedule', text: 'Dentist on MG Road', now: now, id: id(), time: '12:00'));
+      await s.save(newEntry(area: 'professional', kind: 'schedule', text: 'Call with the architect', now: now, id: id(), time: '16:30'));
+      await s.save(newBudget(4000000, t0, id()));
+      await s.save(Limit.fresh('food', 600000, t0, id()));
+      await s.save(newEntry(area: 'personal', kind: 'spend', text: 'chai', now: now, id: id(), amount: 4000, category: 'food'));
+      await s.save(newEntry(area: 'personal', kind: 'spend', text: 'Uber to office', now: now, id: id(), amount: 32000, category: 'transport'));
+      await s.save(newEntry(area: 'personal', kind: 'spend', text: 'rent help', now: t0, id: id(), day: '2026-12-11', amount: 150000, category: 'family', personId: 'p-ravi'));
+      await s.save(newEntry(area: 'personal', kind: 'received', text: 'paid back', now: t0, id: id(), day: '2026-12-04', amount: 90000, personId: 'p-ravi'));
+      await s.save(Decision.fresh(area: 'personal', title: 'No more loans to Sunil', reason: 'Never paid back.', coolingHours: 24, now: t0, id: id(), personId: 'p-sunil'));
+      await s.save(Decision.fresh(area: 'professional', title: 'No new clients until March', reason: '', coolingHours: 48, now: now.subtract(const Duration(hours: 2)), id: id()));
+      await s.save(newProject(name: 'Flat interiors', area: 'personal', start: '2026-12-01', due: '2026-12-31', now: t0, id: id()));
+      await s.save(HealthLog.fresh(kind: 'walk', day: '2026-12-14', value: 7200, note: '', now: t0, id: id()));
+      await s.save(HealthLog.fresh(kind: 'walk', day: '2026-12-15', value: 4100, note: '', now: t0, id: id()));
+      await s.save(HealthLog.fresh(kind: 'workout', day: '2026-12-15', value: 40, note: '', now: t0, id: id()));
+      await s.save(newHealthTarget('workouts', 4, t0, id()));
+      await s.save(newHealthTarget('stepsPerDay', 8000, t0, id()));
       await s.syncNow();
     });
-    await tester.pumpAndSettle();
-    return (s, server);
+    await tester.pumpWidget(PrfcApp(state: s));
+    await settle(tester);
+    return s;
   }
 
-  testWidgets('a phone that is not linked asks for the QR code first', (tester) async {
+  Future<void> openMenu(WidgetTester tester, String item) async {
+    await tapIt(tester, find.byTooltip('Open the menu'));
+    await tapIt(tester, find.text(item).last);
+  }
+
+  testWidgets('not linked: asks for the QR code first; codes are not "corrected"', (tester) async {
+    await phoneSize(tester);
     final s = AppState(store: MemoryPhoneStore(), reminders: ListReminders());
     await tester.runAsync(s.start);
     await tester.pumpWidget(PrfcApp(state: s));
+    await settle(tester);
     expect(find.text('Link this phone'), findsOneWidget);
-    expect(find.text('Scan the code'), findsOneWidget);
     await tester.tap(find.text('No camera? Type the codes'));
     await tester.pump();
-    expect(find.text('Recovery code from the paper'), findsOneWidget);
     final codeBox = tester.widget<TextField>(find.widgetWithText(TextField, 'Recovery code from the paper'));
-    expect(codeBox.autocorrect, isFalse, reason: 'codes are not "corrected"');
+    expect(codeBox.autocorrect, isFalse);
   });
 
-  testWidgets('today: add a task with the spell checker on; it shows under its area', (tester) async {
-    await unlocked(tester);
-    expect(find.text('Today'), findsOneWidget);
-    expect(find.text('Nothing scheduled today.'), findsOneWidget);
-    await tester.tap(find.text('Add'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Task'));
-    await tester.tap(find.text('Professional').last);
-    await tester.pump();
-    final box = find.widgetWithText(TextField, 'What is it?');
-    expect(tester.widget<TextField>(box).spellCheckConfiguration, isNotNull);
-    await tester.enterText(box, 'Send the quarterly report');
-    await tester.runAsync(() async {
-      await tester.tap(find.text('Save'));
-      await Future<void>.delayed(const Duration(milliseconds: 200));
-    });
-    await tester.pumpAndSettle();
-    expect(find.text('Send the quarterly report'), findsOneWidget);
-  });
-
-  testWidgets('a spend over the food limit asks why before it is saved', (tester) async {
-    final (s, _) = await unlocked(tester, foodLimit: 50000);
-    expect(s.limits.length, 1);
-    await tester.tap(find.text('Add'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Spend'));
-    await tester.pump();
-    await tester.enterText(find.widgetWithText(TextField, 'Amount (₹)'), '800');
-    await tester.tap(find.text('Save'));
-    await tester.pump();
-    expect(find.text('Over the Food limit by ₹300.'), findsOneWidget);
-    expect(s.entries, isEmpty);
-    await tester.enterText(find.widgetWithText(TextField, 'Why is it worth it?'), 'Family dinner for Maa');
-    await tester.runAsync(() async {
-      await tester.tap(find.text('Save'));
-      await Future<void>.delayed(const Duration(milliseconds: 200));
-    });
-    await tester.pumpAndSettle();
-    final e = s.entries.single;
-    expect((e.amount, e.category, e.overReason), (80000, 'food', 'Family dinner for Maa'));
-    expect(find.text('₹800 · Food'), findsOneWidget);
-  });
-
-  testWidgets('lock goes back to the password and forgets what was on screen', (tester) async {
-    final (s, _) = await unlocked(tester);
-    await tester.tap(find.byTooltip('Lock'));
-    await tester.pumpAndSettle();
+  testWidgets('unlock: fingerprint offered first, the password still works', (tester) async {
+    await phoneSize(tester);
+    final finger = FakeFingerprint()..allow = false;
+    final s = await board(tester, seed: false, finger: finger);
+    await tester.runAsync(() => s.turnOnFingerprint(password));
+    s.lock();
+    await settle(tester);
     expect(find.text('Open your board'), findsOneWidget);
+    expect(find.text('Use fingerprint'), findsOneWidget);
+    await check(tester, '01-unlock');
+    await tester.enterText(find.byType(TextField), password);
+    await tester.tap(find.text('Open'));
+    await settle(tester, 600);
+    expect(s.unlocked, isTrue);
+  });
+
+  testWidgets('today: next up, tasks ticked and moved with undo, money, schedule', (tester) async {
+    await phoneSize(tester);
+    final s = await board(tester);
+    expect(find.text('Good morning, Prashant'), findsOneWidget);
+    expect(find.text('Dentist on MG Road'), findsWidgets);
+    expect(find.text('1 of 4 done'), findsOneWidget);
+    await check(tester, '02-today');
+
+    expect(find.bySemanticsLabel(RegExp('^Done: Buy medicine for Maa')), findsOneWidget);
+    await tapIt(tester, find.descendant(of: find.ancestor(of: find.text('Buy medicine for Maa'), matching: find.byType(Row)).first, matching: find.byType(InkWell)).first);
+    expect(find.text('2 of 4 done'), findsOneWidget);
+    await tapIt(tester, find.text('Undo'));
+    expect(find.text('1 of 4 done'), findsOneWidget);
+
+    await tester.ensureVisible(find.text('Call the bank about the card'));
+    await tester.pump();
+    await tester.drag(find.text('Call the bank about the card'), const Offset(-300, 0));
+    await settle(tester);
+    expect(find.text('Moved to tomorrow'), findsOneWidget);
+    expect(find.text('1 of 3 done'), findsOneWidget);
+    final bank = s.latest.firstWhere((e) => e.text == 'Call the bank about the card');
+    expect(bank.due, '2026-12-17');
+    await tester.scrollUntilVisible(find.text('Schedule'), 300);
+    await check(tester, '03-today-lower');
+  });
+
+  testWidgets('add: "250 chai" is a food spend; a person over their limit needs a reason', (tester) async {
+    await phoneSize(tester);
+    final s = await board(tester);
+    await tapIt(tester, find.byTooltip('Add'));
+    await tester.enterText(find.byType(TextField).first, '250 chai');
+    await settle(tester);
+    expect(tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, '₹ Spend')).selected, isTrue);
+    expect(tester.widget<ChoiceChip>(find.widgetWithText(ChoiceChip, '🍽 Food')).selected, isTrue);
+    await check(tester, '04-add-spend');
+    await tapIt(tester, find.text('Save'));
+    expect(s.latest.where((e) => e.kind == 'spend' && e.amount == 25000 && e.category == 'food' && e.text == 'chai'), hasLength(1));
+
+    await tapIt(tester, find.byTooltip('Add'));
+    await tester.enterText(find.byType(TextField).first, '1000 Ravi rent');
+    await settle(tester);
+    expect(find.textContaining('Ravi · Careful'), findsOneWidget);
+    await tapIt(tester, find.text('Save'));
+    expect(find.textContaining('Over the limit for Ravi by ₹500'), findsOneWidget);
+    await check(tester, '05-add-over-limit');
+    await tester.enterText(find.widgetWithText(TextField, 'Why is it worth it?'), 'His rent is due; he pays back in January');
+    await tapIt(tester, find.text('Save'));
+    expect(s.latest.where((e) => e.personId == 'p-ravi' && e.amount == 100000).single.overReason, 'His rent is due; he pays back in January');
+  });
+
+  testWidgets('tasks board: columns, T-numbers, status and priority pickers, new task', (tester) async {
+    await phoneSize(tester);
+    final s = await board(tester);
+    await openMenu(tester, 'Tasks board');
+    expect(find.text('Tasks board'), findsOneWidget);
+    expect(find.textContaining('Todo  3'), findsOneWidget);
+    await check(tester, '06-board');
+    await tapIt(tester, find.bySemanticsLabel(RegExp(r'^Status of T-2')));
+    await check(tester, '07-board-picker');
+    await tapIt(tester, find.text('In progress').last);
+    expect(find.text('Moved to In progress'), findsOneWidget);
+    expect(taskStatus(s.latest.firstWhere((e) => e.text == 'Call the bank about the card')), 'progress');
+    await tapIt(tester, find.textContaining('New task in'));
+    await tester.enterText(find.widgetWithText(TextField, 'The task'), 'Pay the electricity bill');
+    await tapIt(tester, find.text('Add task'));
+    expect(s.latest.where((e) => e.text == 'Pay the electricity bill' && taskStatus(e) == 'todo'), hasLength(1));
+  });
+
+  testWidgets('people: colours, limits, the person page with money history', (tester) async {
+    await phoneSize(tester);
+    final s = await board(tester);
+    await tapIt(tester, find.text('People').last);
+    expect(find.text('Anita'), findsOneWidget);
+    await check(tester, '08-people');
+    await tapIt(tester, find.widgetWithText(ChoiceChip, 'Harmful 1'));
+    expect(find.text('Ravi'), findsNothing);
+    await tapIt(tester, find.widgetWithText(ChoiceChip, 'All 3'));
+    await tapIt(tester, find.text('Ravi'));
+    expect(find.text('₹1,500'), findsWidgets);
+    await check(tester, '09-person');
+    await tester.scrollUntilVisible(find.text('Gave ₹1,500'), 300);
+    await check(tester, '10-person-history');
+    await tester.scrollUntilVisible(find.widgetWithText(ChoiceChip, 'Good'), -300);
+    await tapIt(tester, find.widgetWithText(ChoiceChip, 'Good'));
+    expect(s.people.firstWhere((x) => x.id == 'p-ravi').colour, 'green');
+  });
+
+  testWidgets('money, reviews (4 steps), and the menu screens draw without problems', (tester) async {
+    await phoneSize(tester);
+    final s = await board(tester);
+    await tapIt(tester, find.text('Money').last);
+    expect(find.text('Money left this month'), findsOneWidget);
+    await check(tester, '11-money');
+
+    await tapIt(tester, find.text('Reviews').last);
+    await tapIt(tester, find.text('Start the evening review'));
+    expect(find.text('1 · Today in short'), findsOneWidget);
+    await check(tester, '12-review-1');
+    await tapIt(tester, find.text('Next: spends'));
+    for (var i = 0; i < 2; i++) {
+      await tapIt(tester, find.text('Yes').at(i));
+    }
+    await check(tester, '13-review-2');
+    await tapIt(tester, find.text('Next: decisions'));
+    await check(tester, '14-review-3');
+    await tapIt(tester, find.text('Next: tomorrow'));
+    await tapIt(tester, find.text('Approve and finish'));
+    expect(currentReview(s.reviews, 'evening', now)!.status, 'done');
+    expect(find.text('Review complete.'), findsOneWidget);
+
+    for (final (item, name) in [('Decisions', '15-decisions'), ('Projects', '16-projects'), ('Health', '17-health'), ('Bylaws', '18-bylaws'), ('Reports', '19-reports')]) {
+      await openMenu(tester, item);
+      await check(tester, name);
+      await tester.pageBack();
+      await settle(tester);
+    }
+    await tapIt(tester, find.bySemanticsLabel('Your profile'));
+    expect(find.text('Prashant Singh'), findsWidgets);
+    await check(tester, '20-profile');
+  });
+
+  testWidgets('drawer, dark (black) theme and the wider 411 px screen', (tester) async {
+    await phoneSize(tester, width: 411);
+    await board(tester, theme: 'dark');
+    await check(tester, '21-today-dark-411');
+    await tapIt(tester, find.byTooltip('Open the menu'));
+    await check(tester, '22-menu-dark');
+  });
+
+  testWidgets('lock closes every open screen and forgets the board', (tester) async {
+    await phoneSize(tester);
+    final s = await board(tester);
+    await openMenu(tester, 'Projects');
+    expect(find.text('Flat interiors'), findsOneWidget);
+    s.lock();
+    await settle(tester);
+    expect(find.text('Open your board'), findsOneWidget);
+    expect(find.text('Flat interiors'), findsNothing);
     expect(s.entries, isEmpty);
+    expect(s.others, isEmpty);
   });
 }

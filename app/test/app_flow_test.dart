@@ -9,6 +9,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:prfc_app/src/app_state.dart';
 import 'package:prfc_app/src/board.dart';
+import 'package:prfc_app/src/model.dart';
 import 'package:prfc_app/src/rust/api/crypto.dart';
 import 'package:prfc_app/src/rust/frb_generated.dart';
 import 'package:prfc_app/src/sync.dart';
@@ -34,6 +35,22 @@ class ListReminders implements Reminders {
   Future<void> replaceAll(List<Alert> alerts) async => scheduled = alerts;
 }
 
+/// The phone's fingerprint store: kept in memory; [allow] stands in for the finger on the sensor.
+class FakeFingerprint implements FingerprintKey {
+  String? saved;
+  bool allow = true;
+  @override
+  Future<bool> available() async => true;
+  @override
+  Future<String?> read() async => allow ? saved : throw StateError('cancelled');
+  @override
+  Future<void> save(String password) async => saved = password;
+  @override
+  Future<void> forget() async => saved = null;
+  @override
+  Future<bool> isSet() async => saved != null;
+}
+
 const password = 'correct horse battery 2026';
 final now = DateTime(2026, 12, 15, 10, 0);
 
@@ -47,9 +64,10 @@ void main() {
   });
   setUp(() => server = FakeServer());
 
-  AppState phone(MemoryPhoneStore store, ListReminders r) => AppState(
+  AppState phone(MemoryPhoneStore store, ListReminders r, {FingerprintKey? finger}) => AppState(
         store: store,
         reminders: r,
+        fingerprint: finger,
         api: (l) => Api(l.base, l.token, client: server.client()),
         pair: (b, c, n) => completePairing(b, c, n, client: server.client()),
         clock: () => now,
@@ -120,5 +138,49 @@ void main() {
     final qr = PairingCode.parse(jsonEncode({'prfc': 1, 'server': 'http://x', 'code': '999999', 'header': base64Encode(created.header)}))!;
     await expectLater(s.pairWithQr(qr), throwsA(isA<ApiError>().having((e) => e.message, 'message', 'That code is wrong or has run out.')));
     expect(s.paired, isFalse);
+  });
+
+  PairingCode qr() => PairingCode.parse(jsonEncode({'prfc': 1, 'server': 'http://x', 'code': '123456', 'header': base64Encode(created.header)}))!;
+
+  test('fingerprint: turned on only with the right password; opens the board; turned off forgets it', () async {
+    final finger = FakeFingerprint();
+    final s = phone(MemoryPhoneStore(), ListReminders(), finger: finger);
+    await s.start();
+    await s.pairWithQr(qr());
+    expect(await s.fingerprintReady(), isFalse);
+    await expectLater(s.turnOnFingerprint('wrong password'), throwsA(isA<StateError>()));
+    expect(finger.saved, isNull);
+    await s.turnOnFingerprint(password);
+    expect(await s.fingerprintReady(), isTrue);
+
+    await s.unlockWithFingerprint();
+    expect(s.unlocked, isTrue);
+    s.lock();
+    finger.allow = false;
+    await expectLater(s.unlockWithFingerprint(), throwsA(isA<StateError>()));
+    expect(s.unlocked, isFalse);
+
+    await s.turnOffFingerprint();
+    expect(finger.saved, isNull);
+    expect(await s.fingerprintReady(), isFalse);
+  });
+
+  test('people and the profile are sealed, kept and read back after a lock', () async {
+    final store = MemoryPhoneStore();
+    final s = phone(store, ListReminders());
+    await s.start();
+    await s.pairWithQr(qr());
+    await s.unlock(password);
+    final ravi = Person.fresh(name: 'Ravi', relation: 'friend', now: now, id: s.newId());
+    await s.save(ravi);
+    await s.save(ravi.update(now, colour: 'red', monthlyLimit: 0));
+    await s.save(s.profile.update(now, name: 'Prashant'));
+    s.lock();
+    expect(s.others, isEmpty);
+    await s.unlock(password);
+    expect(s.people.single.colour, 'red');
+    expect(s.profile.name, 'Prashant');
+    final kept = (await store.all()).map((r) => utf8.decode(r.envelope, allowMalformed: true)).join();
+    expect(kept.contains('Ravi'), isFalse, reason: 'the phone keeps records sealed');
   });
 }

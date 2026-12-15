@@ -150,6 +150,34 @@ class _UnlockScreenState extends State<UnlockScreen> {
   final password = TextEditingController();
   bool busy = false;
   String error = '';
+  bool finger = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _offerFingerprint();
+  }
+
+  /// Fingerprint OR password (decision 2026-12-15): when fingerprint is on, ask for it at once.
+  Future<void> _offerFingerprint() async {
+    final ready = await widget.state.fingerprintReady();
+    if (!mounted) return;
+    setState(() => finger = ready);
+    if (ready) await _openWithFinger();
+  }
+
+  Future<void> _openWithFinger() async {
+    setState(() {
+      busy = true;
+      error = '';
+    });
+    try {
+      await widget.state.unlockWithFingerprint();
+    } catch (e) {
+      if (mounted) setState(() => error = e is StateError ? e.message : 'Fingerprint not read. Use your password.');
+    }
+    if (mounted) setState(() => busy = false);
+  }
 
   Future<void> _open() async {
     if (password.text.isEmpty) return;
@@ -181,6 +209,10 @@ class _UnlockScreenState extends State<UnlockScreen> {
           ),
           const SizedBox(height: 14),
           FilledButton(onPressed: busy ? null : _open, child: Text(busy ? 'Opening…' : 'Open')),
+          if (finger) ...[
+            const SizedBox(height: 10),
+            OutlinedButton.icon(onPressed: busy ? null : _openWithFinger, icon: const Icon(Icons.fingerprint, size: 28), label: const Text('Use fingerprint')),
+          ],
           if (error.isNotEmpty) ...[
             const SizedBox(height: 12),
             Semantics(liveRegion: true, child: Text(error, style: const TextStyle(color: danger, fontSize: 15))),

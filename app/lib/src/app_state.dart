@@ -24,6 +24,19 @@ abstract class Reminders {
   Future<void> replaceAll(List<Alert> alerts);
 }
 
+/// Fingerprint unlock (decision 2026-12-15: fingerprint OR password). The board password is kept
+/// sealed by a key in the Android Keystore that only a fingerprint releases; a new fingerprint
+/// enrolled on the phone voids it. The password always works; the server learns nothing.
+abstract class FingerprintKey {
+  Future<bool> available();
+  Future<bool> isSet();
+
+  /// Shows the fingerprint prompt; throws or returns null when it is cancelled or fails.
+  Future<String?> read();
+  Future<void> save(String password);
+  Future<void> forget();
+}
+
 typedef VaultOpener = Future<Vault> Function(Uint8List header, String password);
 typedef ApiFactory = Api Function(ServerLink link);
 typedef Pairer = Future<ServerLink> Function(String base, String code, String name);
@@ -41,6 +54,7 @@ class AppState extends ChangeNotifier {
     ApiFactory? api,
     Pairer? pair,
     DateTime Function()? clock,
+    this.fingerprint,
   })  : _open = openVault ?? ((h, p) => Vault.unlock(header: h, password: p)),
         _api = api ?? ((l) => Api(l.base, l.token)),
         _pair = pair ?? ((b, c, n) => completePairing(b, c, n)),
@@ -52,6 +66,50 @@ class AppState extends ChangeNotifier {
   final ApiFactory _api;
   final Pairer _pair;
   final DateTime Function() clock;
+  final FingerprintKey? fingerprint;
+
+  /// The fingerprint can open the board on this phone now.
+  Future<bool> fingerprintReady() async {
+    final f = fingerprint;
+    if (f == null) return false;
+    try {
+      return await f.available() && await f.isSet();
+    } catch (_) {
+      return false;
+    }
+  }
+
+  /// Keeps the password behind the fingerprint, after checking that it opens this board.
+  Future<void> turnOnFingerprint(String password) async {
+    final f = fingerprint;
+    if (f == null || !await f.available()) throw StateError('This phone has no fingerprint set up.');
+    final h = await store.header();
+    if (h == null) throw StateError('This phone is not paired yet.');
+    try {
+      (await _open(h, password)).dispose();
+    } catch (_) {
+      throw StateError("That password doesn't open this board.");
+    }
+    await f.save(password);
+    notifyListeners();
+  }
+
+  Future<void> turnOffFingerprint() async {
+    await fingerprint?.forget();
+    notifyListeners();
+  }
+
+  Future<void> unlockWithFingerprint() async {
+    final f = fingerprint;
+    String? password;
+    try {
+      password = await f?.read();
+    } catch (_) {
+      password = null;
+    }
+    if (password == null) throw StateError('Fingerprint not read. Use your password.');
+    await unlock(password);
+  }
 
   bool ready = false;
   bool paired = false;
@@ -181,11 +239,17 @@ class AppState extends ChangeNotifier {
   Future<void> save(Object r) async {
     final v = _vault;
     if (v == null) throw StateError('The board is locked.');
-    final (id, version) = r is Entry ? (r.id, r.version) : ((r as Rec).id, r.version);
+    final (id, version) = switch (r) {
+      Entry e => (e.id, e.version),
+      Limit l => (l.id, l.version),
+      _ => ((r as Rec).id, r.version),
+    };
     final env = v.sealRecord(recordId: id, version: BigInt.from(version), plaintext: encodeAny(r));
     await store.add(StoredRecord(id, version, env));
     if (r is Entry) {
       entries = [...entries, r];
+    } else if (r is Limit) {
+      limits = [...limits, r];
     } else {
       others = [...others, r as Rec];
     }

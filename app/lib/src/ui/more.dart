@@ -1,0 +1,596 @@
+// The screens from the side menu (approved sample, 2026-12-15): Decisions, Projects, Health,
+// Bylaws and Reports. Same rules as the website; every change is a new version.
+
+import 'package:material_ui/material_ui.dart';
+
+import '../app_state.dart';
+import '../board.dart';
+import '../model.dart';
+import 'common.dart';
+import 'home.dart';
+import 'money.dart';
+import 'theme.dart';
+
+// ------------------------------------------------------------------ decisions
+
+const decisionStatusLabel = {
+  'cooling': 'Cooling',
+  'binding': 'Binding',
+  'withdrawn': 'Withdrawn',
+  'overturned': 'Overturned',
+  'completed': 'Completed',
+  'expired': 'Expired',
+};
+
+class DecisionsPage extends StatelessWidget {
+  const DecisionsPage({super.key, required this.state});
+  final AppState state;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = state;
+    final p = Pal.of(context);
+    final now = s.clock();
+    final all = s.decisions..sort((a, b) => b.startedAt.compareTo(a.startedAt));
+    final live = all.where((d) => !d.closedAt(now)).toList();
+    final closed = all.where((d) => d.closedAt(now)).toList();
+    return SubPage(
+      title: 'Decisions',
+      kicker: '${live.length} in force or cooling',
+      fab: FloatingActionButton.extended(heroTag: 'newdecision', onPressed: () => _newDecision(context, s), icon: const Icon(Icons.add), label: const Text('New decision')),
+      children: [
+        Panel(children: [
+          Text('A new decision cools for 24 or 48 hours. While it cools you can change or withdraw it; then it binds, and only the evening review can overturn it.',
+              style: TextStyle(fontSize: 15, color: p.muted)),
+        ]),
+        if (live.isEmpty) Panel(children: [Text('No decisions yet.', style: TextStyle(color: p.muted, fontSize: 15))]),
+        for (final d in live) _DecisionCard(state: s, d: d),
+        if (closed.isNotEmpty) ...[
+          Padding(padding: const EdgeInsets.fromLTRB(6, 8, 6, 8), child: Text('CLOSED', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: p.muted))),
+          for (final d in closed.take(20)) _DecisionCard(state: s, d: d),
+        ],
+      ],
+    );
+  }
+}
+
+class _DecisionCard extends StatelessWidget {
+  const _DecisionCard({required this.state, required this.d});
+  final AppState state;
+  final Decision d;
+
+  Future<void> _do(BuildContext context, Decision Function() f, String done) async {
+    try {
+      await state.save(f());
+      doneFeel();
+      if (context.mounted) toast(context, done);
+    } on ArgumentError catch (e) {
+      if (context.mounted) toast(context, '${e.message}');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Pal.of(context);
+    final now = state.clock();
+    final st = d.statusAt(now);
+    final today = localDay(now);
+    final b = d.bindingAt.toLocal();
+    final points = state.points.where((x) => x.decisionId == d.id).toList()..sort((a, b) => a.created.compareTo(b.created));
+    final person = d.personId == null ? null : state.people.where((x) => x.id == d.personId).firstOrNull;
+    final (fg, bg) = switch (st) {
+      'cooling' => (p.gold, p.goldSoft),
+      'binding' => (p.blueInk, p.blueSoft),
+      'completed' => (p.green, p.greenSoft),
+      _ => (p.muted, p.soft),
+    };
+    return Panel(children: [
+      Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Expanded(child: Text(d.title, style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: p.text))),
+        const SizedBox(width: 8),
+        Tag(decisionStatusLabel[st]!, color: fg, bg: bg),
+      ]),
+      const SizedBox(height: 4),
+      Text(
+        [
+          areaLabel[d.area]!,
+          if (st == 'cooling') 'binds ${dayWords(localDay(b), today)} at ${two(b.hour)}:${two(b.minute)}',
+          if (d.endDate != null) 'until ${dayWords(d.endDate!, today)}',
+          if (person != null) 'about ${person.name}',
+        ].join(' · '),
+        style: TextStyle(fontSize: 14, color: p.muted),
+      ),
+      if (d.reason.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 6), child: Text(d.reason, style: TextStyle(fontSize: 15, color: p.text))),
+      if (d.note != null) Padding(padding: const EdgeInsets.only(top: 6), child: Text('Conclusion: ${d.note}', style: TextStyle(fontSize: 15, color: p.muted))),
+      for (final x in points) Padding(padding: const EdgeInsets.only(top: 6), child: Text('• ${x.text}', style: TextStyle(fontSize: 15, color: p.text))),
+      if (!d.closedAt(now)) ...[
+        const SizedBox(height: 8),
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          QuickButton('＋ Point', onPressed: () async {
+            final t = await _ask(context, 'A point on “${d.title}”', 'The point');
+            if (t != null && t.trim().isNotEmpty && context.mounted) _doPoint(context, t);
+          }),
+          if (st == 'cooling') ...[
+            QuickButton('Change', onPressed: () async {
+              final t = await _ask(context, 'Change the decision', 'The decision', initial: d.title);
+              if (t != null && context.mounted) _do(context, () => d.changed(state.clock(), title: t), 'Changed; it cools again from now');
+            }),
+            QuickButton('Withdraw', onPressed: () => _do(context, () => d.withdrawn(state.clock()), 'Withdrawn')),
+          ],
+          if (st == 'binding') QuickButton('Mark completed', onPressed: () => _do(context, () => d.completed(state.clock()), 'Completed')),
+        ]),
+      ],
+    ]);
+  }
+
+  Future<void> _doPoint(BuildContext context, String text) async {
+    try {
+      await state.save(Point.fresh(d.id, text, state.clock(), state.newId()));
+      if (context.mounted) toast(context, 'Point added');
+    } on ArgumentError catch (e) {
+      if (context.mounted) toast(context, '${e.message}');
+    }
+  }
+}
+
+Future<String?> _ask(BuildContext context, String title, String label, {String initial = ''}) {
+  final t = TextEditingController(text: initial);
+  return showDialog<String>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: Text(title),
+      content: Field(t, label, lines: 2, autofocus: true),
+      actions: [
+        TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('Cancel')),
+        FilledButton(onPressed: () => Navigator.of(ctx).pop(t.text), child: const Text('Save')),
+      ],
+    ),
+  );
+}
+
+Future<void> _newDecision(BuildContext context, AppState s) => showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (_) => _DecisionSheet(state: s),
+    );
+
+class _DecisionSheet extends StatefulWidget {
+  const _DecisionSheet({required this.state});
+  final AppState state;
+  @override
+  State<_DecisionSheet> createState() => _DecisionSheetState();
+}
+
+class _DecisionSheetState extends State<_DecisionSheet> {
+  final title = TextEditingController();
+  final reason = TextEditingController();
+  String area = 'personal';
+  int hours = 24;
+  String? endDate;
+  String? personId;
+  String error = '';
+
+  Future<void> _save() async {
+    final s = widget.state;
+    try {
+      await s.save(Decision.fresh(area: area, title: title.text, reason: reason.text, coolingHours: hours, now: s.clock(), id: s.newId(), endDate: endDate, personId: personId));
+      doneFeel();
+      if (mounted) Navigator.of(context).pop();
+    } on ArgumentError catch (e) {
+      setState(() => error = '${e.message}');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Pal.of(context);
+    final s = widget.state;
+    Widget label(String t) => Padding(padding: const EdgeInsets.only(top: 14, bottom: 6), child: Text(t, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: p.muted)));
+    return Padding(
+      padding: EdgeInsets.fromLTRB(18, 0, 18, 18 + MediaQuery.viewInsetsOf(context).bottom),
+      child: SingleChildScrollView(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+          Text('New decision', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: p.text)),
+          const SizedBox(height: 12),
+          Field(title, 'The decision', autofocus: true),
+          const SizedBox(height: 10),
+          Field(reason, 'Why (optional)', lines: 2),
+          label('COOLING'),
+          Wrap(spacing: 8, children: [
+            for (final h in [24, 48]) ChoiceChip(showCheckmark: false, label: Text('$h hours'), selected: hours == h, onSelected: (_) => setState(() => hours = h)),
+          ]),
+          label('AREA'),
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            for (final a in areas) ChoiceChip(showCheckmark: false, label: Text(areaLabel[a]!), selected: area == a, onSelected: (_) => setState(() => area = a)),
+          ]),
+          label('ABOUT A PERSON (OPTIONAL)'),
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            ChoiceChip(showCheckmark: false, label: const Text('Nobody'), selected: personId == null, onSelected: (_) => setState(() => personId = null)),
+            for (final x in s.people) ChoiceChip(showCheckmark: false, label: Text(x.name), selected: personId == x.id, onSelected: (_) => setState(() => personId = x.id)),
+          ]),
+          label('ENDS (OPTIONAL)'),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: OutlinedButton.icon(
+              icon: const Icon(Icons.event),
+              label: Text(endDate ?? 'No end date'),
+              onPressed: () async {
+                final d = await showDatePicker(context: context, initialDate: s.clock().add(const Duration(days: 30)), firstDate: s.clock(), lastDate: DateTime(2100));
+                setState(() => endDate = d == null ? null : localDay(d));
+              },
+            ),
+          ),
+          ErrorText(error),
+          const SizedBox(height: 14),
+          FilledButton(onPressed: _save, child: const Text('Start cooling')),
+        ]),
+      ),
+    );
+  }
+}
+
+// ------------------------------------------------------------------ projects
+
+class ProjectsPage extends StatelessWidget {
+  const ProjectsPage({super.key, required this.state});
+  final AppState state;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = state;
+    final p = Pal.of(context);
+    final now = s.clock();
+    final list = s.projects..sort((a, b) => a.due.compareTo(b.due));
+    final active = list.where((x) => x.status != 'done').toList();
+    return SubPage(
+      title: 'Projects',
+      kicker: '${active.length} running',
+      fab: FloatingActionButton.extended(heroTag: 'newproject', onPressed: () => _newProject(context, s), icon: const Icon(Icons.add), label: const Text('New project')),
+      children: [
+        if (list.isEmpty) Panel(children: [Text('No projects yet.', style: TextStyle(color: p.muted, fontSize: 15))]),
+        for (final x in list) _ProjectCard(state: s, x: x, now: now),
+      ],
+    );
+  }
+}
+
+class _ProjectCard extends StatelessWidget {
+  const _ProjectCard({required this.state, required this.x, required this.now});
+  final AppState state;
+  final Project x;
+  final DateTime now;
+
+  Future<void> _progress(BuildContext context, int value) async {
+    var reason = '';
+    final next = x.withProgress(value, state.clock());
+    if (next.behind(now)) {
+      final r = await _ask(context, 'It is behind. Why?', 'The reason (one line)');
+      if (r == null || r.trim().isEmpty) return;
+      reason = r;
+    }
+    await state.save(x.withProgress(value, state.clock(), reason: reason));
+    tapFeel();
+    if (context.mounted) toast(context, '${x.name}: $value%');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Pal.of(context);
+    final behind = x.behind(now);
+    final exp = x.expected(now);
+    final today = localDay(now);
+    return Panel(children: [
+      Row(children: [
+        Expanded(child: Text(x.name, style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: p.text))),
+        if (x.status == 'done')
+          Tag('Done', color: p.green, bg: p.greenSoft)
+        else if (x.status == 'paused')
+          Tag('Paused', color: p.muted, bg: p.soft)
+        else
+          Tag(behind ? 'Behind' : 'On track', color: behind ? p.red : p.green, bg: behind ? p.redSoft : p.greenSoft),
+      ]),
+      const SizedBox(height: 4),
+      Text('${x.progress}% done · $exp% expected by today · due ${dayWords(x.due, today)}', style: TextStyle(fontSize: 14, color: p.muted)),
+      const SizedBox(height: 8),
+      Bar(x.progress / 100, expected: exp / 100, bad: behind),
+      if (behind) Padding(padding: const EdgeInsets.only(top: 6), child: Text(x.behindReason == null ? x.explainBehind(now) : 'Why: ${x.behindReason}', style: TextStyle(fontSize: 14, color: p.red))),
+      if (x.status != 'done') ...[
+        const SizedBox(height: 10),
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          QuickButton('＋5%', strong: true, onPressed: () => _progress(context, (x.progress + 5).clamp(0, 100))),
+          QuickButton('Set %', onPressed: () async {
+            final v = await pickOne<int>(context, title: 'Progress of ${x.name}', current: x.progress, options: [for (var i = 0; i <= 100; i += 10) (i, '$i%', null)]);
+            if (v != null && context.mounted) _progress(context, v);
+          }),
+          QuickButton(x.status == 'paused' ? 'Resume' : 'Pause', onPressed: () async {
+            final next = Project(x.bump(state.clock(), {'status': x.status == 'paused' ? 'active' : 'paused', 'behindReason': null}));
+            await state.save(next);
+          }),
+        ]),
+      ],
+    ]);
+  }
+}
+
+Future<void> _newProject(BuildContext context, AppState s) => showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      useSafeArea: true,
+      builder: (_) => _ProjectSheet(state: s),
+    );
+
+class _ProjectSheet extends StatefulWidget {
+  const _ProjectSheet({required this.state});
+  final AppState state;
+  @override
+  State<_ProjectSheet> createState() => _ProjectSheetState();
+}
+
+class _ProjectSheetState extends State<_ProjectSheet> {
+  final name = TextEditingController();
+  String area = 'professional';
+  late String start = localDay(widget.state.clock());
+  String? due;
+  String error = '';
+
+  Future<void> _save() async {
+    final s = widget.state;
+    if (due == null) return setState(() => error = 'Pick the due date.');
+    try {
+      await s.save(newProject(name: name.text, area: area, start: start, due: due!, now: s.clock(), id: s.newId()));
+      doneFeel();
+      if (mounted) Navigator.of(context).pop();
+    } on ArgumentError catch (e) {
+      setState(() => error = '${e.message}');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Pal.of(context);
+    return Padding(
+      padding: EdgeInsets.fromLTRB(18, 0, 18, 18 + MediaQuery.viewInsetsOf(context).bottom),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+        Text('New project', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: p.text)),
+        const SizedBox(height: 12),
+        Field(name, 'Name', autofocus: true),
+        const SizedBox(height: 10),
+        Wrap(spacing: 8, runSpacing: 8, children: [
+          for (final a in areas) ChoiceChip(showCheckmark: false, label: Text(areaLabel[a]!), selected: area == a, onSelected: (_) => setState(() => area = a)),
+        ]),
+        const SizedBox(height: 10),
+        OutlinedButton.icon(
+          icon: const Icon(Icons.event),
+          label: Text(due == null ? 'Pick the due date' : 'Due $due'),
+          onPressed: () async {
+            final now = widget.state.clock();
+            final d = await showDatePicker(context: context, initialDate: now.add(const Duration(days: 30)), firstDate: now, lastDate: DateTime(2100));
+            if (d != null) setState(() => due = localDay(d));
+          },
+        ),
+        ErrorText(error),
+        const SizedBox(height: 14),
+        FilledButton(onPressed: _save, child: const Text('Add project')),
+      ]),
+    );
+  }
+}
+
+// ------------------------------------------------------------------ health
+
+class HealthPage extends StatelessWidget {
+  const HealthPage({super.key, required this.state});
+  final AppState state;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = state;
+    final p = Pal.of(context);
+    final now = s.clock();
+    final logs = s.healthLogs;
+    final w = weekSummary(logs, now);
+    final t = s.targets;
+    final short = shortfalls(logs, t, now);
+    final weights = logs.where((l) => l.kind == 'weight').toList()..sort((a, b) => a.day.compareTo(b.day));
+    final recent = [...logs]..sort((a, b) => b.day.compareTo(a.day) == 0 ? b.created.compareTo(a.created) : b.day.compareTo(a.day));
+    final today = localDay(now);
+    final maxSteps = w.daily.fold<int>(1, (m, v) => v > m ? v : m);
+    Widget stat(String label, String value, String? target) => Expanded(
+          child: Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(color: p.soft, borderRadius: BorderRadius.circular(16)),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(label, style: TextStyle(fontSize: 14, color: p.muted)),
+              Text(value, style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: p.text)),
+              if (target != null) Text(target, style: TextStyle(fontSize: 14, color: p.muted)),
+            ]),
+          ),
+        );
+    return SubPage(
+      title: 'Health',
+      kicker: 'This week, ${(now.weekday + 6) % 7 + 1} days in',
+      children: [
+        Panel(children: [
+          Row(children: [
+            stat('Workouts', '${w.workouts}', t['workouts'] == null ? null : 'of ${t['workouts']}'),
+            const SizedBox(width: 8),
+            stat('Steps a day', '${w.stepsPerDay}', t['stepsPerDay'] == null ? null : 'target ${t['stepsPerDay']}'),
+          ]),
+          const SizedBox(height: 8),
+          Row(children: [
+            stat('Sleep', w.sleepAverage == null ? '—' : '${w.sleepAverage} h', t['sleepHours'] == null ? null : 'target ${t['sleepHours']} h'),
+            const SizedBox(width: 8),
+            stat('Weight', weights.isEmpty ? '—' : '${weights.last.value} kg', weights.isEmpty ? null : dayWords(weights.last.day, today)),
+          ]),
+          const SizedBox(height: 14),
+          Semantics(
+            label: 'Steps this week: ${[for (var i = 0; i < 7; i++) '${weekdays[i]} ${w.daily[i]}'].join(', ')}',
+            excludeSemantics: true,
+            child: SizedBox(
+              height: 90,
+              child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                for (var i = 0; i < 7; i++)
+                  Expanded(
+                    child: Column(mainAxisAlignment: MainAxisAlignment.end, children: [
+                      Container(
+                        height: 60 * w.daily[i] / maxSteps + 2,
+                        margin: const EdgeInsets.symmetric(horizontal: 6),
+                        decoration: BoxDecoration(color: i == (now.weekday + 6) % 7 ? p.blue : p.blueSoft, borderRadius: const BorderRadius.vertical(top: Radius.circular(4))),
+                      ),
+                      const SizedBox(height: 4),
+                      Text(weekdays[i].substring(0, 1), style: TextStyle(fontSize: 14, color: p.muted)),
+                    ]),
+                  ),
+              ]),
+            ),
+          ),
+        ]),
+        if (short.isNotEmpty)
+          Panel(color: p.goldSoft, children: [
+            for (final x in short) Text('• $x', style: TextStyle(fontSize: 15, color: p.gold, fontWeight: FontWeight.w700)),
+          ]),
+        Panel(children: [
+          const PanelHead('Log', sub: 'One tap, then the number'),
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            for (final k in healthLabel.keys) QuickButton('${_healthIcon[k]} ${healthLabel[k]}', onPressed: () => _log(context, s, k)),
+          ]),
+        ]),
+        Panel(children: [
+          PanelHead('Targets', trailing: QuickButton('Set', onPressed: () => _target(context, s))),
+          for (final k in targetLabel.keys) Line(title: targetLabel[k]!, sub: t[k] == null ? 'Not set' : '${t[k]}', divider: k != targetLabel.keys.last),
+        ]),
+        Panel(children: [
+          const PanelHead('Recent'),
+          if (recent.isEmpty) Text('Nothing logged yet.', style: TextStyle(color: p.muted, fontSize: 15)),
+          for (final l in recent.take(15))
+            Line(lead: Disc(_healthIcon[l.kind]!, bg: p.soft, fg: p.text), title: '${healthLabel[l.kind]}: ${l.value} ${healthUnit[l.kind]}', sub: [dayWords(l.day, today), if (l.note.isNotEmpty) l.note].join(' · '), divider: l != recent.take(15).last),
+        ]),
+      ],
+    );
+  }
+}
+
+const _healthIcon = {'workout': '🏋', 'walk': '🚶', 'weight': '⚖', 'sleep': '🌙'};
+
+Future<void> _log(BuildContext context, AppState s, String kind) async {
+  final t = await _ask(context, '${healthLabel[kind]} today', 'How many ${healthUnit[kind]}?');
+  if (t == null || !context.mounted) return;
+  final v = num.tryParse(t.replaceAll(',', '').trim());
+  try {
+    if (v == null) throw ArgumentError('Write a number.');
+    await s.save(HealthLog.fresh(kind: kind, day: localDay(s.clock()), value: v, note: '', now: s.clock(), id: s.newId()));
+    doneFeel();
+    if (context.mounted) toast(context, '${healthLabel[kind]} logged');
+  } on ArgumentError catch (e) {
+    if (context.mounted) toast(context, '${e.message}');
+  }
+}
+
+Future<void> _target(BuildContext context, AppState s) async {
+  final k = await pickOne<String>(context, title: 'Which target?', options: [for (final k in targetLabel.keys) (k, targetLabel[k]!, null)]);
+  if (k == null || !context.mounted) return;
+  final t = await _ask(context, targetLabel[k]!, 'Target');
+  if (t == null || !context.mounted) return;
+  try {
+    final v = num.tryParse(t.replaceAll(',', '').trim());
+    if (v == null) throw ArgumentError('Write a number.');
+    await s.save(newHealthTarget(k, v, s.clock(), s.newId()));
+  } on ArgumentError catch (e) {
+    if (context.mounted) toast(context, '${e.message}');
+  }
+}
+
+// ------------------------------------------------------------------ bylaws
+
+class BylawsPage extends StatelessWidget {
+  const BylawsPage({super.key, required this.state});
+  final AppState state;
+  @override
+  Widget build(BuildContext context) {
+    final p = Pal.of(context);
+    final laws = state.bylaws;
+    return SubPage(
+      title: 'Bylaws',
+      kicker: '${laws.length} in force',
+      children: [
+        Panel(children: [Text('The board’s standing rules. They change only in the monthly review, on the website.', style: TextStyle(fontSize: 15, color: p.muted))]),
+        if (laws.isEmpty) Panel(children: [Text('No bylaws yet.', style: TextStyle(color: p.muted, fontSize: 15))]),
+        for (final b in laws)
+          Panel(children: [
+            Row(children: [
+              Disc('${b.number}', bg: p.goldSoft, fg: p.gold, size: 36),
+              const SizedBox(width: 10),
+              Expanded(child: Text(b.title, style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: p.text))),
+            ]),
+            const SizedBox(height: 8),
+            Text(b.text, style: TextStyle(fontSize: 15, color: p.text, height: 1.4)),
+          ]),
+      ],
+    );
+  }
+}
+
+// ------------------------------------------------------------------ reports
+
+class ReportsPage extends StatelessWidget {
+  const ReportsPage({super.key, required this.state});
+  final AppState state;
+  @override
+  Widget build(BuildContext context) {
+    final s = state;
+    final p = Pal.of(context);
+    final now = s.clock();
+    final month = monthOf(now);
+    final latest = s.latest;
+    final money = moneyLeft(latest, month);
+    final need = necessity(latest, month);
+    final total = need.needed + need.notNeeded + need.unanswered;
+    final evenings = latestOf(s.reviews).where((r) => r.period == 'evening' && r.key.startsWith('$month-')).toList();
+    final held = evenings.where((r) => r.status == 'done').length;
+    final absent = evenings.where((r) => r.status == 'absent').length;
+    final projects = s.projects.where((x) => x.status == 'active').toList();
+    final behind = projects.where((x) => x.behind(now)).length;
+    final w = weekSummary(s.healthLogs, now);
+    final overPeople = s.people.where((x) => x.monthlyLimit != null && personMoney(latest, x.id, month).monthGave > x.monthlyLimit!).toList();
+    final cats = byCategory(latest, month).entries.toList()..sort((a, b) => b.value.compareTo(a.value));
+    final overLimit = latest.where((e) => e.kind == 'spend' && e.day.startsWith('$month-') && e.overReason != null).length;
+    return SubPage(
+      title: 'Reports',
+      kicker: '${monthWords(month)} so far',
+      children: [
+        Panel(children: [
+          Line(lead: const Disc('₹'), title: money.budget == null ? rupees(money.spent) : '${rupees(money.spent)} of ${rupees(money.budget!)}', sub: 'Spent'),
+          Line(lead: const Disc('✓'), title: total == 0 ? '—' : '${(need.needed * 100 / total).round()}%', sub: 'Of spending was needed'),
+          Line(lead: const Disc('!'), title: '$overLimit', sub: 'Spends over a limit, each with a reason'),
+          Line(lead: const Disc('◷'), title: '$held held · $absent absent', sub: 'Evening reviews this month'),
+          Line(lead: const Disc('▤'), title: '$behind of ${projects.length}', sub: 'Projects behind'),
+          Line(lead: const Disc('♥'), title: '${w.workouts} workouts · ${w.stepsPerDay} steps a day', sub: 'This week', divider: false),
+        ]),
+        if (cats.isNotEmpty)
+          Panel(children: [
+            const PanelHead('Where the money went'),
+            for (final c in cats)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  Row(children: [
+                    Expanded(child: Text(categoryLabel[c.key]!, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: p.text))),
+                    Text(rupees(c.value), style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: p.text)),
+                  ]),
+                  const SizedBox(height: 4),
+                  Bar(c.value / cats.first.value),
+                ]),
+              ),
+          ]),
+        if (overPeople.isNotEmpty)
+          Panel(children: [
+            const PanelHead('Over a person’s limit'),
+            for (final x in overPeople)
+              Line(lead: PersonDot(x), title: x.name, sub: 'Gave ${rupees(personMoney(latest, x.id, month).monthGave)} of ${rupees(x.monthlyLimit!)}', divider: x != overPeople.last),
+          ]),
+        Panel(children: [Text('Full reports and exports are on the website.', style: TextStyle(fontSize: 15, color: p.muted))]),
+      ],
+    );
+  }
+}

@@ -1,290 +1,261 @@
-// Today on the phone: money left, the schedule, and the day's items by area; "Add" writes a
-// note, task, schedule item or spend (plan Day 9: today's view and quick capture).
+// Today on the phone (approved sample, 2026-12-15): greeting, what is next, today's tasks (tap
+// the box when done, swipe left for tomorrow, undo in the toast), money left, the schedule,
+// today's notes and the evening review.
 
+import 'package:flutter/semantics.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../app_state.dart';
 import '../board.dart';
+import '../model.dart';
+import '../tasks.dart';
+import 'add.dart';
+import 'common.dart';
+import 'home.dart';
+import 'tasks_board.dart';
 import 'theme.dart';
 
-const _weekdays = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
-const _months = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+String greeting(DateTime now) => now.hour < 12 ? 'Good morning' : (now.hour < 17 ? 'Good afternoon' : 'Good evening');
 
-class TodayScreen extends StatelessWidget {
-  const TodayScreen({super.key, required this.state});
+class TodayPage extends StatelessWidget {
+  const TodayPage({super.key, required this.state, required this.go});
   final AppState state;
+  final void Function(AppTab) go;
 
   @override
   Widget build(BuildContext context) {
-    final now = state.clock();
+    final s = state;
+    final p = Pal.of(context);
+    final now = s.clock();
     final day = localDay(now);
-    final money = moneyLeft(state.entries, monthOf(now));
-    final schedule = scheduleFor(state.entries, day);
-    final cols = columns(state.entries, day);
-    return Scaffold(
-      appBar: AppBar(
-        title: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          const Text('Today', style: TextStyle(fontWeight: FontWeight.w800)),
-          Text('${_weekdays[now.weekday - 1]}, ${now.day} ${_months[now.month - 1]}', style: const TextStyle(fontSize: 14, color: soft)),
-        ]),
-        actions: [
-          _SyncChip(state: state),
-          IconButton(tooltip: 'Lock', icon: const Icon(Icons.lock_outline), onPressed: state.lock),
-          const SizedBox(width: 4),
-        ],
-      ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: () => showModalBottomSheet<void>(
-          context: context,
-          isScrollControlled: true,
-          useSafeArea: true,
-          showDragHandle: true,
-          builder: (_) => AddSheet(state: state),
-        ),
-        icon: const Icon(Icons.add),
-        label: const Text('Add'),
-      ),
-      body: RefreshIndicator(
-        onRefresh: state.syncNow,
-        child: ListView(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
-          children: [
-            if (state.sync == SyncState.failed)
-              Card(
-                color: const Color(0xFFFBE9E7),
-                child: Padding(padding: const EdgeInsets.all(14), child: Text(state.syncError, style: const TextStyle(color: danger))),
+    final latest = s.latest;
+    final tasks = todayTasks(latest, day);
+    final doneCount = tasks.where((e) => taskStatus(e) == 'done').length;
+    final schedule = scheduleFor(latest, day);
+    final hm = '${two(now.hour)}:${two(now.minute)}';
+    final upcoming = schedule.where((e) => (e.time ?? '').compareTo(hm) >= 0).toList();
+    final money = moneyLeft(latest, monthOf(now));
+    final notes = latest.where((e) => e.day == day && e.kind == 'note').toList()..sort((a, b) => b.created.compareTo(a.created));
+    final evening = currentReview(s.reviews, 'evening', now);
+    final reviewOpen = evening == null || evening.status == 'scheduled' || evening.status == 'open';
+    final name = s.profile.name.trim().split(' ').first;
+    final contactDue = s.people.where((x) => dueForContact(x, s.contacts, now)).toList();
+
+    return RefreshIndicator(
+      onRefresh: s.syncNow,
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(14, 4, 14, 24),
+        children: [
+          if (s.sync == SyncState.failed)
+            Panel(color: p.redSoft, children: [Text(s.syncError, style: TextStyle(color: p.red, fontSize: 15, fontWeight: FontWeight.w600))]),
+          PageTitle(name.isEmpty ? greeting(now) : '${greeting(now)}, $name', kicker: '${weekdays[now.weekday - 1]}, ${now.day} ${months[now.month - 1]}'),
+          Wrap(spacing: 8, runSpacing: 8, children: [
+            if (reviewOpen) QuickButton(now.hour >= 20 ? 'Evening review now' : 'Evening review at 21:00', strong: now.hour >= 20, onPressed: () => go(AppTab.reviews)),
+            QuickButton('☑ Board', onPressed: () => openPage(context, s, (x) => TasksBoardPage(state: x))),
+          ]),
+          const SizedBox(height: 12),
+          _NextUp(next: upcoming.isNotEmpty ? upcoming.first : null, task: tasks.where((e) => taskStatus(e) != 'done').firstOrNull),
+          Panel(children: [
+            PanelHead("Today's tasks", sub: '$doneCount of ${tasks.length} done', trailing: _Ring(tasks.isEmpty ? 0 : doneCount / tasks.length)),
+            if (tasks.isEmpty) Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: Text('Nothing due today. Add one with ＋.', style: TextStyle(color: p.muted, fontSize: 15))),
+            for (final e in tasks) TaskTick(state: s, entry: e, day: day),
+            if (tasks.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: Text("Tap the box when it's done · swipe left to move it to tomorrow", style: TextStyle(fontSize: 14, color: p.muted)),
               ),
-            Card(
-              color: primary,
-              child: Padding(
-                padding: const EdgeInsets.all(18),
+          ]),
+          InkWell(
+            borderRadius: BorderRadius.circular(radius),
+            onTap: () => go(AppTab.money),
+            child: Panel(color: p.dark ? p.blueSoft : p.blue, children: [
+              Text('Money left this month', style: TextStyle(color: p.dark ? p.blueInk : Colors.white70, fontSize: 15)),
+              const SizedBox(height: 2),
+              Text(
+                money.left == null ? rupees(money.spent) : rupees(money.left!),
+                style: TextStyle(color: p.dark ? p.text : Colors.white, fontSize: 32, fontWeight: FontWeight.w800),
+              ),
+              Text(
+                money.budget == null ? 'spent so far · set a budget in Money' : 'of ${rupees(money.budget!)} · spent ${rupees(money.spent)}',
+                style: TextStyle(color: p.dark ? p.blueInk : Colors.white70, fontSize: 14),
+              ),
+              if (money.budget != null) ...[const SizedBox(height: 10), Bar(money.budget! == 0 ? 1 : money.spent / money.budget!, bad: (money.left ?? 0) < 0)],
+            ]),
+          ),
+          Panel(children: [
+            PanelHead('Schedule', sub: schedule.isEmpty ? 'Nothing at a set time today' : '${schedule.length} today'),
+            for (final e in schedule)
+              Line(
+                lead: SizedBox(width: 56, child: Text(e.time ?? '', style: TextStyle(fontWeight: FontWeight.w800, color: (e.time ?? '').compareTo(hm) < 0 ? p.muted : p.blue, fontSize: 16))),
+                title: e.text,
+                sub: areaLabel[e.area],
+                divider: e != schedule.last,
+              ),
+          ]),
+          if (contactDue.isNotEmpty)
+            Panel(children: [
+              PanelHead('Keep in touch', sub: '${contactDue.length} due'),
+              for (final x in contactDue.take(3))
+                Line(lead: PersonDot(x), title: x.name, sub: x.relation, trailing: QuickButton('People ›', onPressed: () => go(AppTab.people)), divider: x != contactDue.take(3).last),
+            ]),
+          if (notes.isNotEmpty)
+            Panel(children: [
+              const PanelHead('Notes today'),
+              for (final e in notes) Line(title: e.text, sub: areaLabel[e.area], divider: e != notes.last),
+            ]),
+          Panel(children: [
+            Row(children: [
+              Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  const Text('Money left this month', style: TextStyle(color: Colors.white70, fontSize: 15)),
-                  const SizedBox(height: 4),
                   Text(
-                    money.left == null ? formatRupees(-money.spent).replaceFirst('−', '') : formatRupees(money.left!),
-                    style: const TextStyle(color: Colors.white, fontSize: 32, fontWeight: FontWeight.w800),
+                    evening?.status == 'done' ? 'Evening review held' : (evening?.status == 'absent' ? 'Evening review: absent' : 'Evening review at 21:00'),
+                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: p.text),
                   ),
-                  Text(
-                    money.budget == null ? 'spent so far · set a budget on the website' : 'of ${formatRupees(money.budget!)} · spent ${formatRupees(money.spent)}',
-                    style: const TextStyle(color: Colors.white70),
-                  ),
+                  Text(evening?.status == 'done' ? 'See you tomorrow.' : '4 steps · about 10 minutes', style: TextStyle(fontSize: 14, color: p.muted)),
                 ]),
               ),
-            ),
-            _Section(
-              title: 'Schedule',
-              empty: 'Nothing scheduled today.',
-              children: [
-                for (final e in schedule)
-                  ListTile(
-                    leading: Text(e.time ?? '', style: const TextStyle(fontWeight: FontWeight.w800, color: primary, fontSize: 16)),
-                    title: Text(e.text),
-                    subtitle: Text(areaLabel[e.area]!),
-                  ),
-              ],
-            ),
-            for (final a in areas)
-              _Section(
-                title: areaLabel[a]!,
-                empty: 'Nothing yet.',
-                children: [
-                  for (final e in cols[a]!)
-                    ListTile(
-                      leading: Icon(_icon(e.kind), color: soft),
-                      title: Text(e.kind == 'spend' ? '${formatRupees(e.amount ?? 0)} · ${categoryLabel[e.category] ?? 'Other'}' : e.text),
-                      subtitle: Text(e.kind == 'spend' && e.text.isNotEmpty ? '${kindLabel[e.kind]} · ${e.text}' : kindLabel[e.kind]!),
-                    ),
-                ],
-              ),
-          ],
-        ),
+              IconButton.filled(tooltip: 'Open the evening review', onPressed: () => go(AppTab.reviews), icon: const Icon(Icons.chevron_right), style: IconButton.styleFrom(minimumSize: const Size(48, 48))),
+            ]),
+          ]),
+          Center(
+            child: TextButton.icon(onPressed: () => openAdd(context, s), icon: const Icon(Icons.add), label: const Text('Add anything')),
+          ),
+        ],
       ),
     );
   }
-
-  static IconData _icon(String kind) => switch (kind) {
-        'task' => Icons.check_box_outline_blank,
-        'spend' => Icons.currency_rupee,
-        _ => Icons.notes,
-      };
 }
 
-class _SyncChip extends StatelessWidget {
-  const _SyncChip({required this.state});
-  final AppState state;
+class _NextUp extends StatelessWidget {
+  const _NextUp({required this.next, required this.task});
+  final Entry? next;
+  final Entry? task;
   @override
   Widget build(BuildContext context) {
-    final (label, color) = switch (state.sync) {
-      SyncState.syncing => ('Syncing…', soft),
-      SyncState.failed => ('Not synced', danger),
-      SyncState.idle => ('Synced', good),
-      SyncState.off => ('Not linked', soft),
-    };
-    return TextButton(onPressed: state.syncNow, child: Text(label, style: TextStyle(color: color, fontWeight: FontWeight.w700)));
+    final p = Pal.of(context);
+    final e = next ?? task;
+    if (e == null) return const SizedBox.shrink();
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(radius),
+        gradient: LinearGradient(colors: p.dark ? [const Color(0xFF14284A), const Color(0xFF0E1B33)] : [const Color(0xFF1F5FD6), const Color(0xFF1747A6)]),
+      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const Text('NEXT UP', style: TextStyle(color: Colors.white70, fontSize: 14, fontWeight: FontWeight.w800, letterSpacing: 1)),
+        const SizedBox(height: 4),
+        Text(e.text, style: const TextStyle(color: Colors.white, fontSize: 22, fontWeight: FontWeight.w800)),
+        Text(next != null ? '${areaLabel[e.area]} · reminder 10 min before' : '${areaLabel[e.area]} · task due today', style: const TextStyle(color: Colors.white70, fontSize: 14)),
+        const SizedBox(height: 10),
+        Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+          decoration: BoxDecoration(color: Colors.white24, borderRadius: BorderRadius.circular(999)),
+          child: Text(next != null ? 'Today ${e.time}' : 'Today', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 15)),
+        ),
+      ]),
+    );
   }
 }
 
-class _Section extends StatelessWidget {
-  const _Section({required this.title, required this.empty, required this.children});
-  final String title;
-  final String empty;
-  final List<Widget> children;
+class _Ring extends StatelessWidget {
+  const _Ring(this.value);
+  final double value;
   @override
-  Widget build(BuildContext context) => Card(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 10),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
-              child: Semantics(header: true, child: Text(title, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: ink))),
-            ),
-            if (children.isEmpty) Padding(padding: const EdgeInsets.fromLTRB(16, 6, 16, 8), child: Text(empty, style: const TextStyle(color: soft))),
-            ...children,
-          ]),
-        ),
-      );
+  Widget build(BuildContext context) {
+    final p = Pal.of(context);
+    return SizedBox(
+      width: 44,
+      height: 44,
+      child: CircularProgressIndicator(value: value, strokeWidth: 5, backgroundColor: p.soft, color: p.blue, semanticsLabel: 'Done today', semanticsValue: '${(value * 100).round()}%'),
+    );
+  }
 }
 
-class AddSheet extends StatefulWidget {
-  const AddSheet({super.key, required this.state});
+/// A task with a 48 px tick box; swipe left moves it to tomorrow. Both can be undone.
+class TaskTick extends StatelessWidget {
+  const TaskTick({super.key, required this.state, required this.entry, required this.day});
   final AppState state;
-  @override
-  State<AddSheet> createState() => _AddSheetState();
-}
+  final Entry entry;
+  final String day;
 
-class _AddSheetState extends State<AddSheet> {
-  String kind = 'note';
-  String area = 'both';
-  String category = 'food';
-  TimeOfDay? time;
-  bool? necessary;
-  final text = TextEditingController();
-  final amount = TextEditingController();
-  final reason = TextEditingController();
-  List<String> breaks = [];
-  String error = '';
-  bool busy = false;
-
-  Future<void> _save() async {
-    final s = widget.state;
-    final now = s.clock();
-    setState(() => error = '');
-    int? paise;
-    if (kind == 'spend') {
-      paise = parseRupees(amount.text);
-      if (paise == null || paise == 0) return setState(() => error = 'Write the amount, like 250 or 1,200.50.');
-      final over = overLimits(s.entries, s.limits, monthOf(now), category, paise);
-      if (over.isNotEmpty && reason.text.trim().isEmpty) {
-        return setState(() {
-          breaks = over;
-          error = 'This spend breaks a limit. Write why, then save.';
-        });
-      }
-    }
-    try {
-      final e = newEntry(
-        area: area,
-        kind: kind,
-        text: text.text,
-        now: now,
-        id: s.newId(),
-        time: time == null ? null : '${two(time!.hour)}:${two(time!.minute)}',
-        amount: paise,
-        category: kind == 'spend' ? category : null,
-        necessary: kind == 'spend' ? necessary : null,
-        overReason: kind == 'spend' && breaks.isNotEmpty ? reason.text : null,
-      );
-      setState(() => busy = true);
-      await s.add(e);
-      if (mounted) Navigator.of(context).pop();
-    } on ArgumentError catch (e) {
-      setState(() {
-        error = '${e.message}';
-        busy = false;
-      });
-    }
+  Future<void> _set(BuildContext context, Entry next, String message) async {
+    final before = entry;
+    await state.save(next);
+    if (!context.mounted) return;
+    toast(context, message, undo: () {
+      state.save(updateTask(next, state.clock(), status: taskStatus(before), due: before.due, clearDue: before.due == null));
+    });
   }
 
   @override
-  Widget build(BuildContext context) => Padding(
-        padding: EdgeInsets.fromLTRB(20, 0, 20, 20 + MediaQuery.viewInsetsOf(context).bottom),
-        child: SingleChildScrollView(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
-            const Text('Add to today', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: ink)),
-            const SizedBox(height: 12),
-            SegmentedButton<String>(
-              segments: [for (final k in kinds) ButtonSegment(value: k, label: Text(kindLabel[k]!))],
-              selected: {kind},
-              showSelectedIcon: false,
-              onSelectionChanged: (v) => setState(() {
-                kind = v.first;
-                breaks = [];
-                error = '';
-              }),
+  Widget build(BuildContext context) {
+    final p = Pal.of(context);
+    final done = taskStatus(entry) == 'done';
+    final row = Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(children: [
+        Semantics(
+          checked: done,
+          label: done ? 'Not done: ${entry.text}' : 'Done: ${entry.text}',
+          excludeSemantics: true,
+          child: InkWell(
+            customBorder: const CircleBorder(),
+            onTap: () {
+              doneFeel();
+              _set(context, updateTask(entry, state.clock(), status: done ? 'todo' : 'done'), done ? 'Opened again' : 'Done. Well played.');
+            },
+            child: SizedBox(
+              width: 48,
+              height: 48,
+              child: Center(
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 150),
+                  width: 28,
+                  height: 28,
+                  decoration: BoxDecoration(
+                    color: done ? p.green : null,
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: done ? p.green : p.muted, width: 2),
+                  ),
+                  child: done ? const Icon(Icons.check, size: 20, color: Colors.white) : null,
+                ),
+              ),
             ),
-            const SizedBox(height: 12),
-            Wrap(spacing: 8, children: [
-              for (final a in areas)
-                ChoiceChip(label: Text(areaLabel[a]!), selected: area == a, onSelected: (_) => setState(() => area = a)),
-            ]),
-            const SizedBox(height: 12),
-            if (kind == 'spend') ...[
-              TextField(
-                controller: amount,
-                keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                decoration: const InputDecoration(labelText: 'Amount (₹)'),
-              ),
-              const SizedBox(height: 12),
-              DropdownButtonFormField<String>(
-                initialValue: category,
-                decoration: const InputDecoration(labelText: 'What for'),
-                items: [for (final c in categories) DropdownMenuItem(value: c, child: Text(categoryLabel[c]!))],
-                onChanged: (v) => setState(() => category = v ?? 'other'),
-              ),
-              const SizedBox(height: 8),
-              Wrap(spacing: 8, children: [
-                ChoiceChip(label: const Text('Necessary'), selected: necessary == true, onSelected: (_) => setState(() => necessary = true)),
-                ChoiceChip(label: const Text('Not necessary'), selected: necessary == false, onSelected: (_) => setState(() => necessary = false)),
-              ]),
-              const SizedBox(height: 12),
-            ],
-            if (kind == 'schedule') ...[
-              OutlinedButton.icon(
-                icon: const Icon(Icons.schedule),
-                label: Text(time == null ? 'Pick a time' : 'At ${two(time!.hour)}:${two(time!.minute)}'),
-                onPressed: () async {
-                  final t = await showTimePicker(context: context, initialTime: TimeOfDay.now());
-                  if (t != null) setState(() => time = t);
-                },
-              ),
-              const SizedBox(height: 12),
-            ],
-            TextField(
-              controller: text,
-              minLines: 2,
-              maxLines: 6,
-              maxLength: maxText,
-              textCapitalization: TextCapitalization.sentences,
-              spellCheckConfiguration: spellCheck,
-              decoration: InputDecoration(labelText: kind == 'spend' ? 'Note (optional)' : 'What is it?'),
-            ),
-            if (breaks.isNotEmpty) ...[
-              for (final b in breaks) Text(b, style: const TextStyle(color: danger, fontWeight: FontWeight.w700)),
-              const SizedBox(height: 8),
-              TextField(
-                controller: reason,
-                minLines: 2,
-                maxLines: 4,
-                spellCheckConfiguration: spellCheck,
-                decoration: const InputDecoration(labelText: 'Why is it worth it?'),
-              ),
-              const SizedBox(height: 8),
-            ],
-            if (error.isNotEmpty) Semantics(liveRegion: true, child: Text(error, style: const TextStyle(color: danger, fontSize: 15))),
-            const SizedBox(height: 10),
-            FilledButton(onPressed: busy ? null : _save, child: Text(busy ? 'Saving…' : 'Save')),
-          ]),
+          ),
         ),
-      );
+        const SizedBox(width: 6),
+        Expanded(
+          child: Text(
+            entry.text,
+            style: TextStyle(fontSize: 16, color: done ? p.muted : p.text, decoration: done ? TextDecoration.lineThrough : null),
+          ),
+        ),
+        const SizedBox(width: 8),
+        areaTag(context, entry.area),
+      ]),
+    );
+    if (done) return row;
+    return Dismissible(
+      key: ValueKey('tick-${entry.id}-${entry.version}'),
+      direction: DismissDirection.endToStart,
+      background: Container(
+        alignment: Alignment.centerRight,
+        padding: const EdgeInsets.only(right: 16),
+        decoration: BoxDecoration(color: p.goldSoft, borderRadius: BorderRadius.circular(12)),
+        child: Text('Tomorrow →', style: TextStyle(color: p.gold, fontWeight: FontWeight.w800, fontSize: 15)),
+      ),
+      confirmDismiss: (_) async {
+        tapFeel();
+        await _set(context, updateTask(entry, state.clock(), due: nextDay(day)), 'Moved to tomorrow');
+        return false;
+      },
+      child: Semantics(
+        customSemanticsActions: {
+          const CustomSemanticsAction(label: 'Move to tomorrow'): () => _set(context, updateTask(entry, state.clock(), due: nextDay(day)), 'Moved to tomorrow'),
+        },
+        child: row,
+      ),
+    );
+  }
 }

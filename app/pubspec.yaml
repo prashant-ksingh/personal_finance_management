@@ -7,6 +7,7 @@ environment:
   sdk: ^3.14.0
 
 dependencies:
+  biometric_storage: ^5.0.1
   flutter:
     sdk: flutter
   flutter_local_notifications: ^23.2.0
