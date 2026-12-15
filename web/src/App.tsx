@@ -26,6 +26,7 @@ import { Profile } from './screens/Profile'
 import { currentProfile, updateProfile, type Profile as ProfileRecord } from './profile'
 import { needsYou, type BoardData } from './dashboard'
 import { FileViewer, UploadDialog } from './screens/Upload'
+import { AskDialog } from './screens/Ask'
 import { assemble, filesOf, type FileChunk, type FileKind, type FileMeta } from './files'
 import { NewPassword } from './screens/NewPassword'
 import { type SecurityAction } from './screens/Security'
@@ -64,6 +65,7 @@ export default function App() {
   const [quickSpend, setQuickSpend] = useState(0)
   const [upload, setUpload] = useState<{ mode: FileKind; spendId?: string } | null>(null)
   const [viewing, setViewing] = useState<FileMeta | null>(null)
+  const [asking, setAsking] = useState(false)
   const [now, setNow] = useState(() => new Date())
   const vault = useRef<OpenVault | null>(null)
   const store = useRef<RecordStore | null>(null)
@@ -297,11 +299,12 @@ export default function App() {
           badges={{ home: needs.length, reviews: due ? 'Due' : '', decisions: count('decisions'), projects: count('projects'), people: count('people') }}
           onQuick={(a) => {
             if (a === 'bills') return setUpload({ mode: 'bill' })
+            if (a === 'ask') return setAsking(true)
             setView('home')
             setQuickSpend((n) => n + 1)
           }}
         >
-          {view === 'home' && <Home entries={records.filter(isEntry)} limits={records.filter(isType<Limit>('limit'))} board={board} bylaws={bylaws} name={profile.name} reviewDue={due} onReview={() => setView('reviews')} onGo={goTo} quickSpend={quickSpend} now={now} onAdd={add} />}
+          {view === 'home' && <Home entries={records.filter(isEntry)} limits={records.filter(isType<Limit>('limit'))} board={board} bylaws={bylaws} name={profile.name} reviewDue={due} onReview={() => setView('reviews')} onGo={goTo} quickSpend={quickSpend} onAsk={() => setAsking(true)} now={now} onAdd={add} />}
           {view === 'profile' && (
             <Profile
               profile={profile}
@@ -351,6 +354,7 @@ export default function App() {
             onClose={() => setUpload(null)}
           />
           <FileViewer meta={viewing} load={loadFile} onClose={() => setViewing(null)} />
+          <AskDialog open={asking} data={{ ...board, entries: records.filter(isEntry), limits: records.filter(isType<Limit>('limit')) }} now={now} onAdopt={save} onClose={() => setAsking(false)} />
         </Shell>
       )
     }

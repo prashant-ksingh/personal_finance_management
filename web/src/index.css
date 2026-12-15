@@ -2717,3 +2717,51 @@ ul.plain {
   content: '• ';
   color: var(--muted);
 }
+
+/* ---------------------------------------------------------- ask the board (2026-12-15) */
+
+.askdlg {
+  width: min(640px, calc(100% - 1.5rem));
+  padding: 1.25rem;
+}
+
+.managers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin: 0.875rem 0;
+}
+
+.ai-note {
+  background: var(--gold-soft);
+  border-radius: 14px;
+  padding: 0.625rem 0.875rem;
+  font-size: 0.875rem;
+  margin: 0 0 0.75rem;
+}
+
+.advice {
+  margin: 0 0 0.75rem;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 0.5rem;
+}
+
+.advice li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.5rem;
+  background: var(--soft);
+  border-radius: 14px;
+  padding: 0.625rem 0.75rem;
+}
+
+.chip.ask {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: #fff;
+  font-weight: 600;
+}

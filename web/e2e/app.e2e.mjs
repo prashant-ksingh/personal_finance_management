@@ -1043,7 +1043,7 @@ test('uploads: bill photos, camera, a bill on a spend, a bank statement read on 
   }
   await page.setViewportSize({ width: 1440, height: 900 });
   await cam.getByRole('button', { name: 'Take the photo' }).click();
-  await up.getByText(/^photo-\d{6}\.jpg$/).waitFor();
+  await up.getByLabel('Upload progress').getByText(/^photo-\d{6}\.jpg$/).waitFor();
   await up.getByText('2 of 3 saved').waitFor();
   for (const [name, [width, height]] of Object.entries(VIEWPORTS)) {
     await page.setViewportSize({ width, height });
@@ -1118,6 +1118,42 @@ test('uploads: bill photos, camera, a bill on a spend, a bank statement read on 
   await p2.getByRole('button', { name: 'See the bill for DMart groceries' }).click();
   await p2.getByRole('dialog', { name: 'dmart-bill.jpg' }).getByRole('img', { name: 'dmart-bill.jpg' }).waitFor();
   await ctx2.close();
+  assert.deepEqual(problems, []);
+});
+
+test('ask the board: points from the records, AI not connected yet, adopt puts a task on tomorrow', async () => {
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  await ctx.clock.install({ time: new Date('2026-12-15T10:00:00') });
+  const p = await freshBoard(ctx);
+  await p.getByRole('button', { name: 'Ask the board' }).first().click();
+  const ask = p.getByRole('dialog', { name: 'Ask the board' });
+  await ask.getByText('AI advisers: not connected yet.').waitFor();
+  await ask.getByText('Set a monthly budget').waitFor();
+  for (const [name, [width, height]] of Object.entries(VIEWPORTS)) {
+    await p.setViewportSize({ width, height });
+    assert.ok(await onTop(ask.getByRole('button', { name: 'Adopt: Set a monthly budget' }), p), `${name}: ask on top`);
+    assert.deepEqual(await check(`${name} ask`, p), []);
+    await p.screenshot({ path: `${SHOTS}/${name}-ask.png` });
+  }
+  await p.setViewportSize({ width: 1440, height: 900 });
+  await ask.getByRole('radio', { name: 'People' }).click();
+  await ask.getByText('People: nothing to raise today.').waitFor();
+  await ask.getByRole('radio', { name: 'Finance' }).click();
+  await ask.getByRole('button', { name: 'Adopt: Set a monthly budget' }).click();
+  await ask.getByText("On tomorrow's list").waitFor();
+  await ask.getByRole('button', { name: 'Close' }).click();
+  // Tomorrow, the task is on the list.
+  await ctx.clock.setSystemTime(new Date('2026-12-16T09:00:00'));
+  await p.getByRole('button', { name: 'Lock', exact: true }).click();
+  await unlockAgain(p);
+  await p.locator('.columns').getByText('Set a monthly budget').waitFor();
+  // From the menu on a phone too.
+  await p.setViewportSize({ width: 390, height: 844 });
+  await p.getByRole('button', { name: 'Open the menu' }).click();
+  await p.getByRole('navigation', { name: 'Main menu' }).getByRole('button', { name: 'Ask the board' }).click();
+  await ask.getByText('AI advisers: not connected yet.').waitFor();
+  assert.deepEqual(await check('phone ask from menu', p), []);
+  await ctx.close();
   assert.deepEqual(problems, []);
 });
 

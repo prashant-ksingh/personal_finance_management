@@ -40,13 +40,15 @@ interface Props {
   onGo?: (v: Section) => void
   /** Changes when "Add a spend" is chosen from the menu: the input box opens as a spend. */
   quickSpend?: number
+  /** Opens "Ask the board". */
+  onAsk?: () => void
   now: Date
   onAdd: (e: NewEntry) => Promise<void>
 }
 
 const EMPTY: BoardData = { people: [], contacts: [], projects: [], decisions: [], reviews: [], health: [], healthTargets: [] }
 
-export function Home({ entries, limits, board = EMPTY, bylaws = [], name = '', reviewDue = false, onReview, onGo, quickSpend = 0, now, onAdd }: Props) {
+export function Home({ entries, limits, board = EMPTY, bylaws = [], name = '', reviewDue = false, onReview, onGo, quickSpend = 0, onAsk, now, onAdd }: Props) {
   const day = localDay(now)
   const month = day.slice(0, 7)
   const schedule = scheduleFor(entries, day)
@@ -61,6 +63,7 @@ export function Home({ entries, limits, board = EMPTY, bylaws = [], name = '', r
         <h1>{greeting(now)}{first ? `, ${first}` : ''}</h1>
         <div className="chips">
           <span className="chip">{now.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })}</span>
+          {onAsk && <button className="chip ask" onClick={onAsk}>Ask the board</button>}
           {needs.length > 0 && onGo && (
             <button className="chip primary" onClick={() => onGo(needs[0].view)}>✓ Review {needs.length} {needs.length === 1 ? 'item' : 'items'}</button>
           )}
