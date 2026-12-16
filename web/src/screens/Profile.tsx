@@ -152,7 +152,7 @@ export function Profile({ profile, since, stats, sync, onSave, onSecurity, onLoc
             <ul className="slist">
               <Row icon="💻" title={<>This browser <span className="tag-pill blue">This one</span></>} sub={sync.state === 'off' ? 'Not linked to the server yet' : 'Linked to the server; records sync locked'} />
               {onPair && (
-                <Row icon="➕" title="Pair a phone or browser" sub={pairing ? `Scan the QR with the phone app, or type the code on a new browser (with your recovery code), within ${Math.round(pairing.seconds / 60)} minutes.` : 'A one-time QR code and number lets another device join.'}>
+                <Row icon="➕" title="Pair a new device" sub={pairing ? `Scan the QR with the phone app, or type the code on a new browser (with your recovery code), within ${Math.round(pairing.seconds / 60)} minutes.` : 'A one-time QR code and number lets another device join.'}>
                   {!pairing && <button className="ghost" onClick={() => onPair().then(setPairing, (err: unknown) => setError(err instanceof Error ? err.message : 'No code was made.'))}>Pair a new device</button>}
                 </Row>
               )}

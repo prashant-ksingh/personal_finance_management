@@ -1356,6 +1356,8 @@ test('recovery backup: a new browser brings the board back with a pairing code a
   await page.getByText('Recovery backup').waitFor();
   await page.locator('.tag-pill.green', { hasText: 'Made' }).waitFor();
   const link = await page.evaluate(() => JSON.parse(localStorage.getItem('prfc.server.v1')));
+  // The same words as on the phone and the setup page, for the line and its button.
+  assert.equal(await page.getByText('Pair a new device', { exact: true }).count(), 2);
   const pairOnce = async () => {
     await page.reload();
     await openWith(NEW_PASSWORD);
