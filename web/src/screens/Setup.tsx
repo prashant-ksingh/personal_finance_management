@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react'
+import { PasswordInput } from './PasswordInput'
 
 export const MIN_PASSWORD = 10
 
@@ -31,14 +32,8 @@ export function Setup({ onCreate, onRestore }: { onCreate: (password: string) =>
           Everything you record is locked with this password on your own devices. The server never sees it, so no one
           can reset it for you.
         </p>
-        <label>
-          Password
-          <input type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} autoFocus />
-        </label>
-        <label>
-          Type it again
-          <input type="password" autoComplete="new-password" value={again} onChange={(e) => setAgain(e.target.value)} />
-        </label>
+        <PasswordInput label="Password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} autoFocus />
+        <PasswordInput label="Type it again" autoComplete="new-password" value={again} onChange={(e) => setAgain(e.target.value)} />
         {error && <p role="alert" className="error">{error}</p>}
         <button className="primary" disabled={busy}>{busy ? 'Setting up…' : 'Create my board'}</button>
       </form>

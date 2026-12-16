@@ -299,6 +299,47 @@ class Field extends StatelessWidget {
       );
 }
 
+/// A box for a password, with an eye button that shows or hides what was typed. Hidden at first,
+/// and hidden again as soon as it is sent ([busy]). The keyboard never suggests or learns it.
+class PasswordField extends StatefulWidget {
+  const PasswordField(this.controller, {super.key, this.label = 'Password', this.autofocus = false, this.busy = false, this.onSubmitted});
+  final TextEditingController controller;
+  final String label;
+  final bool autofocus, busy;
+  final ValueChanged<String>? onSubmitted;
+  @override
+  State<PasswordField> createState() => _PasswordFieldState();
+}
+
+class _PasswordFieldState extends State<PasswordField> {
+  bool shown = false;
+
+  @override
+  void didUpdateWidget(PasswordField old) {
+    super.didUpdateWidget(old);
+    if (widget.busy) shown = false;
+  }
+
+  @override
+  Widget build(BuildContext context) => TextField(
+        controller: widget.controller,
+        obscureText: !shown,
+        autocorrect: false,
+        enableSuggestions: false,
+        enableIMEPersonalizedLearning: false,
+        autofocus: widget.autofocus,
+        onSubmitted: widget.onSubmitted,
+        decoration: InputDecoration(
+          labelText: widget.label,
+          suffixIcon: IconButton(
+            onPressed: () => setState(() => shown = !shown),
+            icon: Icon(shown ? Icons.visibility_off_outlined : Icons.visibility_outlined),
+            tooltip: shown ? 'Hide password' : 'Show password',
+          ),
+        ),
+      );
+}
+
 /// A progress bar with an optional marker where it should be.
 class Bar extends StatelessWidget {
   const Bar(this.value, {super.key, this.expected, this.bad = false});

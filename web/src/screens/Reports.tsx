@@ -9,6 +9,7 @@ import { CATEGORY_LABEL, formatRupees, moneyLeft, type Category, type Entry } fr
 import { BarChart, LineChart, RowChart } from './Charts'
 import { buildTables, lockExport, MIN_EXPORT_PASSWORD, SECTION_LABEL, SECTIONS, toCsv, toJson, toMarkdown, zip, type Section } from '../export'
 import { AREA_LABEL, AREAS, localDay, type Area } from '../records'
+import { PasswordInput } from './PasswordInput'
 
 interface Props {
   records: BoardRecord[]
@@ -279,14 +280,8 @@ function ExportForm({ records, now, hideNamesDefault = false }: Props) {
       <p className="muted">Every export is locked with a password of its own.</p>
       {lock && (
         <div className="field-row">
-          <label>
-            Export password
-            <input id="export-password" type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />
-          </label>
-          <label>
-            Type it again
-            <input type="password" autoComplete="new-password" value={again} onChange={(e) => setAgain(e.target.value)} />
-          </label>
+          <PasswordInput label="Export password" id="export-password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+          <PasswordInput label="Type it again" autoComplete="new-password" value={again} onChange={(e) => setAgain(e.target.value)} />
         </div>
       )}
       {lock && <p className="muted">The locked file opens in any web browser with this password. It is not your board password; do not reuse that.</p>}

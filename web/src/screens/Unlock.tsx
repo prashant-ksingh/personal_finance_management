@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react'
+import { PasswordInput } from './PasswordInput'
 
 interface Props {
   onUnlock: (password: string) => Promise<void>
@@ -43,10 +44,7 @@ export function Unlock({ onUnlock, onRecover }: Props) {
             <textarea rows={3} autoComplete="off" spellCheck={false} value={value} onChange={(e) => setValue(e.target.value)} autoFocus />
           </label>
         ) : (
-          <label>
-            Password
-            <input type="password" autoComplete="current-password" value={value} onChange={(e) => setValue(e.target.value)} autoFocus />
-          </label>
+          <PasswordInput label="Password" autoComplete="current-password" value={value} onChange={(e) => setValue(e.target.value)} autoFocus />
         )}
         {error && <p role="alert" className="error">{error}</p>}
         <button className="primary" disabled={busy || !value.trim()}>{busy ? 'Opening…' : 'Open'}</button>

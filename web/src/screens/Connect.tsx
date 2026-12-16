@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { ApiError, SERVER } from '../api'
+import { PasswordInput } from './PasswordInput'
 
 export type SyncStatus =
   | { state: 'off' }
@@ -72,10 +73,7 @@ export function ConnectDialog({ open, onClose, onConnect }: { open: boolean; onC
           <p className="muted">
             Only locked records are sent. The server keeps a copy for your other devices and cannot read it.
           </p>
-          <label>
-            Setup token
-            <input type="password" autoComplete="off" value={token} onChange={(e) => setToken(e.target.value)} />
-          </label>
+          <PasswordInput label="Setup token" autoComplete="off" value={token} onChange={(e) => setToken(e.target.value)} />
           <label>
             Name for this device
             <input value={name} maxLength={60} onChange={(e) => setName(e.target.value)} />

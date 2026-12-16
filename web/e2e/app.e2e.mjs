@@ -13,14 +13,15 @@ import { after, before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { chromium } from 'playwright';
 
-const PORT = 4317;
+const PORT = Number(process.env.PRFC_E2E_WEB_PORT ?? 4317);
 const BASE = `http://127.0.0.1:${PORT}/`;
 const SHOTS = process.env.PRFC_SHOTS ?? 'D:/PRFC/local_only/screens';
 const PASSWORD = 'evening review 2026';
 const VIEWPORTS = { desktop: [1440, 900], tablet: [820, 1180], phone: [390, 844] };
 const MIN_FONT_PX = 14;
 const MIN_TARGET_PX = 44;
-const API = 'http://127.0.0.1:8099';
+const API_PORT = process.env.PRFC_E2E_API_PORT ?? '8099';
+const API = `http://127.0.0.1:${API_PORT}`;
 const DB_URL = process.env.PRFC_E2E_DATABASE_URL;
 const SETUP_TOKEN = 'e2e-only-setup-token-0123456789abcdef';
 
@@ -40,13 +41,13 @@ before(async () => {
   node(['scripts/build-wasm.mjs']);
   node(['node_modules/typescript/bin/tsc', '-b']);
   node(['node_modules/vite/bin/vite.js', 'build', '--logLevel', 'warn'], { ...process.env, VITE_PRFC_API: API });
-  server = spawn(process.execPath, ['node_modules/vite/bin/vite.js', 'preview', '--host', '127.0.0.1'], { cwd: web, stdio: 'ignore' });
+  server = spawn(process.execPath, ['node_modules/vite/bin/vite.js', 'preview', '--host', '127.0.0.1', '--port', String(PORT)], { cwd: web, stdio: 'ignore' });
   await waitForServer(BASE);
   if (DB_URL) {
     execFileSync('cargo', ['build', '-q', '-p', 'prfc-server'], { cwd: root, stdio: 'inherit' });
     apiServer = spawn(join(root, 'target', 'debug', process.platform === 'win32' ? 'prfc-server.exe' : 'prfc-server'), [], {
       stdio: 'ignore',
-      env: { ...process.env, PORT: '8099', DATABASE_URL: DB_URL, PRFC_SETUP_TOKEN: SETUP_TOKEN, PRFC_WEB_ORIGIN: BASE.slice(0, -1) },
+      env: { ...process.env, PORT: API_PORT, DATABASE_URL: DB_URL, PRFC_SETUP_TOKEN: SETUP_TOKEN, PRFC_WEB_ORIGIN: BASE.slice(0, -1) },
     });
     await waitForServer(`${API}/health`);
   }
@@ -54,7 +55,7 @@ before(async () => {
   page = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
   page.on('pageerror', (e) => problems.push(`page error: ${e.message}`));
   page.on('console', (m) => m.type() === 'error' && problems.push(`console: ${m.text()}`));
-  mkdirSync(SHOTS, { recursive: true });
+  mkdirSync(`${SHOTS}/w2`, { recursive: true });
 });
 
 after(async () => {
@@ -122,11 +123,11 @@ test('first evening: set up, keep the code, write, lock, reopen', async () => {
   await page.getByLabel('I have written this code down and kept it safe.').check();
   await next.click();
 
-  await page.getByLabel('Password').fill('not my password');
+  await page.getByLabel('Password', { exact: true }).fill('not my password');
   await page.getByRole('button', { name: 'Open' }).click();
   await page.getByText('That password did not open the board.').waitFor();
   await shoot('unlock');
-  await page.getByLabel('Password').fill(PASSWORD);
+  await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
   await page.getByRole('button', { name: 'Open' }).click();
   await page.getByRole('heading', { name: 'Today', exact: true }).waitFor();
 
@@ -163,7 +164,7 @@ test('first evening: set up, keep the code, write, lock, reopen', async () => {
   // Reload: locked; the same password brings everything back.
   await page.reload();
   await page.getByRole('heading', { name: 'Open your board' }).waitFor();
-  await page.getByLabel('Password').fill(PASSWORD);
+  await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
   await page.getByRole('button', { name: 'Open' }).click();
   await page.getByText('Team standup').first().waitFor();
   assert.equal(await page.locator('.money .big').textContent(), '₹18,749.50');
@@ -205,7 +206,7 @@ test('Rule of 3: desktop, tablet and phone', async () => {
     report.push(...(await check(`${name} unlock`)));
     await shoot(`${name}-unlock`);
 
-    await page.getByLabel('Password').fill(PASSWORD);
+    await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
     await page.getByRole('button', { name: 'Open' }).click();
     await page.getByRole('heading', { name: 'Today', exact: true }).waitFor();
     report.push(...(await check(`${name} home`)));
@@ -219,6 +220,84 @@ test('Rule of 3: desktop, tablet and phone', async () => {
     await page.getByRole('button', { name: 'Lock', exact: true }).click();
   }
   assert.deepEqual(report, []);
+  assert.deepEqual(problems, []);
+});
+
+test('show password: the eye sits inside every password box, at all three sizes', async () => {
+  const ctx = await browser.newContext();
+  const p = await ctx.newPage();
+  p.on('pageerror', (e) => problems.push(`show password: ${e.message}`));
+  /** Every visible password box: its eye inside it, on top, big enough, and it works. */
+  const eyes = async (where, boxes) => {
+    for (const [name, [width, height]] of Object.entries(VIEWPORTS)) {
+      await p.setViewportSize({ width, height });
+      const found = p.locator('.password-box:visible');
+      assert.equal(await found.count(), boxes, `${name} ${where}: password boxes`);
+      for (let i = 0; i < boxes; i++) {
+        const input = found.nth(i).locator('input');
+        const eye = found.nth(i).getByRole('button');
+        await eye.scrollIntoViewIfNeeded();
+        const [b, e] = [await input.boundingBox(), await eye.boundingBox()];
+        assert.ok(e.x >= b.x && e.y >= b.y - 0.5 && e.x + e.width <= b.x + b.width + 0.5 && e.y + e.height <= b.y + b.height + 0.5, `${name} ${where}: eye outside its box`);
+        assert.ok(e.width >= MIN_TARGET_PX && e.height >= MIN_TARGET_PX, `${name} ${where}: eye too small`);
+        assert.ok(await onTop(eye), `${name} ${where}: eye covered`);
+        assert.equal(await input.getAttribute('type'), 'password', `${name} ${where}: starts hidden`);
+        await eye.click();
+        assert.equal(await input.getAttribute('type'), 'text', `${name} ${where}: shows`);
+        if (i === 0) await p.screenshot({ path: `${SHOTS}/w2/${name}-${where}.png` });
+        await eye.click();
+      }
+      assert.deepEqual(await check(`${name} ${where}`, p), []);
+    }
+  };
+  await p.goto(BASE);
+  const first = p.getByLabel('Password', { exact: true });
+  await first.fill(PASSWORD);
+  await eyes('setup', 2);
+
+  // Typing goes on where it was, and the keyboard reaches the eye.
+  await first.press('ArrowLeft');
+  await first.press('ArrowLeft');
+  await p.getByRole('button', { name: 'Show password' }).first().click();
+  await p.keyboard.type('x');
+  assert.equal(await first.inputValue(), `${PASSWORD.slice(0, -2)}x${PASSWORD.slice(-2)}`);
+  await p.keyboard.press('Tab');
+  await p.keyboard.press('Space');
+  assert.equal(await first.getAttribute('type'), 'password');
+
+  await first.fill(PASSWORD);
+  await p.getByLabel('Type it again').fill(PASSWORD);
+  await p.getByRole('button', { name: 'Create my board' }).click();
+  await p.getByLabel('I have written this code down and kept it safe.').check();
+  await p.getByRole('button', { name: 'Continue' }).click();
+  await first.fill('not my password');
+  await eyes('unlock', 1);
+  // Shown, then sent: hidden again, and hidden after locking.
+  await p.getByRole('button', { name: 'Show password' }).click();
+  await p.getByRole('button', { name: 'Open' }).click();
+  await p.getByText('That password did not open the board.').waitFor();
+  assert.equal(await first.getAttribute('type'), 'password');
+  await p.getByRole('button', { name: 'Show password' }).click();
+  await unlock(p);
+  await p.getByRole('button', { name: 'Not connected' }).click();
+  await p.getByLabel('Setup token').fill('not-a-real-token');
+  await eyes('connect', 1);
+  await p.getByRole('button', { name: 'Cancel' }).click();
+  await p.getByRole('button', { name: 'Lock', exact: true }).click();
+  await p.getByRole('heading', { name: 'Open your board' }).waitFor();
+  assert.equal(await first.getAttribute('type'), 'password');
+  await unlock(p);
+
+  await p.getByRole('button', { name: 'Your profile', exact: true }).click();
+  await p.getByRole('button', { name: 'Change password' }).click();
+  await p.getByLabel('Current password').fill(PASSWORD);
+  await eyes('change-password', 3);
+  // Left showing when the dialog closes: hidden when it opens again.
+  await p.getByRole('button', { name: 'Show password' }).first().click();
+  await p.getByRole('button', { name: 'Cancel' }).click();
+  await p.getByRole('button', { name: 'Change password' }).click();
+  assert.equal(await p.getByLabel('Current password').getAttribute('type'), 'password');
+  await ctx.close();
   assert.deepEqual(problems, []);
 });
 
@@ -294,7 +373,7 @@ test('recovery code, new password, and the decoy board', async () => {
 
   // The old password is gone; the new one works.
   await page.getByRole('button', { name: 'Lock', exact: true }).click();
-  await page.getByLabel('Password').fill(PASSWORD);
+  await page.getByLabel('Password', { exact: true }).fill(PASSWORD);
   await page.getByRole('button', { name: 'Open' }).click();
   await page.getByText('That password did not open the board.').waitFor();
   await openWith(NEW_PASSWORD);
@@ -802,7 +881,7 @@ test('export: every file is locked and the board asks first; CSV zip with names 
   await zipLockedDl.saveAs(zipLockedPath);
   const zipOpener = await ctx.newPage();
   await zipOpener.goto(`file:///${zipLockedPath.replace(/\\/g, '/')}`);
-  await zipOpener.getByLabel('Password').fill('auditor-zip-2026');
+  await zipOpener.getByLabel('Password', { exact: true }).fill('auditor-zip-2026');
   await zipOpener.getByRole('button', { name: 'Open' }).click();
   const zipLink = zipOpener.getByRole('link', { name: /^Download prfc-export-.*\.zip$/ });
   await zipLink.waitFor({ timeout: 20_000 });
@@ -863,10 +942,10 @@ test('export: every file is locked and the board asks first; CSV zip with names 
   opener.on('pageerror', (e) => problems.push(`locked file: ${e.message}`));
   await opener.goto(`file:///${lockedPath.replace(/\\/g, '/')}`);
   assert.equal(await opener.getByText('Called', { exact: false }).count(), 0, 'nothing readable before the password');
-  await opener.getByLabel('Password').fill('wrong password here');
+  await opener.getByLabel('Password', { exact: true }).fill('wrong password here');
   await opener.getByRole('button', { name: 'Open' }).click();
   await opener.getByText('That password does not open this file.').waitFor({ timeout: 20_000 });
-  await opener.getByLabel('Password').fill('auditor-only-2026');
+  await opener.getByLabel('Password', { exact: true }).fill('auditor-only-2026');
   await opener.getByRole('button', { name: 'Open' }).click();
   const link = opener.getByRole('link', { name: /^Download prfc-export-.*\.md$/ });
   await link.waitFor({ timeout: 20_000 });
@@ -1170,7 +1249,7 @@ test('uploads: bill photos, camera, a bill on a spend, a bank statement read on 
   const p2 = await ctx2.newPage();
   p2.on('pageerror', (e) => problems.push(`bills device: ${e.message}`));
   await p2.goto(BASE);
-  await p2.getByLabel('Password').fill(NEW_PASSWORD);
+  await p2.getByLabel('Password', { exact: true }).fill(NEW_PASSWORD);
   await p2.getByRole('button', { name: 'Open' }).click();
   await p2.getByRole('heading', { name: 'Today', exact: true }).waitFor();
   await p2.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Money' }).click();
@@ -1326,21 +1405,21 @@ test('recovery backup: a new browser brings the board back with a pairing code a
 /** Opens an existing board again with the test password. */
 async function unlockAgain(p) {
   await p.getByRole('heading', { name: 'Open your board' }).waitFor();
-  await p.getByLabel('Password').fill(PASSWORD);
+  await p.getByLabel('Password', { exact: true }).fill(PASSWORD);
   await p.getByRole('button', { name: 'Open' }).click();
   await p.getByRole('heading', { name: 'Today', exact: true }).waitFor();
 }
 
 async function openWith(password) {
   await page.getByRole('heading', { name: 'Open your board' }).waitFor();
-  await page.getByLabel('Password').fill(password);
+  await page.getByLabel('Password', { exact: true }).fill(password);
   await page.getByRole('button', { name: 'Open' }).click();
   await page.getByRole('heading', { name: 'Today', exact: true }).waitFor();
 }
 
 async function unlock(p) {
   await p.getByRole('heading', { name: 'Open your board' }).waitFor();
-  await p.getByLabel('Password').fill(PASSWORD);
+  await p.getByLabel('Password', { exact: true }).fill(PASSWORD);
   await p.getByRole('button', { name: 'Open' }).click();
   await p.getByRole('heading', { name: 'Today', exact: true }).waitFor();
 }

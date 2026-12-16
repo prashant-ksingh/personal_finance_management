@@ -5,6 +5,7 @@ import 'package:mobile_scanner/mobile_scanner.dart';
 
 import '../app_state.dart';
 import '../sync.dart';
+import 'common.dart' show PasswordField;
 import 'theme.dart';
 
 class _Shell extends StatelessWidget {
@@ -198,15 +199,7 @@ class _UnlockScreenState extends State<UnlockScreen> {
   Widget build(BuildContext context) => _Shell(
         title: 'Open your board',
         children: [
-          TextField(
-            controller: password,
-            obscureText: true,
-            autocorrect: false,
-            enableSuggestions: false,
-            autofocus: true,
-            decoration: const InputDecoration(labelText: 'Password'),
-            onSubmitted: (_) => _open(),
-          ),
+          PasswordField(password, autofocus: true, busy: busy, onSubmitted: (_) => _open()),
           const SizedBox(height: 14),
           FilledButton(onPressed: busy ? null : _open, child: Text(busy ? 'Opening…' : 'Open')),
           if (finger) ...[

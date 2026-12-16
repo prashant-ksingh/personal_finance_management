@@ -56,7 +56,7 @@ class _ProfilePageState extends State<ProfilePage> {
         content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           const Text('Type your board password once. It stays on this phone, locked by your fingerprint. The password always works too.', style: TextStyle(fontSize: 15)),
           const SizedBox(height: 10),
-          TextField(controller: pw, obscureText: true, autocorrect: false, enableSuggestions: false, autofocus: true, decoration: const InputDecoration(labelText: 'Password')),
+          PasswordField(pw, autofocus: true),
         ]),
         actions: [
           TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Cancel')),

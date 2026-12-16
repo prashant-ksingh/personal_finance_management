@@ -195,6 +195,74 @@ void main() {
     expect(s.unlocked, isTrue);
   });
 
+  testWidgets('unlock: the eye shows and hides the password, and it hides again once sent', (tester) async {
+    await phoneSize(tester);
+    final s = await board(tester, seed: false);
+    s.lock();
+    await settle(tester);
+    TextField box() => tester.widget<TextField>(find.byType(TextField));
+    await tester.enterText(find.byType(TextField), 'not my password');
+    box().controller!.selection = const TextSelection.collapsed(offset: 3);
+    await tester.pump();
+    expect(box().obscureText, isTrue);
+    expect(find.byTooltip('Hide password'), findsNothing);
+
+    await tester.tap(find.byTooltip('Show password'));
+    await tester.pump();
+    expect(box().obscureText, isFalse);
+    expect(box().controller!.text, 'not my password');
+    expect(box().controller!.selection.baseOffset, 3);
+    // Showing never turns on suggestions, corrections or learning by the keyboard.
+    expect([box().autocorrect, box().enableSuggestions, box().enableIMEPersonalizedLearning], [false, false, false]);
+    final eye = tester.getSize(find.ancestor(of: find.byTooltip('Hide password'), matching: find.byType(IconButton)).first);
+    expect(eye.width >= 48 && eye.height >= 48, isTrue, reason: '$eye');
+    expect(tester.getRect(find.byType(TextField)).contains(tester.getCenter(find.byTooltip('Hide password'))), isTrue);
+    await check(tester, '01-unlock-shown');
+
+    await tester.tap(find.byTooltip('Hide password'));
+    await tester.pump();
+    expect(box().obscureText, isTrue);
+
+    // Shown, then sent: hidden at once, while the board is still opening.
+    await tester.tap(find.byTooltip('Show password'));
+    await tester.pump();
+    await tester.tap(find.text('Open'));
+    await tester.pump();
+    expect(find.text('Opening…'), findsOneWidget);
+    expect(box().obscureText, isTrue);
+    await settle(tester, 600);
+    expect(find.text("That password doesn't open this board."), findsOneWidget);
+    expect(box().obscureText, isTrue);
+
+    // Opened with the password showing, then locked: hidden on the next screen.
+    await tester.enterText(find.byType(TextField), password);
+    await tester.tap(find.byTooltip('Show password'));
+    await tester.pump();
+    await tester.tap(find.text('Open'));
+    await settle(tester, 600);
+    expect(s.unlocked, isTrue);
+    s.lock();
+    await settle(tester);
+    expect(box().obscureText, isTrue);
+  });
+
+  testWidgets('turning the fingerprint on: the password box has the eye, hidden every time', (tester) async {
+    await phoneSize(tester);
+    await board(tester, seed: false, finger: FakeFingerprint());
+    await openMenu(tester, 'Profile and settings');
+    for (var i = 0; i < 2; i++) {
+      await tapIt(tester, find.byType(Switch).first);
+      final box = find.descendant(of: find.byType(AlertDialog), matching: find.byType(TextField));
+      expect(tester.widget<TextField>(box).obscureText, isTrue);
+      await tester.enterText(box, 'secret words');
+      await tester.tap(find.byTooltip('Show password'));
+      await tester.pump();
+      expect(tester.widget<TextField>(box).obscureText, isFalse);
+      await check(tester, '17-fingerprint-password');
+      await tapIt(tester, find.text('Cancel'));
+    }
+  });
+
   testWidgets('today: next up, tasks ticked and moved with undo, money, schedule', (tester) async {
     await phoneSize(tester);
     final s = await board(tester);

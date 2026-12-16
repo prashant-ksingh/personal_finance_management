@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { MIN_PASSWORD } from './Setup'
+import { PasswordInput } from './PasswordInput'
 
 export type SecurityAction = 'password' | 'decoy'
 
@@ -88,18 +89,9 @@ function PasswordDialog({ action, onClose, onSubmit }: { action: SecurityAction 
       <form className="dialog-body" onSubmit={submit} noValidate>
         <h1 id="security-dialog-title">{t.title}</h1>
         <p className="muted">{t.intro}</p>
-        <label>
-          Current password
-          <input type="password" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} />
-        </label>
-        <label>
-          {t.field}
-          <input type="password" autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} />
-        </label>
-        <label>
-          Type it again
-          <input type="password" autoComplete="new-password" value={again} onChange={(e) => setAgain(e.target.value)} />
-        </label>
+        <PasswordInput label="Current password" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} />
+        <PasswordInput label={t.field} autoComplete="new-password" value={next} onChange={(e) => setNext(e.target.value)} />
+        <PasswordInput label="Type it again" autoComplete="new-password" value={again} onChange={(e) => setAgain(e.target.value)} />
         {error && <p role="alert" className="error">{error}</p>}
         <div className="dialog-actions">
           <button type="button" className="ghost" onClick={onClose}>Cancel</button>

@@ -211,6 +211,39 @@ button {
   color: var(--text);
 }
 
+/* A password box with its eye button inside the box, at the end. */
+.password {
+  display: grid;
+  gap: 0.375rem;
+  min-width: 0;
+}
+
+.password-box {
+  position: relative;
+  display: grid;
+}
+
+.password-box input {
+  padding-right: 3.25rem;
+}
+
+/* Edge draws an eye of its own. */
+.password-box input::-ms-reveal {
+  display: none;
+}
+
+.password-box .eye {
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 48px;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+}
+
 .visually-hidden {
   position: absolute;
   width: 1px;
@@ -529,7 +562,8 @@ h3 {
   gap: 0.75rem;
 }
 
-.field-row label {
+.field-row label,
+.field-row .password {
   flex: 1 1 10rem;
 }
 

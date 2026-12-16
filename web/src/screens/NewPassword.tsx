@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { MIN_PASSWORD } from './Setup'
+import { PasswordInput } from './PasswordInput'
 
 /** After opening with the recovery code: a new password is required before the board shows. */
 export function NewPassword({ onSave }: { onSave: (password: string) => Promise<void> }) {
@@ -28,14 +29,8 @@ export function NewPassword({ onSave }: { onSave: (password: string) => Promise<
         <p className="brand">PRFC</p>
         <h1 id="new-title">Choose a new password</h1>
         <p className="muted">The recovery code opened your board. Set a new password now; your recovery code stays the same.</p>
-        <label>
-          New password
-          <input type="password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} autoFocus />
-        </label>
-        <label>
-          Type it again
-          <input type="password" autoComplete="new-password" value={again} onChange={(e) => setAgain(e.target.value)} />
-        </label>
+        <PasswordInput label="New password" autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} autoFocus />
+        <PasswordInput label="Type it again" autoComplete="new-password" value={again} onChange={(e) => setAgain(e.target.value)} />
         {error && <p role="alert" className="error">{error}</p>}
         <button className="primary" disabled={busy}>{busy ? 'Saving…' : 'Save and open'}</button>
       </form>
