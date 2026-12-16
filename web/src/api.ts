@@ -17,6 +17,11 @@ export class ApiError extends Error {
   }
 }
 
+/** No answer at all: offline, or the server is down. */
+export const NO_ANSWER = 0
+/** Something answered, but not our server: a Wi-Fi sign-in page, a wrong address. */
+export const NOT_OUR_SERVER = 1
+
 type Fetch = (url: string, init: RequestInit) => Promise<Response>
 
 const toBase64 = (b: Uint8Array) => {
@@ -28,8 +33,13 @@ const fromBase64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0
 
 async function call<T>(fetchFn: Fetch, url: string, init: RequestInit): Promise<T> {
   // No cookies are ever sent or accepted: the device token is the only login.
-  const res = await fetchFn(url, { ...init, credentials: 'omit', cache: 'no-store' })
-  const body = await res.json().catch(() => ({}))
+  const res = await fetchFn(url, { ...init, credentials: 'omit', cache: 'no-store' }).catch(() => {
+    throw new ApiError(NO_ANSWER, 'The server could not be reached.')
+  })
+  const body = await res.json().catch(() => {
+    if (res.ok) throw new ApiError(NOT_OUR_SERVER, 'Something other than the PRFC server answered.')
+    return {}
+  })
   if (!res.ok) throw new ApiError(res.status, typeof body.error === 'string' ? body.error : `server said ${res.status}`)
   return body as T
 }

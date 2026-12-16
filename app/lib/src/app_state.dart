@@ -2,6 +2,7 @@
 // vault handle; Dart only sees the records it decrypted for the screen, and drops them on lock.
 
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:uuid/uuid.dart';
@@ -150,6 +151,19 @@ class AppState extends ChangeNotifier {
   SyncState sync = SyncState.off;
   String syncError = '';
 
+  /// Records the server did not accept at the last sync; they stay on the phone.
+  int refused = 0;
+
+  /// A record was changed here and on another device; said until the owner closes it.
+  String clash = '';
+  void clashSeen() {
+    clash = '';
+    notifyListeners();
+  }
+
+  /// What is wrong with sync, in words; empty when nothing is.
+  String get syncNote => sync == SyncState.failed ? syncError : refusedNote(refused);
+
   bool get unlocked => _vault != null;
 
   Future<void> start() async {
@@ -215,6 +229,7 @@ class AppState extends ChangeNotifier {
     entries = [];
     limits = [];
     others = [];
+    clash = '';
     notifyListeners();
   }
 
@@ -267,11 +282,17 @@ class AppState extends ChangeNotifier {
   Future<void> save(Object r) async {
     final v = _vault;
     if (v == null) throw StateError('The board is locked.');
-    final (id, version) = switch (r) {
+    var (id, version) = switch (r) {
       Entry e => (e.id, e.version),
       Limit l => (l.id, l.version),
       _ => ((r as Rec).id, r.version),
     };
+    final free = await freeVersion(store, id, version);
+    if (_vault != v) throw StateError('The board is locked.');
+    if (free != version) {
+      version = free;
+      r = _atVersion(r, id, free);
+    }
     final env = v.sealRecord(recordId: id, version: BigInt.from(version), plaintext: encodeAny(r));
     await store.add(StoredRecord(id, version, env));
     if (r is Entry) {
@@ -286,6 +307,13 @@ class AppState extends ChangeNotifier {
     unawaited(syncNow());
   }
 
+  Object _atVersion(Object r, String id, int version) => switch (decode(utf8.encode(jsonEncode({...jsonDecode(utf8.decode(encodeAny(r))) as Map<String, Object?>, 'version': version})), id, version)) {
+        EntryRecord(:final entry) => entry,
+        LimitRecord(:final limit) => limit,
+        OtherRecord(:final rec) => rec,
+        null => throw StateError('That could not be saved.'),
+      };
+
   String newId() => const Uuid().v4();
 
   Future<void>? _running;
@@ -295,17 +323,32 @@ class AppState extends ChangeNotifier {
 
   Future<void> _sync() async {
     final link = _link;
-    if (link == null) return;
+    final v = _vault;
+    if (link == null || v == null) return;
     sync = SyncState.syncing;
     notifyListeners();
     try {
-      final res = await syncOnce(store, _api(link));
+      Vault open() => identical(_vault, v) ? v : throw StateError('The board is locked.');
+      final keys = Keys(open: (r) {
+        final vault = open();
+        try {
+          return jsonDecode(utf8.decode(vault.openRecord(recordId: r.id, version: BigInt.from(r.version), envelope: r.envelope))) as Map<String, Object?>;
+        } catch (_) {
+          return null; // the other board's
+        }
+      }, seal: (m) {
+        final (id, version) = (m['id'] as String, m['version'] as int);
+        return StoredRecord(id, version, open().sealRecord(recordId: id, version: BigInt.from(version), plaintext: utf8.encode(jsonEncode(m))));
+      });
+      final res = await syncOnce(store, _api(link), keys: keys);
+      if (res.clashes.isNotEmpty && identical(_vault, v)) clash = clashNote(res.clashes);
       sync = SyncState.idle;
       syncError = '';
-      if (res.pulled.isNotEmpty && unlocked) await _load();
+      refused = res.refused;
+      if ((res.pulled.isNotEmpty || res.resaved > 0) && unlocked) await _load();
     } catch (e) {
       sync = SyncState.failed;
-      syncError = e is ApiError && e.status == 401 ? 'This phone was removed from the board.' : 'Could not reach the server. Saved on the phone; it will sync later.';
+      syncError = syncProblem(e);
     }
     notifyListeners();
   }

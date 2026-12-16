@@ -25,6 +25,9 @@ interface Props {
   onView: (v: View) => void
   now: Date
   sync: SyncStatus
+  syncNote: string
+  clashNote: string
+  onClashSeen: () => void
   onSync: () => void
   onConnect: (setupToken: string, name: string) => Promise<void>
   onLock: () => void
@@ -37,7 +40,7 @@ interface Props {
 const FOLD_KEY = 'prfc.menu.folded'
 
 /** The frame around every section of an open board: left menu, top bar, section tabs, server link. */
-export function Shell({ view, onView, now, sync, onSync, onConnect, onLock, name, badges, onQuick, children }: Props) {
+export function Shell({ view, onView, now, sync, syncNote, clashNote, onClashSeen, onSync, onConnect, onLock, name, badges, onQuick, children }: Props) {
   const [connecting, setConnecting] = useState(false)
   const [folded, setFolded] = useState(() => localStorage.getItem(FOLD_KEY) === '1')
   const [drawer, setDrawer] = useState(false)
@@ -130,6 +133,13 @@ export function Shell({ view, onView, now, sync, onSync, onConnect, onLock, name
             </button>
           ))}
         </nav>
+        {syncNote && <p className="sync-note" role="status">{syncNote}</p>}
+        {clashNote && (
+          <div className="sync-note clash" role="status">
+            <span>{clashNote}</span>
+            <button className="ghost" onClick={onClashSeen}>OK</button>
+          </div>
+        )}
         <ConnectDialog open={connecting} onClose={() => setConnecting(false)} onConnect={onConnect} />
         {children}
       </div>

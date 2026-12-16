@@ -179,7 +179,7 @@ class _ProfilePageState extends State<ProfilePage> {
             lead: const Icon(Icons.sync),
             title: 'Sync now',
             sub: switch (s.sync) {
-              SyncState.idle => 'Synced',
+              SyncState.idle => s.refused > 0 ? s.syncNote : 'Synced',
               SyncState.syncing => 'Syncing…',
               SyncState.failed => s.syncError,
               SyncState.off => 'Not linked',

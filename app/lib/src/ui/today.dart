@@ -45,8 +45,13 @@ class TodayPage extends StatelessWidget {
       child: ListView(
         padding: const EdgeInsets.fromLTRB(14, 4, 14, 24),
         children: [
-          if (s.sync == SyncState.failed)
-            Panel(color: p.redSoft, children: [Text(s.syncError, style: TextStyle(color: p.red, fontSize: 15, fontWeight: FontWeight.w600))]),
+          if (s.clash.isNotEmpty)
+            Panel(children: [
+              Text(s.clash, style: TextStyle(color: p.text, fontSize: 15, fontWeight: FontWeight.w600)),
+              Align(alignment: Alignment.centerRight, child: TextButton(onPressed: s.clashSeen, child: const Text('OK'))),
+            ]),
+          if (s.syncNote.isNotEmpty)
+            Panel(color: p.redSoft, children: [Text(s.syncNote, style: TextStyle(color: p.red, fontSize: 15, fontWeight: FontWeight.w600))]),
           PageTitle(hello.title, sub: hello.line, kicker: '${weekdays[now.weekday - 1]}, ${now.day} ${months[now.month - 1]}'),
           Wrap(spacing: 8, runSpacing: 8, children: [
             if (reviewOpen) QuickButton(now.hour >= 20 ? 'Evening review now' : 'Evening review at 21:00', strong: now.hour >= 20, onPressed: () => go(AppTab.reviews)),

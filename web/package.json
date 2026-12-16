@@ -9,6 +9,7 @@
     "build": "npm run wasm && tsc -b && vite build",
     "test": "npm run wasm && vitest run",
     "e2e": "node --test e2e/app.e2e.mjs",
+    "e2e:phone": "node --test e2e/roundtrip.e2e.mjs",
     "lint": "eslint .",
     "preview": "vite preview"
   },

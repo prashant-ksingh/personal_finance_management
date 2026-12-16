@@ -14,6 +14,8 @@ export interface RecordStore {
   /** A record from the server: stored if new (true), never queued to send back. */
   addPulled(r: StoredRecord): Promise<boolean>;
   all(): Promise<StoredRecord[]>;
+  /** Every stored version of one record, newest first. */
+  versions(id: string): Promise<StoredRecord[]>;
   /** Records still waiting to be sent, oldest first. */
   pending(limit: number): Promise<StoredRecord[]>;
   markPushed(rs: Pick<StoredRecord, 'id' | 'version'>[]): Promise<void>;
@@ -43,6 +45,10 @@ export class MemoryStore implements RecordStore {
 
   async all(): Promise<StoredRecord[]> {
     return [...this.#rows.values()];
+  }
+
+  async versions(id: string): Promise<StoredRecord[]> {
+    return [...this.#rows.values()].filter((r) => r.id === id).sort((a, b) => b.version - a.version);
   }
 
   async pending(limit: number): Promise<StoredRecord[]> {
@@ -112,6 +118,8 @@ export function openIdbStore(name = DB_NAME): Promise<RecordStore> {
             t.onabort = () => fail(t.error);
           }),
         all: () => transact(db, RECORDS, 'readonly', (t) => t.objectStore(RECORDS).getAll() as IDBRequest<StoredRecord[]>),
+        versions: (id) =>
+          transact(db, RECORDS, 'readonly', (t) => t.objectStore(RECORDS).getAll(IDBKeyRange.bound([id, 0], [id, Infinity])) as IDBRequest<StoredRecord[]>).then((rs) => rs.reverse()),
         pending: (limit) =>
           new Promise((done, fail) => {
             const t = db.transaction([PENDING, RECORDS], 'readonly');

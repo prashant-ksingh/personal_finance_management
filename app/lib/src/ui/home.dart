@@ -200,7 +200,7 @@ class SyncDot extends StatelessWidget {
     final (label, color) = switch (state.sync) {
       SyncState.syncing => ('Syncing', p.muted),
       SyncState.failed => ('Not synced: ${state.syncError}', p.red),
-      SyncState.idle => ('Synced', p.green),
+      SyncState.idle => state.refused > 0 ? (state.syncNote, p.red) : ('Synced', p.green),
       SyncState.off => ('Not linked', p.muted),
     };
     return Tooltip(

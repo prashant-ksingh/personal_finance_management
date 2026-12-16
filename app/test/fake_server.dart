@@ -10,12 +10,25 @@ class FakeServer {
   final auth = <String?>[];
   int pageCap = 1000;
 
+  /// Like the real server: one bad record refuses the whole push, with this status.
+  bool Function(String id) refuse = (_) => false;
+  int refuseWith = 422;
+
+  /// Answers everything with this instead: a server in trouble, or a Wi-Fi sign-in page.
+  http.Response? instead;
+
+  /// No answer at all: the device is offline.
+  bool down = false;
+
   http.Client client() => MockClient((req) async {
         auth.add(req.headers['authorization']);
+        if (down) throw http.ClientException('offline');
+        if (instead != null) return instead!;
         if (req.method == 'POST' && req.url.path == '/records') {
           final body = jsonDecode(req.body) as Map<String, Object?>;
           final list = (body['records'] as List).cast<Map<String, Object?>>();
           pushes.add(list.length);
+          if (list.any((r) => refuse(r['id'] as String))) return http.Response(jsonEncode({'error': 'secret detail'}), refuseWith);
           var accepted = 0;
           for (final r in list) {
             if (rows.any((x) => x.$2 == r['id'] && x.$3 == r['version'])) continue;

@@ -9,7 +9,7 @@ import type { HealthLog, HealthTarget } from './health'
 import { eveningDue, inReview, type Review } from './reviews'
 import { latestVersions, newEntry, type Entry, type NewEntry } from './records'
 import { headerStore, openIdbStore, type RecordStore } from './store'
-import { syncOnce } from './sync'
+import { clashNote, refusedNote, syncOnce, syncProblem, withFreeVersion, type Keys } from './sync'
 import { createVault, headerBackup, headerBackupId, loadCrypto, openHeaderBackup, OpenVault } from './vault'
 import { type SyncStatus } from './screens/Connect'
 import { Bylaws } from './screens/Bylaws'
@@ -77,6 +77,10 @@ export default function App() {
   const store = useRef<RecordStore | null>(null)
   const [link, setLink] = useState<ServerLink | null>(() => linkStore.get())
   const [sync, setSync] = useState<SyncStatus>(() => (linkStore.get() ? { state: 'busy' } : { state: 'off' }))
+  /** What went wrong at the last sync, in words; it stays up while the next one runs. */
+  const [syncNote, setSyncNote] = useState('')
+  /** A record was changed here and on another device; said once, until the owner closes it. */
+  const [clash, setClash] = useState('')
   const syncing = useRef(false)
   const soon = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
 
@@ -102,6 +106,7 @@ export default function App() {
     setRecords([])
     setView('home')
     setQuickSpend(0)
+    setClash('')
     setPhase((p) => (p.name === 'open' || p.name === 'newPassword' ? { name: 'locked' } : p))
   }, [])
 
@@ -112,12 +117,20 @@ export default function App() {
     syncing.current = true
     setSync({ state: 'busy' })
     try {
-      const { pulled } = await syncOnce(store.current, httpApi(link.base, link.token))
-      const fresh = pulled.map((r) => v.open(r)).filter((r): r is BoardRecord => r !== null)
+      const open = () => {
+        if (vault.current !== v) throw new Error('the board is locked')
+        return v
+      }
+      const keys: Keys = { open: (r) => open().open(r), seal: (r) => open().seal(r) }
+      const { pulled, refused, resaved, clashes } = await syncOnce(store.current, httpApi(link.base, link.token), keys)
+      const fresh = [...pulled.map((r) => v.open(r)).filter((r): r is BoardRecord => r !== null), ...resaved]
+      if (clashes.length && vault.current === v) setClash(clashNote(clashes))
       if (fresh.length && vault.current === v) setRecords((xs) => [...xs, ...fresh])
       setSync({ state: 'done', at: new Date() })
+      setSyncNote(refusedNote(refused))
     } catch (e) {
       setSync({ state: 'failed', removed: e instanceof ApiError && e.status === 401 })
+      if (vault.current === v) setSyncNote(syncProblem(e))
     } finally {
       syncing.current = false
     }
@@ -283,8 +296,9 @@ export default function App() {
   async function save(r: BoardRecord) {
     const v = vault.current
     if (!v || !store.current) throw new Error('the board is locked')
-    await store.current.add(v.seal(r))
-    setRecords((xs) => [...xs, r])
+    const free = await withFreeVersion(store.current, r)
+    await store.current.add(v.seal(free))
+    setRecords((xs) => [...xs, free])
     clearTimeout(soon.current)
     soon.current = setTimeout(() => void runSync(), SYNC_AFTER_WRITE_MS)
   }
@@ -378,6 +392,9 @@ export default function App() {
           onView={goTo}
           now={now}
           sync={linked}
+          syncNote={link ? syncNote : ''}
+          clashNote={clash}
+          onClashSeen={() => setClash('')}
           onSync={() => void runSync()}
           onConnect={connect}
           onLock={lock}
