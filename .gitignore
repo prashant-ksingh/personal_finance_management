@@ -21,3 +21,6 @@ target/
 *.env
 # Generated WebAssembly package (rebuilt from source)
 crates/prfc-crypto-wasm/pkg/
+
+# Local work output: APKs, screenshots, test server settings and passwords, downloads (owner 2026-12-17). Never committed.
+/local_only/
