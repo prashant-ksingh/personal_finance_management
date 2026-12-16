@@ -2,7 +2,9 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:prfc_app/src/app_state.dart';
+import 'package:prfc_app/src/autolock.dart';
 import 'package:prfc_app/src/db_store.dart';
+import 'package:prfc_app/src/device_settings.dart';
 import 'package:prfc_app/src/fingerprint.dart';
 import 'package:prfc_app/src/reminders.dart';
 import 'package:prfc_app/src/rust/frb_generated.dart';
@@ -16,14 +18,14 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await RustLib.init();
   final reminders = PhoneReminders();
-  final state = AppState(store: await DbStore.open(), reminders: reminders, fingerprint: PhoneFingerprint());
+  final state = AppState(store: await DbStore.open(), reminders: reminders, fingerprint: PhoneFingerprint(), settings: FileSettings());
   await state.start();
   runApp(PrfcApp(state: state));
   unawaited(reminders.init());
 }
 
-/// Locks when the app goes to the background and after 5 minutes without a touch.
-const idleLock = Duration(minutes: 5);
+/// The default lock time. The owner picks his own in Profile (autolock.dart, 2026-12-17).
+const idleLock = Duration(minutes: defaultLockMinutes);
 
 class PrfcApp extends StatefulWidget {
   const PrfcApp({super.key, required this.state});
@@ -33,7 +35,7 @@ class PrfcApp extends StatefulWidget {
 }
 
 class _PrfcAppState extends State<PrfcApp> with WidgetsBindingObserver {
-  Timer? _idle;
+  late final AutoLock _auto = AutoLock(lock: widget.state.lock, minutes: widget.state.lockMinutes);
   final _nav = GlobalKey<NavigatorState>();
   bool _wasUnlocked = false;
 
@@ -49,26 +51,36 @@ class _PrfcAppState extends State<PrfcApp> with WidgetsBindingObserver {
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
     widget.state.removeListener(_changed);
-    _idle?.cancel();
+    _auto.stop();
     super.dispose();
   }
 
+  // Leaving the app no longer locks at once: the chosen time counts, like a screen lock.
+  // With "0 minutes" it still locks on leaving; with "Never" it does not lock by itself.
   @override
   void didChangeAppLifecycleState(AppLifecycleState s) {
-    if (s == AppLifecycleState.paused || s == AppLifecycleState.hidden) widget.state.lock();
+    if (!widget.state.unlocked) return;
+    if (s == AppLifecycleState.paused || s == AppLifecycleState.hidden) _auto.away();
+    if (s == AppLifecycleState.resumed) _auto.back();
   }
 
   void _changed() {
     final unlocked = widget.state.unlocked;
     // On lock, close every screen, sheet and dialog over the board: nothing stays on screen.
     if (_wasUnlocked && !unlocked) _nav.currentState?.popUntil((r) => r.isFirst);
+    final opened = unlocked && !_wasUnlocked;
     _wasUnlocked = unlocked;
-    _touch();
+    if (widget.state.lockMinutes != _auto.minutes) {
+      _auto.minutes = widget.state.lockMinutes; // a new choice starts its full time now
+    } else if (opened) {
+      _touch();
+    }
+    if (!unlocked) _auto.stop();
   }
 
+  /// Every touch gives a fresh full time.
   void _touch() {
-    _idle?.cancel();
-    if (widget.state.unlocked) _idle = Timer(idleLock, widget.state.lock);
+    if (widget.state.unlocked) _auto.used();
   }
 
   @override

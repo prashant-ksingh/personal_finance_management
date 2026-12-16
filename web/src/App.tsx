@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ApiError, completePairing, httpApi, linkStore, pairingQrText, SERVER, setupFirstDevice, startPairing, type ServerLink } from './api'
-import { watchForLock } from './lock'
+import { lockMinutes, watchForLock, type LockChoice } from './lock'
 import { inForce, latest, type BoardRecord, type Bylaw, type Decision, type Point } from './decisions'
 import type { Limit } from './finance'
 import type { Project } from './projects'
@@ -71,6 +71,8 @@ export default function App() {
   // Plain on purpose, like the server link: whether this browser made the recovery backup.
   const [backupMade, setBackupMade] = useState(() => localStorage.getItem(BACKUP_KEY) === '1')
   const [now, setNow] = useState(() => new Date())
+  // How long the board stays open without use; a setting of this device (Profile, Security).
+  const [lockAfter, setLockAfter] = useState<LockChoice>(() => lockMinutes.get())
   const vault = useRef<OpenVault | null>(null)
   const store = useRef<RecordStore | null>(null)
   const [link, setLink] = useState<ServerLink | null>(() => linkStore.get())
@@ -124,7 +126,7 @@ export default function App() {
   // Whenever a vault is open (the board, or choosing a new password after recovery).
   useEffect(() => {
     if (phase.name !== 'open' && phase.name !== 'newPassword') return
-    const stop = watchForLock(lock, { win: window, doc: document })
+    const stop = watchForLock(lock, { win: window, doc: document, idleMs: lockAfter === null ? null : lockAfter * 60_000 })
     const clock = setInterval(() => setNow(new Date()), 60_000)
     void runSync()
     const every = setInterval(() => void runSync(), SYNC_EVERY_MS)
@@ -134,7 +136,7 @@ export default function App() {
       clearInterval(every)
       clearTimeout(soon.current)
     }
-  }, [phase.name, lock, runSync])
+  }, [phase.name, lock, runSync, lockAfter])
 
   async function create(password: string) {
     await paint()
@@ -398,6 +400,8 @@ export default function App() {
               onSave={saveProfile}
               onSecurity={changeSecurity}
               onLock={lock}
+              lockAfter={lockAfter}
+              onLockAfter={(m) => { lockMinutes.set(m); setLockAfter(m) }}
               backupMade={backupMade}
               onBackup={makeBackup}
               onPair={link ? pair : undefined}

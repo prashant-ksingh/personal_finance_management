@@ -168,16 +168,31 @@ test('first evening: set up, keep the code, write, lock, reopen', async () => {
   await page.getByText('Team standup').first().waitFor();
   assert.equal(await page.locator('.money .big').textContent(), '₹18,749.50');
 
-  // Hidden page (screen lock, minimise, other tab) closes the board.
-  await page.evaluate(() => {
-    Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });
+  // Lock time (owner, 2026-12-17): 5 minutes by default, so a hidden page (other window, tab)
+  // stays open; with "At once when I leave" chosen in Profile, hiding closes the board.
+  const setVisibility = (state) => page.evaluate((s) => {
+    Object.defineProperty(document, 'visibilityState', { value: s, configurable: true });
     document.dispatchEvent(new Event('visibilitychange'));
-  });
+  }, state);
+  await setVisibility('hidden');
+  await setVisibility('visible');
+  await page.getByText('Team standup').first().waitFor();
+  assert.equal(await page.getByRole('heading', { name: 'Open your board' }).count(), 0, 'default 5 minutes: switching away does not lock');
+  await page.getByRole('button', { name: 'Your profile', exact: true }).click();
+  const lockAfter = page.getByLabel('Lock this device after');
+  assert.equal(await lockAfter.inputValue(), '5');
+  assert.deepEqual(await lockAfter.locator('option').allTextContents(),
+    ['At once when I leave', '3 minutes', '5 minutes', '10 minutes', '15 minutes', '30 minutes', '1 hour', 'Never']);
+  await lockAfter.selectOption({ label: 'At once when I leave' });
+  await page.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Today' }).click();
+  await page.getByText('Team standup').first().waitFor();
+  await setVisibility('hidden');
   await page.getByRole('heading', { name: 'Open your board' }).waitFor();
   assert.equal(await page.getByText('Team standup').count(), 0, 'nothing of the board stays on screen');
   await page.evaluate(() => {
     Object.defineProperty(document, 'visibilityState', { value: 'visible', configurable: true });
   });
+  await page.evaluate(() => localStorage.setItem('prfc.lockMinutes', '5')); // back to the default for the tests below
 
   assert.deepEqual(problems, []);
 });

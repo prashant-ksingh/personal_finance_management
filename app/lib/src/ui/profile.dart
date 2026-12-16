@@ -5,6 +5,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../app_state.dart';
+import '../autolock.dart';
 import '../model.dart';
 import '../tasks.dart';
 import 'common.dart';
@@ -152,7 +153,25 @@ class _ProfilePageState extends State<ProfilePage> {
             sub: !fingerHere ? 'No fingerprint set up on this phone' : (finger == true ? 'On · the password works too' : 'Off'),
             trailing: Switch(value: finger == true, onChanged: fingerHere && finger != null ? _toggleFinger : null),
           ),
-          Line(lead: const Icon(Icons.timer_outlined), title: 'Locks by itself', sub: 'After 5 minutes untouched, and when you leave the app'),
+          Line(
+            lead: const Icon(Icons.timer_outlined),
+            title: 'Lock after',
+            sub: switch (s.lockMinutes) {
+              null => 'Never · stays open until you lock it',
+              0 => 'At once when you leave the app',
+              final m => '${lockChoiceLabel(m)} untouched · every touch starts it again',
+            },
+            semantic: 'Lock after: ${lockChoiceLabel(s.lockMinutes)}. Change',
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () async {
+              // Keys as text: "never" must differ from closing the sheet (null).
+              final v = await pickOne<String>(context,
+                  title: 'Lock this phone after',
+                  current: encodeLockMinutes(s.lockMinutes),
+                  options: [for (final m in lockChoices) (encodeLockMinutes(m), lockChoiceLabel(m), null)]);
+              if (v != null) await s.setLockMinutes(parseLockMinutes(v));
+            },
+          ),
           Line(lead: const Icon(Icons.lock_outline), title: 'Lock now', onTap: s.lock, trailing: const Icon(Icons.chevron_right), divider: false),
         ]),
         _group('This phone', [

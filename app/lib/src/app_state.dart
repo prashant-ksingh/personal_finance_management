@@ -6,6 +6,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:uuid/uuid.dart';
 
+import 'autolock.dart';
 import 'board.dart';
 import 'model.dart';
 import 'rust/api/crypto.dart';
@@ -17,6 +18,20 @@ abstract class PhoneStore implements RecordStore {
   Future<void> setHeader(Uint8List h);
   Future<ServerLink?> link();
   Future<void> setLink(ServerLink l);
+}
+
+/// Small settings of this phone (not records of the board), such as the lock time.
+abstract class DeviceSettings {
+  Future<String?> read(String key);
+  Future<void> write(String key, String value);
+}
+
+class MemorySettings implements DeviceSettings {
+  final _kept = <String, String>{};
+  @override
+  Future<String?> read(String key) async => _kept[key];
+  @override
+  Future<void> write(String key, String value) async => _kept[key] = value;
 }
 
 /// Schedules the reminders; the phone uses local notifications, tests use a list.
@@ -55,10 +70,12 @@ class AppState extends ChangeNotifier {
     Pairer? pair,
     DateTime Function()? clock,
     this.fingerprint,
+    DeviceSettings? settings,
   })  : _open = openVault ?? ((h, p) => Vault.unlock(header: h, password: p)),
         _api = api ?? ((l) => Api(l.base, l.token)),
         _pair = pair ?? ((b, c, n) => completePairing(b, c, n)),
-        clock = clock ?? DateTime.now;
+        clock = clock ?? DateTime.now,
+        settings = settings ?? MemorySettings();
 
   final PhoneStore store;
   final Reminders reminders;
@@ -67,6 +84,16 @@ class AppState extends ChangeNotifier {
   final Pairer _pair;
   final DateTime Function() clock;
   final FingerprintKey? fingerprint;
+  final DeviceSettings settings;
+
+  /// Minutes without a touch before the board locks; null = never. A setting of this phone.
+  int? lockMinutes = defaultLockMinutes;
+
+  Future<void> setLockMinutes(int? m) async {
+    lockMinutes = m;
+    await settings.write('lock_minutes', encodeLockMinutes(m));
+    notifyListeners();
+  }
 
   /// The fingerprint can open the board on this phone now.
   Future<bool> fingerprintReady() async {
@@ -126,6 +153,7 @@ class AppState extends ChangeNotifier {
   bool get unlocked => _vault != null;
 
   Future<void> start() async {
+    lockMinutes = parseLockMinutes(await settings.read('lock_minutes'));
     _link = await store.link();
     paired = (await store.header()) != null && _link != null;
     ready = true;

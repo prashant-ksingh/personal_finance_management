@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import QRCode from 'qrcode'
 import { initials, type Profile as ProfileRecord, type Theme } from '../profile'
-import { IDLE_MS } from '../lock'
+import { LOCK_CHOICES, lockChoiceLabel, type LockChoice } from '../lock'
 import { SecurityCard, type SecurityAction } from './Security'
 import type { SyncStatus } from './Connect'
 
@@ -14,6 +14,9 @@ interface Props {
   onSave: (patch: Partial<Pick<ProfileRecord, 'name' | 'theme' | 'hideNames'>>) => Promise<void>
   onSecurity: (action: SecurityAction, current: string, next: string) => Promise<void>
   onLock: () => void
+  /** Minutes without use before this device locks the board; null = never. */
+  lockAfter: LockChoice
+  onLockAfter: (m: LockChoice) => void
   /** Whether this browser made the recovery backup (option C). */
   backupMade?: boolean
   onBackup?: (code: string) => Promise<void>
@@ -34,7 +37,7 @@ function Row({ icon, title, sub, children }: { icon: string; title: ReactNode; s
 }
 
 /** The owner's profile, laid out like other apps: a header with photo and name, then grouped settings. */
-export function Profile({ profile, since, stats, sync, onSave, onSecurity, onLock, backupMade = false, onBackup, onPair }: Props) {
+export function Profile({ profile, since, stats, sync, onSave, onSecurity, onLock, lockAfter, onLockAfter, backupMade = false, onBackup, onPair }: Props) {
   const [code, setCode] = useState('')
   const [pairing, setPairing] = useState<{ code: string; seconds: number; qr?: string } | null>(null)
   const [qrImg, setQrImg] = useState('')
@@ -106,7 +109,19 @@ export function Profile({ profile, since, stats, sync, onSave, onSecurity, onLoc
           <h2 className="sgh" id="sec-title">Security</h2>
           <div className="scard">
             <ul className="slist">
-              <Row icon="⏱️" title="Locks by itself" sub={`After ${IDLE_MS / 60_000} minutes without use, or when the page is hidden.`} />
+              <li className="srow">
+                <span className="sic" aria-hidden="true">⏱️</span>
+                <label className="stx">Lock this device after
+                  <select value={lockAfter === null ? 'never' : String(lockAfter)} onChange={(e) => onLockAfter(e.target.value === 'never' ? null : (Number(e.target.value) as LockChoice))}>
+                    {LOCK_CHOICES.map((m) => <option key={String(m)} value={m === null ? 'never' : String(m)}>{lockChoiceLabel(m)}</option>)}
+                  </select>
+                  <span className="muted">{lockAfter === null
+                    ? 'The board stays open until you lock it or close the page. Anyone at this computer can read it.'
+                    : lockAfter === 0
+                      ? 'Locks as soon as you switch to another window or tab, and when the page closes.'
+                      : `Locks after ${lockChoiceLabel(lockAfter)} without use. Time spent in other windows counts. Closing the page always locks.`}</span>
+                </label>
+              </li>
               <Row icon="📄" title="Recovery code" sub="Kept on paper. It opens the board if the password is lost." />
               {onBackup && (
                 <Row icon="🛟" title="Recovery backup" sub={backupMade ? 'Made. A new browser can bring the board back with the recovery code and a pairing code.' : 'Not made on this browser yet. Type the recovery code to make it; the server keeps it locked with a key only that code gives.'}>
