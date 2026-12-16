@@ -1454,6 +1454,229 @@ test('greetings fit the hour; a long name wraps at all three sizes', async () =>
   assert.deepEqual(problems, []);
 });
 
+test('every kind of record syncs; a second browser reads it; trouble is said in words', { skip: !DB_URL && 'PRFC_E2E_DATABASE_URL not set' }, async () => {
+  const { token } = await page.evaluate(() => JSON.parse(localStorage.getItem('prfc.server.v1')));
+  const pairNew = async (name) => {
+    const { code } = await apiCall('/pair/start', token);
+    const d = await apiCall('/pair/complete', null, { code, name });
+    return JSON.stringify({ base: API, token: d.token, deviceId: d.device_id });
+  };
+  const section = (p, name) => p.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name, exact: true }).click();
+  const waiting = (p) => p.evaluate(() => new Promise((res, rej) => {
+    const r = indexedDB.open('prfc');
+    r.onerror = () => rej(r.error);
+    r.onsuccess = () => {
+      const q = r.result.transaction('pending').objectStore('pending').count();
+      q.onsuccess = () => { r.result.close(); res(q.result); };
+    };
+  }));
+  const rename = async (p, name) => {
+    await section(p, 'Today'); // the "Name saved." of an earlier change goes
+    await p.getByRole('button', { name: 'Your profile', exact: true }).click();
+    await p.getByLabel('Name on the board').fill(name);
+    await p.getByRole('button', { name: 'Save name' }).click();
+    await p.getByText('Name saved.').waitFor();
+  };
+  const threeSizes = async (p, what, note) => {
+    for (const [name, [width, height]] of Object.entries(VIEWPORTS)) {
+      await p.setViewportSize({ width, height });
+      await p.evaluate(() => window.scrollTo(0, 0));
+      assert.ok(await note.isVisible(), `${name}: ${what} shows`);
+      assert.deepEqual(await check(`${name} ${what}`, p), []);
+      await p.screenshot({ path: `${SHOTS}/w3/${name}-${what.replaceAll(' ', '-')}.png` });
+    }
+    await p.setViewportSize({ width: 1440, height: 900 });
+  };
+  mkdirSync(`${SHOTS}/w3`, { recursive: true });
+
+  // The first browser: one of every kind, through the screens.
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  await ctx.clock.install({ time: new Date('2026-12-17T20:00:00') });
+  const p = await freshBoard(ctx);
+  await p.evaluate((l) => localStorage.setItem('prfc.server.v1', l), await pairNew('First'));
+  await p.reload();
+  await unlock(p);
+  await p.getByLabel('Monthly budget (₹)').fill('20,000');
+  await p.getByRole('button', { name: 'Set budget' }).click();
+  await add({ text: 'A thought', area: 'both', kind: 'note' }, p);
+  await add({ text: 'Send the invoice', area: 'professional', kind: 'task' }, p);
+  await add({ text: 'Standup', area: 'professional', kind: 'schedule', time: '09:30' }, p);
+  await add({ text: 'Lunch', area: 'personal', kind: 'spend', amount: '250', category: 'food', necessary: 'yes' }, p);
+  await section(p, 'Money');
+  await p.getByLabel('Limit for').selectOption('food');
+  await p.getByLabel('Per month (₹)').fill('500');
+  await p.getByRole('button', { name: 'Set limit' }).click();
+  await p.getByRole('cell', { name: '₹500', exact: true }).waitFor();
+  await section(p, 'People');
+  await p.getByLabel('Name', { exact: true }).fill('Ravi');
+  await p.getByRole('button', { name: 'Add person' }).click();
+  const ravi = p.getByRole('article', { name: 'Ravi' });
+  await ravi.getByRole('button', { name: '📞 Called' }).click();
+  await ravi.getByText(/contacted today/).waitFor();
+  await ravi.getByRole('button', { name: '₹ History and limit ›' }).click();
+  await p.getByRole('button', { name: '＋ I got' }).click();
+  await p.getByLabel('Amount (₹)').fill('400');
+  await p.getByLabel('What for').fill('Paid back');
+  await p.getByRole('button', { name: 'Save', exact: true }).last().click();
+  await p.getByText('Got ₹400 · saved').waitFor();
+  await section(p, 'Decisions');
+  await p.getByLabel('What was decided').fill('No lending this month');
+  await p.getByRole('button', { name: 'Record decision' }).click();
+  const lending = p.getByRole('article', { name: 'No lending this month' });
+  await lending.getByLabel('Add a point for the evening discussion').fill('Asked again today');
+  await lending.getByRole('button', { name: 'Add point' }).click();
+  await lending.getByText('Asked again today').waitFor();
+  await section(p, 'Bylaws');
+  await p.getByLabel('Bylaw 1 — title').fill('Savings first');
+  await p.getByLabel('Text', { exact: true }).fill('Save 20% of income first.');
+  await p.getByRole('button', { name: 'Adopt bylaw 1' }).click();
+  await p.getByRole('heading', { name: 'Savings first' }).waitFor();
+  await section(p, 'Projects');
+  await p.getByLabel('Name', { exact: true }).fill('New kitchen');
+  await p.getByLabel('Start', { exact: true }).fill('2026-12-13');
+  await p.getByLabel('Due', { exact: true }).fill('2026-12-23');
+  await p.getByRole('button', { name: 'Add project' }).click();
+  await p.getByRole('article', { name: 'New kitchen' }).waitFor();
+  await section(p, 'Health');
+  await p.getByLabel(/^What/).selectOption('weight');
+  await p.getByLabel(/^Amount \(/).fill('78.4');
+  await p.getByRole('button', { name: 'Log it' }).click();
+  await p.locator('.spends').getByText('78.4 kg', { exact: true }).waitFor();
+  await p.getByLabel(/^Target/).selectOption('workouts');
+  await p.getByLabel('Amount', { exact: true }).fill('3');
+  await p.getByRole('button', { name: 'Set target' }).click();
+  await p.getByText('Workouts: 0 of 3 this week.').waitFor();
+  await section(p, 'Reviews');
+  await p.getByRole('article', { name: 'Evening review' }).getByRole('button', { name: 'Start evening review' }).click();
+  await rename(p, 'Prashant');
+
+  // All of it went up; the server refused nothing.
+  await waitUntil(async () => (await waiting(p)) === 0);
+  await p.getByRole('button', { name: /^Synced \d\d:\d\d$/ }).waitFor();
+  assert.equal(await p.locator('.sync-note').count(), 0);
+
+  // The second browser reads each of them.
+  const header = await p.evaluate(() => localStorage.getItem('prfc.vault.header.v1'));
+  const ctx2 = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  await ctx2.clock.install({ time: new Date('2026-12-17T20:10:00') });
+  await ctx2.addInitScript(([h, l]) => {
+    if (!localStorage.getItem('prfc.vault.header.v1')) {
+      localStorage.setItem('prfc.vault.header.v1', h);
+      localStorage.setItem('prfc.server.v1', l);
+    }
+  }, [header, await pairNew('Second')]);
+  const p2 = await ctx2.newPage();
+  p2.on('pageerror', (e) => problems.push(`every kind: ${e.message}`));
+  await p2.goto(BASE);
+  await unlock(p2);
+  for (const t of ['A thought', 'Send the invoice', 'Standup', 'Lunch']) await p2.locator('.columns').getByText(t, { exact: true }).first().waitFor();
+  assert.equal(await p2.locator('.money .big').textContent(), '₹19,750');
+  await section(p2, 'Money');
+  await p2.getByRole('cell', { name: '₹500', exact: true }).waitFor();
+  await section(p2, 'People');
+  await p2.getByRole('article', { name: 'Ravi' }).getByText(/contacted today/).waitFor();
+  await p2.getByRole('article', { name: 'Ravi' }).getByRole('button', { name: '₹ History and limit ›' }).click();
+  await p2.getByText('Paid back').first().waitFor();
+  await section(p2, 'Decisions');
+  await p2.getByRole('article', { name: 'No lending this month' }).getByText('Asked again today').waitFor();
+  await section(p2, 'Bylaws');
+  await p2.getByRole('heading', { name: 'Savings first' }).waitFor();
+  await section(p2, 'Projects');
+  await p2.getByRole('article', { name: 'New kitchen' }).waitFor();
+  await section(p2, 'Health');
+  await p2.locator('.spends').getByText('78.4 kg', { exact: true }).waitFor();
+  await p2.getByText('Workouts: 0 of 3 this week.').waitFor();
+  await section(p2, 'Reviews');
+  await p2.getByRole('article', { name: 'Evening review' }).waitFor();
+  assert.equal(await p2.getByRole('button', { name: 'Start evening review' }).count(), 0, 'the review is already open');
+  await p2.getByRole('button', { name: 'Your profile', exact: true }).click();
+  assert.equal(await p2.getByLabel('Name on the board').inputValue(), 'Prashant');
+
+  // No connection: the reason stands under the bar, in words.
+  await ctx2.route(`${API}/**`, (r) => r.abort());
+  await rename(p2, 'Second name');
+  const note = p2.locator('.sync-note:not(.clash)');
+  await note.getByText('No connection to the server. Your changes are safe here and will go when it is back.').waitFor();
+  await threeSizes(p2, 'offline note', note);
+
+  // Meanwhile the first browser renamed too. The second keeps its own name, says so once, both end the same.
+  await rename(p, 'First name');
+  await waitUntil(async () => (await waiting(p)) === 0);
+  await ctx2.unroute(`${API}/**`);
+  await p2.getByRole('button', { name: 'Not synced — retry' }).click();
+  const clash = p2.locator('.sync-note.clash');
+  await clash.getByText("Your profile was also changed on another device. This device's version was kept.").waitFor();
+  assert.equal(await note.count(), 0, 'the offline note is gone');
+  await threeSizes(p2, 'two devices note', clash);
+  await clash.getByRole('button', { name: 'OK' }).click();
+  await p2.getByRole('button', { name: /^Synced/ }).click();
+  await waitUntil(async () => (await waiting(p2)) === 0);
+  assert.equal(await clash.count(), 0, 'said once');
+  await p.getByRole('button', { name: /^Synced/ }).click();
+  await waitUntil(async () => {
+    await section(p, 'Today');
+    await p.getByRole('button', { name: 'Your profile', exact: true }).click();
+    return (await p.getByLabel('Name on the board').inputValue()) === 'Second name';
+  });
+
+  // A record the server refuses: named as one item, and what comes after it still goes.
+  let bad = '';
+  await ctx2.route(`${API}/records`, async (r) => {
+    if (r.request().method() !== 'POST') return r.continue();
+    const ids = r.request().postDataJSON().records.map((x) => x.id);
+    bad ||= ids[0];
+    return ids.includes(bad) ? r.fulfill({ status: 422, headers: { 'access-control-allow-origin': BASE.slice(0, -1) }, json: { error: 'refused' } }) : r.continue();
+  });
+  await section(p2, 'Today');
+  await add({ text: 'The server refuses this', area: 'both', kind: 'note' }, p2);
+  await note.getByText('1 item could not be sent: the server did not accept it. It is safe here; everything else was sent.').waitFor();
+  await add({ text: 'This one goes', area: 'both', kind: 'note' }, p2);
+  await waitUntil(async () => (await waiting(p2)) === 1);
+  await threeSizes(p2, 'refused note', note);
+  await ctx2.unroute(`${API}/records`);
+  await p2.getByRole('button', { name: /^Synced/ }).click();
+  await waitUntil(async () => (await waiting(p2)) === 0);
+  await waitUntil(async () => (await note.count()) === 0);
+  await ctx.close();
+  await ctx2.close();
+  assert.deepEqual(problems, []);
+});
+
+test('two boards on one browser: a name saved in the decoy is kept, and neither board shows the other', async () => {
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const p = await freshBoard(ctx);
+  const openProfile = () => p.getByRole('button', { name: 'Your profile', exact: true }).click();
+  const named = async (name) => {
+    await p.getByLabel('Name on the board').fill(name);
+    await p.getByRole('button', { name: 'Save name' }).click();
+    await p.getByText('Name saved.').waitFor();
+  };
+  const reopen = async (password) => {
+    await p.getByRole('button', { name: 'Lock', exact: true }).click();
+    await p.getByLabel('Password', { exact: true }).fill(password);
+    await p.getByRole('button', { name: 'Open' }).click();
+    await p.getByRole('heading', { name: 'Today', exact: true }).waitFor();
+    await openProfile();
+  };
+  await openProfile();
+  await named('Prashant');
+  await p.getByRole('button', { name: 'Decoy password' }).click();
+  await p.getByLabel('Current password').fill(PASSWORD);
+  await p.getByLabel('New decoy password').fill(DECOY);
+  await p.getByLabel('Type it again').fill(DECOY);
+  await p.getByRole('button', { name: 'Save', exact: true }).click();
+  await p.getByText('Decoy password set.').waitFor();
+  await reopen(DECOY);
+  assert.equal(await p.getByLabel('Name on the board').inputValue(), '');
+  await named('Guest');
+  await reopen(PASSWORD);
+  assert.equal(await p.getByLabel('Name on the board').inputValue(), 'Prashant');
+  await reopen(DECOY);
+  assert.equal(await p.getByLabel('Name on the board').inputValue(), 'Guest');
+  await ctx.close();
+  assert.deepEqual(problems, []);
+});
+
 /** Opens an existing board again with the test password. */
 async function unlockAgain(p) {
   await p.getByRole('heading', { name: 'Open your board' }).waitFor();
