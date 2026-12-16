@@ -3023,11 +3023,11 @@ label.check.stx > span { color: var(--text); font-size: 0.9rem; }
 .sgroup .cnt { font-weight: 500; color: var(--muted); }
 .sgroup ul { list-style: none; margin: 0 0 0.5rem; padding: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
 .sgroup li + li { border-top: 1px solid var(--line); }
-.shit { display: grid; gap: 0.125rem; width: 100%; min-height: 44px; padding: 0.625rem 1rem; border: 0; border-radius: 0; background: transparent; color: var(--text); text-align: left; overflow-wrap: anywhere; }
-.shit:hover { background: var(--soft); }
-.shit:focus-visible { outline-offset: -3px; }
-.shit-t { font-weight: 600; }
-.shit-m { font-size: 0.875rem; font-weight: 400; color: var(--muted); }
+.found-row { display: grid; gap: 0.125rem; width: 100%; min-height: 44px; padding: 0.625rem 1rem; border: 0; border-radius: 0; background: transparent; color: var(--text); text-align: left; overflow-wrap: anywhere; }
+.found-row:hover { background: var(--soft); }
+.found-row:focus-visible { outline-offset: -3px; }
+.found-row-t { font-weight: 600; }
+.found-row-m { font-size: 0.875rem; font-weight: 400; color: var(--muted); }
 .spage mark, .sdialog mark { background: var(--fill-soft); color: var(--fill-ink); font-weight: 700; border-radius: 4px; }
 .sdetail { display: grid; gap: 1rem; justify-items: start; min-width: 0; overflow-wrap: anywhere; }
 .sdetail h2 { margin: 0; }

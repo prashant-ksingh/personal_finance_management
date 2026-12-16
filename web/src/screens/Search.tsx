@@ -88,13 +88,13 @@ function Results({ ix, query, tab, onQuery, onGo, onEverywhere }: ResultsProps) 
             <ul>
               {shown.map((d) => (
                 <li key={d.type + d.id}>
-                  <button className="shit" autoFocus={last === d.type + d.id} onClick={() => { setLast(d.type + d.id); setOpen(d) }}>
-                    <span className="shit-t"><Marked text={clip(d.title, a.used)} used={a.used} /></span>
-                    <span className="shit-m">
+                  <button className="found-row" autoFocus={last === d.type + d.id} onClick={() => { setLast(d.type + d.id); setOpen(d) }}>
+                    <span className="found-row-t"><Marked text={clip(d.title, a.used)} used={a.used} /></span>
+                    <span className="found-row-m">
                       <Marked text={d.type} used={a.used} /> · {d.when}
                       {d.amount !== undefined && <> · <Marked text={formatRupees(d.amount)} used={a.used} /></>}
                     </span>
-                    {why(d, a.used).map((r) => <span key={r.label} className="shit-m">{r.label}: <Marked text={clip(r.value, a.used)} used={a.used} /></span>)}
+                    {why(d, a.used).map((r) => <span key={r.label} className="found-row-m">{r.label}: <Marked text={clip(r.value, a.used)} used={a.used} /></span>)}
                   </button>
                 </li>
               ))}
