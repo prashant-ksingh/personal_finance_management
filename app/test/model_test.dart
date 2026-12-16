@@ -168,4 +168,15 @@ void main() {
       expect(decode(bytes({'type': 'file', 'id': 'f', 'version': 1, 'created': '2026-12-16T04:00:00.000Z'}), 'f', 1), isNull);
     });
   });
+
+  test('profile id is the same UUID as the website (2026-12-17: "profile" was refused by the server and stopped sync)', () {
+    expect(profileId, '70f11e00-0000-4000-8000-000000000001');
+    final old = Profile({'type': 'profile', 'id': legacyProfileId, 'version': 3, 'created': '2026-12-16T04:00:00.000Z', 'name': 'Prashant', 'theme': 'dark', 'hideNames': true});
+    expect(Profile.valid(old.m), isTrue, reason: 'old profiles still read');
+    final next = old.update(DateTime.utc(2026, 12, 17), theme: 'light');
+    expect(next.m['id'], profileId);
+    expect(next.version, 4);
+    expect(currentProfile([old, next]).theme, 'light');
+    expect(Profile.empty.m['id'], profileId);
+  });
 }

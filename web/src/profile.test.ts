@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import { decodeAny } from './decisions'
-import { currentProfile, initials, PROFILE_ID, updateProfile } from './profile'
+import { currentProfile, initials, LEGACY_PROFILE_ID, PROFILE_ID, updateProfile, type Profile } from './profile'
 
 const T = new Date('2026-12-15T07:00:00')
 const enc = (v: unknown) => new TextEncoder().encode(JSON.stringify(v))
@@ -36,5 +36,20 @@ describe('profile', () => {
     expect(decodeAny(enc({ ...p, name: 7 }), PROFILE_ID, 1)).toBeNull()
     expect(decodeAny(enc({ ...p, hideNames: 'yes' }), PROFILE_ID, 1)).toBeNull()
     expect(decodeAny(enc({ ...p, id: 'other' }), 'other', 1)).toBeNull()
+  })
+
+  test('the profile id is a UUID the server accepts (2026-12-17: "profile" was refused with 422 and stopped all sync)', () => {
+    expect(PROFILE_ID).toMatch(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/)
+    expect(updateProfile(currentProfile([]), { name: 'A' }, T).id).toBe(PROFILE_ID)
+  })
+
+  test('an old profile saved as "profile" still reads, and the next change moves it to the new id', () => {
+    const old = { type: 'profile', id: LEGACY_PROFILE_ID, version: 3, created: T.toISOString(), name: 'Prashant', theme: 'dark', hideNames: true }
+    const read = decodeAny(enc(old), LEGACY_PROFILE_ID, 3) as Profile
+    expect(read).toEqual(old)
+    expect(currentProfile([read])).toMatchObject({ name: 'Prashant', theme: 'dark', version: 3 })
+    const next = updateProfile(currentProfile([read]), { theme: 'light' }, T)
+    expect(next).toMatchObject({ id: PROFILE_ID, version: 4, name: 'Prashant', theme: 'light' })
+    expect(currentProfile([read, next])).toBe(next)
   })
 })

@@ -69,4 +69,15 @@ void main() {
       expect(PairingCode.parse(bad), isNull, reason: bad);
     }
   });
+
+  test('an old "profile" record the server refuses stays on the phone but is never sent; sync goes on', () async {
+    final server = FakeServer();
+    final phone = MemoryStore();
+    await phone.add(rec('profile', 50));
+    await phone.add(rec('p1', 50));
+    final r = await syncOnce(phone, Api('http://x', 't', client: server.client()));
+    expect(r.pushed, 1);
+    expect(await phone.pending(10), isEmpty);
+    expect((await phone.all()).map((x) => x.id), containsAll(['profile', 'p1']));
+  });
 }

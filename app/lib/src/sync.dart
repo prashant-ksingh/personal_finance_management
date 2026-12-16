@@ -6,6 +6,8 @@ import 'dart:typed_data';
 
 import 'package:http/http.dart' as http;
 
+import 'model.dart' show legacyProfileId;
+
 class StoredRecord {
   StoredRecord(this.id, this.version, this.envelope);
   final String id;
@@ -189,8 +191,17 @@ int _sent(StoredRecord r) => (r.envelope.length / 3).ceil() * 4 + 80;
 Future<({int pushed, List<StoredRecord> pulled})> syncOnce(RecordStore store, Api api) async {
   var pushed = 0;
   for (;;) {
-    final waiting = await store.pending(pushBatch);
-    if (waiting.isEmpty) break;
+    final queued = await store.pending(pushBatch);
+    if (queued.isEmpty) break;
+    // The old "profile" id is refused by the server and would block every push after it:
+    // keep it on this phone (it still reads) but take it off the queue.
+    final legacy = queued.where((r) => r.id == legacyProfileId).toList();
+    if (legacy.isNotEmpty) await store.markPushed(legacy);
+    final waiting = queued.where((r) => r.id != legacyProfileId).toList();
+    if (waiting.isEmpty) {
+      if (queued.length < pushBatch) break;
+      continue;
+    }
     var bytes = _sent(waiting[0]);
     var n = 1;
     while (n < waiting.length && bytes + _sent(waiting[n]) <= pushBytes) {
@@ -199,7 +210,7 @@ Future<({int pushed, List<StoredRecord> pulled})> syncOnce(RecordStore store, Ap
     final batch = waiting.sublist(0, n);
     pushed += await api.push(batch);
     await store.markPushed(batch);
-    if (waiting.length < pushBatch && n == waiting.length) break;
+    if (queued.length < pushBatch && n == waiting.length) break;
   }
 
   final pulled = <StoredRecord>[];

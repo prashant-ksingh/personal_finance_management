@@ -3,6 +3,7 @@
 
 import type { Api } from './api'
 import type { RecordStore, StoredRecord } from './store'
+import { LEGACY_PROFILE_ID } from './profile'
 
 export const PUSH_BATCH = 500 // the server's limit per push
 export const PULL_BATCH = 1000 // the server's limit per pull
@@ -14,8 +15,17 @@ const sent = (r: StoredRecord) => Math.ceil(r.envelope.length / 3) * 4 + 80
 export async function syncOnce(store: RecordStore, api: Api): Promise<{ pushed: number; pulled: StoredRecord[] }> {
   let pushed = 0
   for (;;) {
-    const waiting = await store.pending(PUSH_BATCH)
-    if (!waiting.length) break
+    const queued = await store.pending(PUSH_BATCH)
+    if (!queued.length) break
+    // The old "profile" id is refused by the server and would block every push after it:
+    // keep it on this device (it still reads) but take it off the queue.
+    const legacy = queued.filter((r) => r.id === LEGACY_PROFILE_ID)
+    if (legacy.length) await store.markPushed(legacy)
+    const waiting = queued.filter((r) => r.id !== LEGACY_PROFILE_ID)
+    if (!waiting.length) {
+      if (queued.length < PUSH_BATCH) break
+      continue
+    }
     // Always at least one record, then as many as fit.
     let bytes = sent(waiting[0])
     let n = 1
@@ -25,7 +35,7 @@ export async function syncOnce(store: RecordStore, api: Api): Promise<{ pushed: 
     // Accepted or already there: either way the server has it.
     await store.markPushed(batch)
     pushed += res.accepted
-    if (waiting.length < PUSH_BATCH && n === waiting.length) break
+    if (queued.length < PUSH_BATCH && n === waiting.length) break
   }
 
   const pulled: StoredRecord[] = []

@@ -596,7 +596,11 @@ bool eveningDue(Iterable<Review> all, DateTime now) {
 
 // ------------------------------------------------------------------ profile
 
-const profileId = 'profile';
+/// A fixed UUID, the same as the website's: the server stores only UUID ids (2026-12-17).
+const profileId = '70f11e00-0000-4000-8000-000000000001';
+
+/// Before 2026-12-17 the profile was saved as "profile": still read, never sent (the server refuses it).
+const legacyProfileId = 'profile';
 
 class Profile extends Rec {
   Profile(super.m);
@@ -605,7 +609,7 @@ class Profile extends Rec {
   bool get hideNames => m['hideNames'] as bool;
 
   static bool valid(Json v) =>
-      v['id'] == profileId && _str(v['name'], 40) && const ['system', 'light', 'dark'].contains(v['theme']) && v['hideNames'] is bool;
+      (v['id'] == profileId || v['id'] == legacyProfileId) && _str(v['name'], 40) && const ['system', 'light', 'dark'].contains(v['theme']) && v['hideNames'] is bool;
 
   static final empty = Profile({'type': 'profile', 'id': profileId, 'version': 0, 'created': '', 'name': '', 'theme': 'system', 'hideNames': true});
 
@@ -613,7 +617,7 @@ class Profile extends Rec {
     final n = name?.trim();
     if (n != null && n.length > 40) throw ArgumentError('Keep the name under 40 characters.');
     if (theme != null && !const ['system', 'light', 'dark'].contains(theme)) throw ArgumentError('Choose light, dark or the device setting.');
-    return Profile(bump(now, {'name': ?n, 'theme': ?theme, 'hideNames': ?hideNames}));
+    return Profile(bump(now, {'id': profileId, 'name': ?n, 'theme': ?theme, 'hideNames': ?hideNames}));
   }
 }
 

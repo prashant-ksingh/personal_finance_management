@@ -48,6 +48,16 @@ describe('sync', () => {
     expect(server.rows).toHaveLength(2)
   })
 
+  test('an old "profile" record the server refuses is kept here but never sent, and sync goes on', async () => {
+    const store = new MemoryStore()
+    const server = new FakeServer()
+    await store.add(rec('profile'))
+    await store.add(rec('a'))
+    expect((await syncOnce(store, server)).pushed).toBe(1)
+    expect(server.rows.map((r) => r.id)).toEqual(['a'])
+    expect(await store.pending(10)).toEqual([])
+  })
+
   test('records from another device arrive once; this device’s own do not come back as new', async () => {
     const store = new MemoryStore()
     const server = new FakeServer()

@@ -1,13 +1,16 @@
 // The owner's profile: name on the board and display choices. One record, versioned like every other.
 
-export const PROFILE_ID = 'profile'
+/** A fixed UUID: the server stores only UUID ids (2026-12-17). The same on every device. */
+export const PROFILE_ID = '70f11e00-0000-4000-8000-000000000001'
+/** Before 2026-12-17 the profile was saved as "profile": still read, never sent (the server refuses it). */
+export const LEGACY_PROFILE_ID = 'profile'
 export const THEMES = ['system', 'light', 'dark'] as const
 export type Theme = (typeof THEMES)[number]
 const MAX_NAME = 40
 
 export interface Profile {
   type: 'profile'
-  id: typeof PROFILE_ID
+  id: typeof PROFILE_ID | typeof LEGACY_PROFILE_ID
   version: number
   created: string
   name: string
@@ -24,7 +27,7 @@ export function currentProfile(all: Profile[]): Profile {
 }
 
 export function updateProfile(p: Profile, patch: Partial<Pick<Profile, 'name' | 'theme' | 'hideNames'>>, now: Date): Profile {
-  const next: Profile = { ...p, ...patch, version: p.version + 1, created: now.toISOString() }
+  const next: Profile = { ...p, ...patch, id: PROFILE_ID, version: p.version + 1, created: now.toISOString() }
   next.name = next.name.trim()
   if (next.name.length > MAX_NAME) throw new Error(`Keep the name under ${MAX_NAME} characters.`)
   if (!THEMES.includes(next.theme)) throw new Error('Choose light, dark or the device setting.')
@@ -38,7 +41,7 @@ export function initials(name: string): string {
 
 export function decodeProfile(v: Record<string, unknown>): Profile | null {
   const ok =
-    v.id === PROFILE_ID &&
+    (v.id === PROFILE_ID || v.id === LEGACY_PROFILE_ID) &&
     typeof v.name === 'string' && v.name.length <= MAX_NAME &&
     THEMES.includes(v.theme as Theme) &&
     typeof v.hideNames === 'boolean'
