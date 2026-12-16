@@ -24,9 +24,9 @@ class _Shell extends StatelessWidget {
                   child: Padding(
                     padding: const EdgeInsets.all(22),
                     child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                      const Text('PRFC', style: TextStyle(color: primary, fontWeight: FontWeight.w800, letterSpacing: 3)),
+                      Text('PRFC', style: TextStyle(color: Pal.of(context).blue, fontWeight: FontWeight.w800, letterSpacing: 3)),
                       const SizedBox(height: 8),
-                      Text(title, style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w800, color: ink)),
+                      Text(title, style: TextStyle(fontSize: 26, fontWeight: FontWeight.w800, color: Pal.of(context).text)),
                       const SizedBox(height: 12),
                       ...children,
                     ]),
@@ -82,8 +82,8 @@ class _PairScreenState extends State<PairScreen> {
   Widget build(BuildContext context) => _Shell(
         title: 'Link this phone',
         children: [
-          const Text('On the website, open Profile and choose “Pair a new device”. Then scan the code it shows. '
-              'Your board stays locked: the phone opens it with your usual password.', style: TextStyle(color: soft, fontSize: 16, height: 1.4)),
+          Text('On the website, open Profile and choose “Pair a new device”. Then scan the code it shows. '
+              'Your board stays locked: the phone opens it with your usual password.', style: TextStyle(color: Pal.of(context).muted, fontSize: 16, height: 1.4)),
           const SizedBox(height: 18),
           if (!typing) ...[
             FilledButton.icon(onPressed: busy ? null : _scan, icon: const Icon(Icons.qr_code_scanner), label: const Text('Scan the code')),
@@ -111,7 +111,7 @@ class _PairScreenState extends State<PairScreen> {
           ],
           if (error.isNotEmpty) ...[
             const SizedBox(height: 12),
-            Semantics(liveRegion: true, child: Text(error, style: const TextStyle(color: danger, fontSize: 15))),
+            Semantics(liveRegion: true, child: Text(error, style: TextStyle(color: Pal.of(context).red, fontSize: 15))),
           ],
         ],
       );
@@ -215,10 +215,10 @@ class _UnlockScreenState extends State<UnlockScreen> {
           ],
           if (error.isNotEmpty) ...[
             const SizedBox(height: 12),
-            Semantics(liveRegion: true, child: Text(error, style: const TextStyle(color: danger, fontSize: 15))),
+            Semantics(liveRegion: true, child: Text(error, style: TextStyle(color: Pal.of(context).red, fontSize: 15))),
           ],
           const SizedBox(height: 12),
-          const Text('Forgot it? Use the recovery code on the website, then link this phone again.', style: TextStyle(color: soft)),
+          Text('Forgot it? Use the recovery code on the website, then link this phone again.', style: TextStyle(color: Pal.of(context).muted)),
         ],
       );
 }

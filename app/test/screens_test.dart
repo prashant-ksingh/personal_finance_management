@@ -20,6 +20,7 @@ import 'package:prfc_app/src/rust/frb_generated.dart';
 import 'package:prfc_app/src/sync.dart';
 import 'package:prfc_app/src/tasks.dart';
 import 'package:prfc_app/src/ui/common.dart' show QuickButton;
+import 'package:prfc_app/src/ui/theme.dart' show Pal;
 
 import 'app_flow_test.dart' show FakeFingerprint, ListReminders, MemoryPhoneStore;
 import 'fake_server.dart';
@@ -163,6 +164,19 @@ void main() {
     await tester.pump();
     final codeBox = tester.widget<TextField>(find.widgetWithText(TextField, 'Recovery code from the paper'));
     expect(codeBox.autocorrect, isFalse);
+  });
+
+  testWidgets('not linked, phone in dark mode: every word can be read', (tester) async {
+    await phoneSize(tester);
+    tester.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
+    addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
+    final s = AppState(store: MemoryPhoneStore(), reminders: ListReminders());
+    await tester.runAsync(s.start);
+    await tester.pumpWidget(PrfcApp(state: s));
+    await settle(tester);
+    expect(tester.widget<Text>(find.text('Link this phone')).style?.color, Pal.black.text);
+    await expectLater(tester, meetsGuideline(textContrastGuideline));
+    await check(tester, '00-link-dark');
   });
 
   testWidgets('unlock: fingerprint offered first, the password still works', (tester) async {
