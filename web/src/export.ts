@@ -257,13 +257,26 @@ async function keyFrom(password: string, salt: Uint8Array, iterations: number): 
 /** The script inside the locked file. Kept tiny and self-contained: standard WebCrypto only. */
 const OPENER = `
 const p = JSON.parse(document.getElementById('prfc-locked').textContent);
+const pw = document.getElementById('pw');
+const eye = document.getElementById('eye');
+const show = (on) => {
+  const at = [pw.selectionStart, pw.selectionEnd];
+  pw.type = on ? 'text' : 'password';
+  pw.getBoundingClientRect();
+  if (pw === document.activeElement) pw.setSelectionRange(...at);
+  eye.setAttribute('aria-label', on ? 'Hide password' : 'Show password');
+  eye.setAttribute('aria-pressed', String(on));
+};
+eye.addEventListener('mousedown', (e) => e.preventDefault());
+eye.addEventListener('click', () => show(pw.type === 'password'));
 const u = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 document.getElementById('f').addEventListener('submit', async (e) => {
   e.preventDefault();
+  show(false);
   const msg = document.getElementById('m');
   msg.textContent = 'Opening…';
   try {
-    const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(document.getElementById('pw').value), 'PBKDF2', false, ['deriveKey']);
+    const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(pw.value), 'PBKDF2', false, ['deriveKey']);
     const key = await crypto.subtle.deriveKey({ name: 'PBKDF2', hash: 'SHA-256', salt: u(p.salt), iterations: p.iterations }, base, { name: 'AES-GCM', length: 256 }, false, ['decrypt']);
     const data = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: u(p.iv), additionalData: new TextEncoder().encode(p.name) }, key, u(p.ct));
     const a = document.getElementById('d');
@@ -291,11 +304,11 @@ export async function lockExport(data: Uint8Array, name: string, password: strin
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'">
 <title>Locked export</title>
-<style>body{font:16px/1.5 system-ui,sans-serif;max-width:32rem;margin:3rem auto;padding:0 1rem;color:#1b2430}input,button{font:inherit;min-height:44px;padding:0 .75rem}input{width:100%;box-sizing:border-box;margin:.25rem 0 .75rem}a{display:block;margin-top:1rem}</style>
+<style>body{font:16px/1.5 system-ui,sans-serif;max-width:32rem;margin:3rem auto;padding:0 1rem;color:#1b2430}input,button{font:inherit;min-height:44px;padding:0 .75rem}input{width:100%;box-sizing:border-box;margin:.25rem 0 .75rem}.pw{position:relative}.pw input{padding-right:3rem}.pw input::-ms-reveal{display:none}#eye{position:absolute;top:.25rem;right:0;width:48px;height:44px;padding:0;display:grid;place-items:center;border:0;background:none;color:#5b6675;cursor:pointer}#eye[aria-pressed=false] .off{display:none}a{display:block;margin-top:1rem}</style>
 </head><body>
 <h1>Locked export</h1>
 <p>This file holds <strong>${safe}</strong>, locked with a password. Enter the password to open it. Nothing leaves this computer.</p>
-<form id="f"><label for="pw">Password</label><input id="pw" type="password" autocomplete="off" required><button>Open</button></form>
+<form id="f"><label for="pw">Password</label><div class="pw"><input id="pw" type="password" autocomplete="off" required spellcheck="false" autocapitalize="none"><button id="eye" type="button" aria-label="Show password" aria-pressed="false"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/><path class="off" d="M4 20 20 4"/></svg></button></div><button>Open</button></form>
 <p id="m" role="status"></p><a id="d" hidden></a>
 <script type="application/json" id="prfc-locked">${payload}</script>
 <script>${OPENER}</script>

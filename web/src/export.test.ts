@@ -99,4 +99,10 @@ describe('password lock', () => {
   test('a short password is refused', async () => {
     await expect(lockExport(new Uint8Array([1]), 'x', 'short', 1000)).rejects.toThrow(/10/)
   })
+
+  test('the locked file has the eye button, hidden at first, with no spelling help', async () => {
+    const html = await lockExport(new Uint8Array([1]), 'x', 'correct horse battery', 1000)
+    expect(html).toMatch(/<input id="pw" type="password"[^>]* spellcheck="false"/)
+    expect(html).toMatch(/<button id="eye" type="button" aria-label="Show password" aria-pressed="false">/)
+  })
 })

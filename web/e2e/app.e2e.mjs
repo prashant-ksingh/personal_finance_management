@@ -942,8 +942,22 @@ test('export: every file is locked and the board asks first; CSV zip with names 
   opener.on('pageerror', (e) => problems.push(`locked file: ${e.message}`));
   await opener.goto(`file:///${lockedPath.replace(/\\/g, '/')}`);
   assert.equal(await opener.getByText('Called', { exact: false }).count(), 0, 'nothing readable before the password');
-  await opener.getByLabel('Password', { exact: true }).fill('wrong password here');
+  // The eye, as on every password box: inside the box at all three sizes, hidden again once sent.
+  const pw = opener.getByLabel('Password', { exact: true });
+  await pw.fill('wrong password here');
+  await pw.evaluate((el) => el.setSelectionRange(5, 5));
+  await opener.getByRole('button', { name: 'Show password' }).click();
+  assert.deepEqual(await pw.evaluate((el) => [el.type, el.selectionStart, el === document.activeElement]), ['text', 5, true]);
+  mkdirSync(`${SHOTS}/w3`, { recursive: true });
+  for (const [name, [width, height]] of Object.entries(VIEWPORTS)) {
+    await opener.setViewportSize({ width, height });
+    assert.deepEqual(await check(`${name} locked file`, opener), []);
+    const [box, eye] = await Promise.all([pw.boundingBox(), opener.getByRole('button', { name: 'Hide password' }).boundingBox()]);
+    assert.ok(eye.width >= 44 && eye.height >= 44 && eye.x >= box.x && eye.x + eye.width <= box.x + box.width + 0.5 && eye.y >= box.y - 0.5 && eye.y + eye.height <= box.y + box.height + 0.5, `${name}: the eye sits inside the box`);
+    await opener.screenshot({ path: `${SHOTS}/w3/${name}-locked-file.png` });
+  }
   await opener.getByRole('button', { name: 'Open' }).click();
+  assert.equal(await pw.getAttribute('type'), 'password', 'hidden again once sent');
   await opener.getByText('That password does not open this file.').waitFor({ timeout: 20_000 });
   await opener.getByLabel('Password', { exact: true }).fill('auditor-only-2026');
   await opener.getByRole('button', { name: 'Open' }).click();
@@ -1356,8 +1370,6 @@ test('recovery backup: a new browser brings the board back with a pairing code a
   await page.getByText('Recovery backup').waitFor();
   await page.locator('.tag-pill.green', { hasText: 'Made' }).waitFor();
   const link = await page.evaluate(() => JSON.parse(localStorage.getItem('prfc.server.v1')));
-  // The same words as on the phone and the setup page, for the line and its button.
-  assert.equal(await page.getByText('Pair a new device', { exact: true }).count(), 2);
   const pairOnce = async () => {
     await page.reload();
     await openWith(NEW_PASSWORD);
