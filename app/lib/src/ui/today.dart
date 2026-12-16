@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../app_state.dart';
 import '../board.dart';
+import '../greetings.dart';
 import '../model.dart';
 import '../tasks.dart';
 import 'add.dart';
@@ -14,8 +15,6 @@ import 'common.dart';
 import 'home.dart';
 import 'tasks_board.dart';
 import 'theme.dart';
-
-String greeting(DateTime now) => now.hour < 12 ? 'Good morning' : (now.hour < 17 ? 'Good afternoon' : 'Good evening');
 
 class TodayPage extends StatelessWidget {
   const TodayPage({super.key, required this.state, required this.go});
@@ -38,7 +37,7 @@ class TodayPage extends StatelessWidget {
     final notes = latest.where((e) => e.day == day && e.kind == 'note').toList()..sort((a, b) => b.created.compareTo(a.created));
     final evening = currentReview(s.reviews, 'evening', now);
     final reviewOpen = evening == null || evening.status == 'scheduled' || evening.status == 'open';
-    final name = s.profile.name.trim().split(' ').first;
+    final hello = greet(now, s.profile.name);
     final contactDue = s.people.where((x) => dueForContact(x, s.contacts, now)).toList();
 
     return RefreshIndicator(
@@ -48,7 +47,7 @@ class TodayPage extends StatelessWidget {
         children: [
           if (s.sync == SyncState.failed)
             Panel(color: p.redSoft, children: [Text(s.syncError, style: TextStyle(color: p.red, fontSize: 15, fontWeight: FontWeight.w600))]),
-          PageTitle(name.isEmpty ? greeting(now) : '${greeting(now)}, $name', kicker: '${weekdays[now.weekday - 1]}, ${now.day} ${months[now.month - 1]}'),
+          PageTitle(hello.title, sub: hello.line, kicker: '${weekdays[now.weekday - 1]}, ${now.day} ${months[now.month - 1]}'),
           Wrap(spacing: 8, runSpacing: 8, children: [
             if (reviewOpen) QuickButton(now.hour >= 20 ? 'Evening review now' : 'Evening review at 21:00', strong: now.hour >= 20, onPressed: () => go(AppTab.reviews)),
             QuickButton('☑ Board', onPressed: () => openPage(context, s, (x) => TasksBoardPage(state: x))),

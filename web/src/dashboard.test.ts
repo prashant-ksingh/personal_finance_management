@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { greeting, needsYou, planFor, runningSpend, spendDays, type BoardData } from './dashboard'
+import { needsYou, planFor, runningSpend, spendDays, type BoardData } from './dashboard'
 import { newEntry } from './records'
 import { newContact, newPerson } from './people'
 import { newProject, setProgress } from './projects'
@@ -11,14 +11,6 @@ const T = new Date('2026-12-15T10:00:00') // a Tuesday
 const spend = (day: string, amount: number, necessary: boolean, id: string) =>
   newEntry({ area: 'personal', kind: 'spend', text: 'x', amount, category: 'food', necessary, day }, T, id)
 const empty: BoardData = { people: [], contacts: [], projects: [], decisions: [], reviews: [], health: [], healthTargets: [] }
-
-describe('greeting', () => {
-  test('by the hour of the device clock', () => {
-    expect(greeting(new Date('2026-12-15T06:00:00'))).toBe('Good morning')
-    expect(greeting(new Date('2026-12-15T13:00:00'))).toBe('Good afternoon')
-    expect(greeting(new Date('2026-12-15T19:00:00'))).toBe('Good evening')
-  })
-})
 
 describe('spend days', () => {
   test('one cell per day of the month, marking days with an unnecessary spend', () => {

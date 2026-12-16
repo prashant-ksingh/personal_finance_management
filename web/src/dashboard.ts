@@ -29,11 +29,6 @@ export interface NeedItem {
   view: View
 }
 
-export function greeting(now: Date): string {
-  const h = now.getHours()
-  return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'
-}
-
 export interface SpendDay {
   day: string
   count: number

@@ -20,7 +20,8 @@ import {
   type NewEntry,
 } from '../records'
 import { necessity, overLimits, type Limit } from '../finance'
-import { greeting, needsYou, planFor, runningSpend, spendDays, type BoardData, type NeedItem } from '../dashboard'
+import { needsYou, planFor, runningSpend, spendDays, type BoardData, type NeedItem } from '../dashboard'
+import { greet } from '../greetings'
 import { inForce, latest, type Bylaw } from '../decisions'
 import { currentTargets, weekSummary } from '../health'
 import { expectedProgress, isBehind } from '../projects'
@@ -58,12 +59,15 @@ export function Home({ entries, limits, board = EMPTY, bylaws = [], name = '', r
   const money = moneyLeft(entries, month)
   const byArea = columns(entries, day)
   const needs = needsYou(board, now)
-  const first = (name.trim().split(/\s+/)[0] ?? '').trim()
+  const hello = greet(now, name)
 
   return (
     <main className="home">
       <div className="headrow">
-        <h1>{greeting(now)}{first ? `, ${first}` : ''}</h1>
+        <div className="hello">
+          <h1>{hello.title}</h1>
+          <p className="muted">{hello.line}</p>
+        </div>
         <div className="chips">
           <span className="chip">{now.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })}</span>
           {onAsk && <button className="chip ask" onClick={onAsk}>Ask the board</button>}

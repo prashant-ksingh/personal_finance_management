@@ -69,9 +69,9 @@ class PanelHead extends StatelessWidget {
 
 /// Page title at the top of a tab: a small line over a big heading.
 class PageTitle extends StatelessWidget {
-  const PageTitle(this.title, {super.key, this.kicker, this.trailing});
+  const PageTitle(this.title, {super.key, this.kicker, this.sub, this.trailing});
   final String title;
-  final String? kicker;
+  final String? kicker, sub;
   final Widget? trailing;
   @override
   Widget build(BuildContext context) {
@@ -83,6 +83,7 @@ class PageTitle extends StatelessWidget {
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             if (kicker != null) Text(kicker!, style: TextStyle(fontSize: 14, color: p.muted)),
             Semantics(header: true, child: Text(title, style: TextStyle(fontSize: 28, fontWeight: FontWeight.w800, color: p.text, height: 1.15))),
+            if (sub != null) Padding(padding: const EdgeInsets.only(top: 4), child: Text(sub!, style: TextStyle(fontSize: 15, color: p.muted))),
           ]),
         ),
         ?trailing,

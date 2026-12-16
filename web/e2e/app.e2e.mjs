@@ -1065,7 +1065,7 @@ test('dashboard: left menu folds, drawer on tablet, needs-you opens its screen, 
   const needs = p.getByRole('article', { name: 'Needs you' });
   await needs.getByRole('button', { name: /Home renovation/ }).waitFor();
   assert.equal(await menu.getByRole('button', { name: /^Projects/ }).locator('.badge').textContent(), '1');
-  await p.getByText(/^Good morning$/).waitFor();
+  await greeted(p, 'morning', '');
   for (const [name, [width, height]] of Object.entries(VIEWPORTS)) {
     await p.setViewportSize({ width, height });
     await p.evaluate(() => window.scrollTo(0, 0));
@@ -1120,7 +1120,7 @@ test('dashboard: left menu folds, drawer on tablet, needs-you opens its screen, 
   }
   await p.setViewportSize({ width: 1440, height: 900 });
   await p.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Today' }).click();
-  await p.getByText(/^Good morning, Prashant$/).waitFor();
+  await greeted(p, 'morning', 'Prashant');
   await p.screenshot({ path: `${SHOTS}/desktop-dashboard-dark.png`, fullPage: true });
   await p.getByRole('button', { name: 'Lock', exact: true }).click();
   await unlockAgain(p);
@@ -1399,6 +1399,43 @@ test('recovery backup: a new browser brings the board back with a pairing code a
   assert.equal(raw.indexOf(header.subarray(102, 175)), -1, 'header bytes readable on the server');
   await ctx.close();
   pairCode = '';
+  assert.deepEqual(problems, []);
+});
+
+const GREETINGS = JSON.parse(readFileSync(new URL('../src/greetings-list.json', import.meta.url), 'utf8'));
+
+/** Today greets with the words of this time of day, with the first name or without. */
+async function greeted(p, band, name) {
+  const { greetings, lines } = GREETINGS.find((b) => b.band === band);
+  const title = await p.locator('.home h1').textContent();
+  const fits = greetings.flatMap((g) => [g.replace('{name}', ''), ...(name ? [g.replace('{name}', `, ${name}`)] : [])]);
+  assert.ok(fits.includes(title), `"${title}" is not a greeting for ${band}`);
+  assert.ok(lines.includes(await p.locator('.home .hello p').textContent()));
+  return title;
+}
+
+test('greetings fit the hour; a long name wraps at all three sizes', async () => {
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  await ctx.clock.install({ time: new Date('2026-12-17T00:30:00') });
+  const p = await freshBoard(ctx);
+  await greeted(p, 'late night', '');
+  const long = 'Venkatanarasimharajuvaripetasubrahmanyam'; // 40 letters, the most a name may have
+  await p.getByRole('button', { name: 'Your profile', exact: true }).click();
+  await p.getByLabel('Name on the board').fill(long);
+  await p.getByRole('button', { name: 'Save name' }).click();
+  await p.getByText('Name saved.').waitFor();
+  await p.getByRole('button', { name: 'Today', exact: true }).first().click();
+  assert.match(await greeted(p, 'late night', long), new RegExp(long), 'the name shows on this day');
+  for (const [name, [width, height]] of Object.entries(VIEWPORTS)) {
+    await p.setViewportSize({ width, height });
+    assert.deepEqual(await check(`${name} greeting`, p), []);
+    const inside = await p.locator('.home .hello').evaluate((el) => el.scrollWidth <= el.clientWidth);
+    assert.ok(inside, `${name}: the greeting runs out of its place`);
+    for (const chip of await p.locator('.home .chips > *').all()) assert.ok(await onTop(chip), `${name}: a button beside the greeting is covered`);
+    mkdirSync(`${SHOTS}/w4`, { recursive: true });
+    await p.screenshot({ path: `${SHOTS}/w4/${name}-greeting.png` });
+  }
+  await ctx.close();
   assert.deepEqual(problems, []);
 });
 

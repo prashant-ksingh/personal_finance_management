@@ -14,6 +14,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:prfc_app/main.dart';
 import 'package:prfc_app/src/app_state.dart';
 import 'package:prfc_app/src/board.dart';
+import 'package:prfc_app/src/greetings.dart';
 import 'package:prfc_app/src/model.dart';
 import 'package:prfc_app/src/rust/api/crypto.dart';
 import 'package:prfc_app/src/rust/frb_generated.dart';
@@ -86,14 +87,14 @@ void main() {
     if (shots) await expectLater(find.byType(MaterialApp), matchesGoldenFile('file:///D:/PRFC/local_only/phone/$name.png'));
   }
 
-  Future<AppState> board(WidgetTester tester, {bool seed = true, String theme = 'light', FingerprintKey? finger}) async {
+  Future<AppState> board(WidgetTester tester, {bool seed = true, String theme = 'light', FingerprintKey? finger, DateTime? at}) async {
     final server = FakeServer();
     final s = AppState(
       store: MemoryPhoneStore(),
       reminders: ListReminders(),
       api: (l) => Api(l.base, l.token, client: server.client()),
       pair: (b, c, n) => completePairing(b, c, n, client: server.client()),
-      clock: () => now,
+      clock: () => at ?? now,
       fingerprint: finger,
     );
     await tester.runAsync(() async {
@@ -266,7 +267,9 @@ void main() {
   testWidgets('today: next up, tasks ticked and moved with undo, money, schedule', (tester) async {
     await phoneSize(tester);
     final s = await board(tester);
-    expect(find.text('Good morning, Prashant'), findsOneWidget);
+    final hello = greet(now, 'Prashant Singh');
+    expect(find.text(hello.title), findsOneWidget);
+    expect(find.text(hello.line), findsOneWidget);
     expect(find.text('Dentist on MG Road'), findsWidgets);
     expect(find.text('1 of 4 done'), findsOneWidget);
     await check(tester, '02-today');
@@ -287,6 +290,23 @@ void main() {
     expect(bank.due, '2026-12-17');
     await tester.scrollUntilVisible(find.text('Schedule'), 300);
     await check(tester, '03-today-lower');
+  });
+
+  testWidgets('today greets a very long name without running off the screen', (tester) async {
+    for (final width in [360.0, 411.0]) {
+      await phoneSize(tester, width: width);
+      final day = now.add(const Duration(days: 1)); // a day on which the name shows
+      final s = await board(tester, seed: false, at: day);
+      const long = 'Venkatanarasimharajuvaripetasubrahmanyam'; // 40 letters, the most a name may have
+      await tester.runAsync(() => s.save(s.profile.update(day, name: long)));
+      await settle(tester);
+      final hello = greet(day, long);
+      expect(hello.title, contains(long));
+      final box = tester.getRect(find.text(hello.title));
+      expect(box.left >= 0 && box.right <= width, isTrue, reason: '$box');
+      await check(tester, '02-today-long-name-${width.round()}');
+      await tester.pumpWidget(const SizedBox());
+    }
   });
 
   testWidgets('add: "250 chai" is a food spend; a person over their limit needs a reason', (tester) async {
