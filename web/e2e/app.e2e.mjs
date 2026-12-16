@@ -1330,7 +1330,8 @@ test('ask the board: points from the records, AI not connected yet, adopt puts a
   await ask.getByText('People: nothing to raise today.').waitFor();
   await ask.getByRole('radio', { name: 'Finance' }).click();
   await ask.getByRole('button', { name: 'Adopt: Set a monthly budget' }).click();
-  await ask.getByText("On tomorrow's list").waitFor();
+  // exact: the line at the foot of the box also says "on tomorrow's list".
+  await ask.getByText("On tomorrow's list", { exact: true }).waitFor();
   await ask.getByRole('button', { name: 'Close' }).click();
   // Tomorrow, the task is on the list.
   await ctx.clock.setSystemTime(new Date('2026-12-16T09:00:00'));
