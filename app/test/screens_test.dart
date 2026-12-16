@@ -1,7 +1,7 @@
 // The phone screens with the real encryption (Windows bridge) and a fake server, on a
 // Realme X7 sized screen (360 x 800). Each screen is checked for overflow, 48 px tap targets
 // and labels; with --dart-define=SHOTS=true each is also saved as a picture in
-// D:/new_pc/e/misc_prfc/phone (outside the repo) to look at:
+// D:/misc_prfc/phone (outside the repo) to look at:
 //   flutter test test/screens_test.dart --update-goldens --dart-define=SHOTS=true
 
 import 'dart:convert';
@@ -83,7 +83,7 @@ void main() {
     expect(tester.takeException(), isNull, reason: '$name: no overflow or error');
     await expectLater(tester, meetsGuideline(androidTapTargetGuideline), reason: '$name: tap targets');
     await expectLater(tester, meetsGuideline(labeledTapTargetGuideline), reason: '$name: every button has words');
-    if (shots) await expectLater(find.byType(MaterialApp), matchesGoldenFile('file:///D:/new_pc/e/misc_prfc/phone/$name.png'));
+    if (shots) await expectLater(find.byType(MaterialApp), matchesGoldenFile('file:///D:/misc_prfc/phone/$name.png'));
   }
 
   Future<AppState> board(WidgetTester tester, {bool seed = true, String theme = 'light', FingerprintKey? finger}) async {

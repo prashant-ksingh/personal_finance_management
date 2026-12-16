@@ -3,7 +3,7 @@
 // Part 2: Rule of 3 — desktop 1440, tablet 820, phone 390 — on every screen.
 // Part 3: sync with the real Rust server — needs PRFC_E2E_DATABASE_URL, an
 //         empty Postgres database (never a real one); skipped without it.
-// Screenshots go to PRFC_SHOTS (default D:/new_pc/e/misc_prfc/screens), never into the repo.
+// Screenshots go to PRFC_SHOTS (default D:/misc_prfc/screens), never into the repo.
 
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
@@ -15,7 +15,7 @@ import { chromium } from 'playwright';
 
 const PORT = 4317;
 const BASE = `http://127.0.0.1:${PORT}/`;
-const SHOTS = process.env.PRFC_SHOTS ?? 'D:/new_pc/e/misc_prfc/screens';
+const SHOTS = process.env.PRFC_SHOTS ?? 'D:/misc_prfc/screens';
 const PASSWORD = 'evening review 2026';
 const VIEWPORTS = { desktop: [1440, 900], tablet: [820, 1180], phone: [390, 844] };
 const MIN_FONT_PX = 14;
