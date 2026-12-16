@@ -20,6 +20,7 @@ import 'package:prfc_app/src/rust/api/crypto.dart';
 import 'package:prfc_app/src/rust/frb_generated.dart';
 import 'package:prfc_app/src/sync.dart';
 import 'package:prfc_app/src/tasks.dart';
+import 'package:prfc_app/src/ui/add.dart' show AddSheet;
 import 'package:prfc_app/src/ui/common.dart' show QuickButton;
 import 'package:prfc_app/src/ui/theme.dart' show Pal;
 
@@ -402,6 +403,41 @@ void main() {
     await tapIt(tester, find.bySemanticsLabel('Your profile'));
     expect(find.text('Prashant Singh'), findsWidgets);
     await check(tester, '20-profile');
+  });
+
+  testWidgets('evening review: what is added for tomorrow is for tomorrow, and shows in the plan', (tester) async {
+    await phoneSize(tester);
+    final s = await board(tester, seed: false);
+    final tomorrow = nextDay(localDay(now));
+    await tapIt(tester, find.text('Reviews').last);
+    await tapIt(tester, find.text('Start the evening review'));
+    for (final next in ['Next: spends', 'Next: decisions', 'Next: tomorrow']) {
+      await tapIt(tester, find.text(next));
+    }
+    final sheet = find.byType(AddSheet);
+    Future<void> write(String text) async {
+      await tapIt(tester, find.text('＋ Add for tomorrow'));
+      await tester.enterText(find.descendant(of: sheet, matching: find.byType(TextField)).first, text);
+      await settle(tester);
+    }
+
+    await write('Pay the electrician');
+    await check(tester, '14-review-4-add');
+    await tapIt(tester, find.text('Save'));
+    expect(s.latest.singleWhere((e) => e.text == 'Pay the electrician'), isA<Entry>().having((e) => e.kind, 'kind', 'task').having((e) => e.due, 'due', tomorrow));
+    expect(find.text('Pay the electrician'), findsOneWidget, reason: 'in the plan for tomorrow');
+
+    await write('6pm gym');
+    await tapIt(tester, find.text('Save'));
+    expect(s.latest.singleWhere((e) => e.text == '6pm gym'), isA<Entry>().having((e) => e.kind, 'kind', 'schedule').having((e) => e.day, 'day', tomorrow));
+
+    // Today, when he says so, stays today while he goes on typing.
+    await write('8pm call');
+    await tapIt(tester, find.descendant(of: sheet, matching: find.widgetWithText(ChoiceChip, 'Today')));
+    await tester.enterText(find.descendant(of: sheet, matching: find.byType(TextField)).first, '8pm call Maa');
+    await settle(tester);
+    await tapIt(tester, find.text('Save'));
+    expect(s.latest.singleWhere((e) => e.text == '8pm call Maa').day, localDay(now));
   });
 
   testWidgets('drawer, dark (black) theme and the wider 411 px screen', (tester) async {

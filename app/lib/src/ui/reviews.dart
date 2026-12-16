@@ -351,7 +351,7 @@ class _ReviewsPageState extends State<ReviewsPage> {
           if (plan.isEmpty) Text('Nothing planned for tomorrow yet.', style: TextStyle(color: p.muted, fontSize: 15)),
           for (final e in plan)
             Line(lead: Disc(e.kind == 'schedule' ? (e.time ?? '').substring(0, 2) : '✓'), title: e.text, sub: e.kind == 'schedule' ? 'At ${e.time}' : 'Task', divider: e != plan.last),
-          Align(alignment: Alignment.centerLeft, child: QuickButton('＋ Add for tomorrow', onPressed: () => openAdd(context, s))),
+          Align(alignment: Alignment.centerLeft, child: QuickButton('＋ Add for tomorrow', onPressed: () => openAdd(context, s, tomorrow: true))),
           const SizedBox(height: 10),
           Field(conclusion, 'One line on today (optional)'),
           ErrorText(error),
