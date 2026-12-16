@@ -58,6 +58,8 @@ void main() {
     final header = base64Encode(List.filled(175, 7));
     final ok = jsonEncode({'prfc': 1, 'server': 'https://prfc.example', 'code': '123456', 'header': header});
     final p = PairingCode.parse(ok)!;
+    // A board with an address of its own: the phone talks to exactly that address.
+    expect(PairingCode.parse('{"prfc":1,"server":"https://prashant-g.prfc.in","code":"ABC","header":"AQID"}')!.server, 'https://prashant-g.prfc.in');
     expect((p.server, p.code, p.header.length), ('https://prfc.example', '123456', 175));
     for (final bad in [
       'hello',

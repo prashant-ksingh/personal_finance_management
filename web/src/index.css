@@ -3050,3 +3050,15 @@ label.check.stx > span { color: var(--text); font-size: 0.9rem; }
   .sdetail dl > div { grid-template-columns: minmax(0, 1fr); gap: 0; }
 }
 @media print { .sbar, .find { display: none; } }
+
+/* ---------------------------------------------------------- joining: the board's name */
+
+.board-address { overflow-wrap: anywhere; }
+.address-preview { display: grid; gap: 0.125rem; background: var(--soft); border-radius: 12px; padding: 0.75rem 1rem; }
+.name-answer { min-height: 1.5rem; }
+.free { color: var(--good); font-weight: 600; }
+.name-ideas { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; }
+.name-ideas > span { flex-basis: 100%; }
+.name-ideas button { overflow-wrap: anywhere; }
+.invite-link label { flex: 1 1 14rem; min-width: 0; }
+.invite-link input { width: 100%; }
