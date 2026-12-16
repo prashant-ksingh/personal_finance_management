@@ -1,0 +1,371 @@
+{
+ "docs": [
+  {
+   "id": "t1",
+   "tab": "tasks",
+   "title": "Ask about the salary slip",
+   "text": "Work Todo",
+   "at": "2026-12-10"
+  },
+  {
+   "id": "t2",
+   "tab": "tasks",
+   "title": "Renew the gym card",
+   "text": "Personal Done",
+   "at": "2026-12-11"
+  },
+  {
+   "id": "m1",
+   "tab": "money",
+   "title": "Salary advance",
+   "text": "Got money Ravi",
+   "at": "2026-12-01",
+   "amount": 1500000
+  },
+  {
+   "id": "m2",
+   "tab": "money",
+   "title": "Salon",
+   "text": "Spend Other",
+   "at": "2026-12-12",
+   "amount": 45000
+  },
+  {
+   "id": "m3",
+   "tab": "money",
+   "title": "Weekly groceries",
+   "text": "Spend Grocery",
+   "at": "2026-12-13",
+   "amount": 125050
+  },
+  {
+   "id": "m4",
+   "tab": "money",
+   "title": "Café with Zoë",
+   "text": "Spend Food",
+   "at": "2026-12-14",
+   "amount": 32000
+  },
+  {
+   "id": "p1",
+   "tab": "people",
+   "title": "Ravi",
+   "text": "Cousin Careful",
+   "at": "2026-11-01"
+  },
+  {
+   "id": "p2",
+   "tab": "people",
+   "title": "Kavita",
+   "text": "Friend",
+   "at": "2026-11-02"
+  },
+  {
+   "id": "d1",
+   "tab": "decisions",
+   "title": "No lending to Ravi's friends",
+   "text": "Binding it was 15,000 last time",
+   "at": "2026-12-05"
+  },
+  {
+   "id": "j1",
+   "tab": "projects",
+   "title": "Balcony garden",
+   "text": "Personal Active",
+   "at": "2026-12-06"
+  },
+  {
+   "id": "h1",
+   "tab": "health",
+   "title": "Walk",
+   "text": "5200 steps",
+   "at": "2026-12-07"
+  },
+  {
+   "id": "n1",
+   "tab": "home",
+   "title": "Talk to the society office",
+   "text": "Note Personal",
+   "at": "2026-12-08"
+  }
+ ],
+ "cases": [
+  {
+   "q": "",
+   "mode": "empty",
+   "hits": []
+  },
+  {
+   "q": "  ?! ",
+   "mode": "empty",
+   "hits": []
+  },
+  {
+   "q": "salary",
+   "mode": "found",
+   "hits": [
+    "t1",
+    "m1"
+   ],
+   "note": "same fit: newest first"
+  },
+  {
+   "q": "SALARY",
+   "mode": "found",
+   "hits": [
+    "t1",
+    "m1"
+   ]
+  },
+  {
+   "q": "sal",
+   "mode": "found",
+   "hits": [
+    "m2",
+    "t1",
+    "m1"
+   ],
+   "note": "word starts, newest first"
+  },
+  {
+   "q": "alar",
+   "mode": "found",
+   "hits": [
+    "t1",
+    "m1"
+   ],
+   "note": "inside a word"
+  },
+  {
+   "q": "slry",
+   "mode": "fixed",
+   "hits": [
+    "t1",
+    "m1"
+   ],
+   "used": "salary"
+  },
+  {
+   "q": "salray",
+   "mode": "fixed",
+   "hits": [
+    "t1",
+    "m1"
+   ],
+   "used": "salary",
+   "note": "swapped letters count as one"
+  },
+  {
+   "q": "salery",
+   "mode": "fixed",
+   "hits": [
+    "t1",
+    "m1"
+   ],
+   "used": "salary"
+  },
+  {
+   "q": "grcry",
+   "mode": "fixed",
+   "hits": [
+    "m3"
+   ],
+   "used": "grocery"
+  },
+  {
+   "q": "ravi",
+   "mode": "found",
+   "hits": [
+    "p1",
+    "d1",
+    "m1"
+   ],
+   "note": "the title itself, then words in titles, then the rest"
+  },
+  {
+   "q": "rabi",
+   "mode": "fixed",
+   "hits": [
+    "p1",
+    "d1",
+    "m1"
+   ],
+   "used": "ravi"
+  },
+  {
+   "q": "cafe",
+   "mode": "found",
+   "hits": [
+    "m4"
+   ]
+  },
+  {
+   "q": "zoe",
+   "mode": "found",
+   "hits": [
+    "m4"
+   ]
+  },
+  {
+   "q": "CAFÉ",
+   "mode": "found",
+   "hits": [
+    "m4"
+   ]
+  },
+  {
+   "q": "15000",
+   "mode": "found",
+   "hits": [
+    "d1",
+    "m1"
+   ]
+  },
+  {
+   "q": "15,000",
+   "mode": "found",
+   "hits": [
+    "d1",
+    "m1"
+   ]
+  },
+  {
+   "q": "15k",
+   "mode": "found",
+   "hits": [
+    "d1",
+    "m1"
+   ]
+  },
+  {
+   "q": "₹15,000",
+   "mode": "found",
+   "hits": [
+    "d1",
+    "m1"
+   ]
+  },
+  {
+   "q": "1250.50",
+   "mode": "found",
+   "hits": [
+    "m3"
+   ]
+  },
+  {
+   "q": "1250.5",
+   "mode": "found",
+   "hits": [
+    "m3"
+   ]
+  },
+  {
+   "q": "1.2505k",
+   "mode": "found",
+   "hits": [
+    "m3"
+   ]
+  },
+  {
+   "q": "15001",
+   "mode": "none",
+   "hits": [],
+   "note": "numbers are never guessed"
+  },
+  {
+   "q": "ravi salary",
+   "mode": "found",
+   "hits": [
+    "m1"
+   ],
+   "note": "every word must be there"
+  },
+  {
+   "q": "ravi slry",
+   "mode": "fixed",
+   "hits": [
+    "m1"
+   ],
+   "used": "ravi salary"
+  },
+  {
+   "q": "ravi balcony",
+   "mode": "none",
+   "hits": [],
+   "note": "both words exist, never together"
+  },
+  {
+   "q": "xqzjw",
+   "mode": "none",
+   "hits": []
+  },
+  {
+   "q": "xq",
+   "mode": "none",
+   "hits": [],
+   "note": "two letters are never guessed"
+  },
+  {
+   "q": "garden balcony",
+   "mode": "found",
+   "hits": [
+    "j1"
+   ]
+  },
+  {
+   "q": "salary",
+   "mode": "found",
+   "hits": [
+    "m1"
+   ],
+   "tab": "money"
+  },
+  {
+   "q": "slry",
+   "mode": "fixed",
+   "hits": [
+    "t1"
+   ],
+   "tab": "tasks",
+   "used": "salary"
+  },
+  {
+   "q": "garden",
+   "mode": "none",
+   "hits": [],
+   "tab": "money"
+  },
+  {
+   "q": "slry",
+   "mode": "none",
+   "hits": [],
+   "exact": true
+  },
+  {
+   "q": "salan",
+   "mode": "fixed",
+   "hits": [
+    "m2"
+   ],
+   "used": "salon"
+  },
+  {
+   "q": "qalk",
+   "mode": "suggest",
+   "hits": [],
+   "options": [
+    "talk",
+    "walk"
+   ],
+   "note": "two words equally close: ask, do not guess"
+  },
+  {
+   "q": "salom",
+   "mode": "fixed",
+   "hits": [
+    "m2"
+   ],
+   "used": "salon"
+  }
+ ]
+}

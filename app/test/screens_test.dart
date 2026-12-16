@@ -460,4 +460,113 @@ void main() {
     expect(s.entries, isEmpty);
     expect(s.others, isEmpty);
   });
+
+  Finder searchBox() => find.descendant(of: find.byType(AppBar), matching: find.byType(TextField));
+  Finder inResults(String text) => find.textContaining(text, findRichText: true);
+
+  testWidgets('search everything: spelling put right, amount, the detail, and open where it lives', (tester) async {
+    await phoneSize(tester);
+    await board(tester);
+    await tapIt(tester, find.byTooltip('Search everything'));
+    final box = tester.widget<TextField>(searchBox());
+    expect((box.autofocus, box.autocorrect, box.enableSuggestions, box.enableIMEPersonalizedLearning), (true, false, false, false));
+    expect(find.byType(Card), findsNothing, reason: 'an empty box shows nothing');
+    await check(tester, '31-search-empty');
+
+    await tester.enterText(searchBox(), 'invoce');
+    await settle(tester);
+    expect(inResults('Showing results for invoice'), findsOneWidget);
+    expect(inResults('Send the invoice to Mehta'), findsOneWidget);
+    await check(tester, '32-search-fixed');
+    await tapIt(tester, find.text('Search for “invoce” instead'));
+    expect(inResults('Nothing found for “invoce”'), findsOneWidget);
+
+    // A name finds the person, the money and the decision, each in its group.
+    await tester.enterText(searchBox(), 'sunil');
+    await settle(tester);
+    expect(find.text('People'), findsWidgets);
+    expect(inResults('No more loans to Sunil'), findsOneWidget);
+    await check(tester, '33-search-groups');
+
+    await tester.enterText(searchBox(), '1,500');
+    await settle(tester);
+    await tapIt(tester, inResults('rent help'));
+    expect(inResults('Family'), findsOneWidget);
+    await check(tester, '34-search-detail');
+    await tapIt(tester, find.text('Open Money'));
+    expect(find.text('Money left this month'), findsOneWidget);
+    expect(searchBox(), findsNothing);
+  });
+
+  testWidgets('search from a list: that list first, then everywhere; a person opens on their own page', (tester) async {
+    await phoneSize(tester, width: 411);
+    final s = await board(tester, theme: 'dark');
+    await openMenu(tester, 'Tasks board');
+    await tapIt(tester, find.text('Search Tasks'));
+    await tester.enterText(searchBox(), 'anita');
+    await settle(tester);
+    expect(inResults('Nothing found for “anita” in Tasks.'), findsOneWidget);
+    await check(tester, '35-search-tab-none-dark-411');
+    await tapIt(tester, find.text('Search everywhere'));
+    await check(tester, '36-search-everywhere-dark-411');
+    // The person comes before the calls with them.
+    await tapIt(tester, inResults('Anita').first);
+    await tapIt(tester, find.text('Open People'));
+    expect(find.text('Search People'), findsNothing, reason: 'on the person page, not the list');
+    expect(find.text('Anita'), findsWidgets);
+
+    // A record written while the search is open is found at once.
+    await tester.pageBack();
+    await settle(tester);
+    await tapIt(tester, find.text('Search People'));
+    await tester.enterText(searchBox(), 'zubeda');
+    await settle(tester);
+    expect(inResults('Nothing found'), findsOneWidget);
+    await tester.runAsync(() => s.save(Person.fresh(name: 'Zubeda', relation: 'aunt', now: now, id: 'p-z')));
+    await settle(tester);
+    expect(inResults('Nothing found'), findsNothing);
+    expect(inResults('aunt'), findsNothing, reason: 'the title already says why');
+
+    // Locking closes the search and forgets it.
+    s.lock();
+    await settle(tester);
+    expect(find.text('Open your board'), findsOneWidget);
+    expect(inResults('Zubeda'), findsNothing);
+  });
+
+  testWidgets('search: several words equally near are offered, and a tap answers', (tester) async {
+    await phoneSize(tester);
+    final s = await board(tester, seed: false);
+    await tester.runAsync(() async {
+      await s.save(newEntry(area: 'both', kind: 'note', text: 'Walk by the river', now: now, id: 'n1'));
+      await s.save(newEntry(area: 'both', kind: 'note', text: 'Talk to the society office', now: now, id: 'n2'));
+    });
+    await settle(tester);
+    await tapIt(tester, find.byTooltip('Search everything'));
+    await tester.enterText(searchBox(), 'qalk');
+    await settle(tester);
+    expect(inResults('Did you mean:'), findsOneWidget);
+    await check(tester, '37-search-did-you-mean');
+    await tapIt(tester, find.text('walk'));
+    expect(tester.widget<TextField>(searchBox()).controller!.text, 'walk');
+    expect(inResults('Walk by the river'), findsOneWidget);
+    expect(inResults('Talk to the society'), findsNothing);
+  });
+
+  testWidgets('every list has its search box', (tester) async {
+    await phoneSize(tester);
+    await board(tester);
+    for (final tab in ['Money', 'People', 'Reviews']) {
+      await tapIt(tester, find.text(tab).last);
+      expect(find.text('Search $tab'), findsOneWidget);
+      await check(tester, '38-box-${tab.toLowerCase()}');
+    }
+    for (final (item, tab) in [('Tasks board', 'Tasks'), ('Decisions', 'Decisions'), ('Projects', 'Projects'), ('Health', 'Health'), ('Bylaws', 'Bylaws')]) {
+      await openMenu(tester, item);
+      expect(find.text('Search $tab'), findsOneWidget);
+      await check(tester, '39-box-${tab.toLowerCase()}');
+      await tester.pageBack();
+      await settle(tester);
+    }
+  });
 }

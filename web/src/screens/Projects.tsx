@@ -113,7 +113,7 @@ function ProjectCard({ p, now, onSave }: { p: Project; now: Date; onSave: Props[
   }
 
   return (
-    <article className={behind ? 'card project behind' : 'card project'} aria-label={p.name}>
+    <article id={`rec-${p.id}`} className={behind ? 'card project behind' : 'card project'} aria-label={p.name}>
       <div className="decision-head">
         <span className={behind ? 'status behind' : 'status'}>{behind ? 'Behind' : p.status === 'active' ? 'On track' : p.status === 'paused' ? 'Paused' : 'Done'}</span>
         <span className="tag">{AREA_LABEL[p.area]}</span>

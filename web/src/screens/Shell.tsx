@@ -1,12 +1,13 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { ConnectDialog, SyncButton, type SyncStatus } from './Connect'
 import { initials } from '../profile'
+import { LABEL } from '../view-labels'
+import { Glass } from './Search'
 
 export const VIEWS = ['home', 'tasks', 'reviews', 'money', 'projects', 'people', 'health', 'decisions', 'bylaws', 'reports'] as const
 export type Section = (typeof VIEWS)[number]
 /** The sections, plus the profile page (opened from the avatar, not a tab). */
 export type View = Section | 'profile'
-const LABEL: Record<Section, string> = { home: 'Today', tasks: 'Tasks', reviews: 'Reviews', money: 'Money', projects: 'Projects', people: 'People', health: 'Health', decisions: 'Decisions', bylaws: 'Bylaws', reports: 'Reports' }
 const ICON: Record<Section, string> = { home: '⌂', tasks: '☑', reviews: '◷', money: '₹', projects: '▤', people: '☺', health: '♥', decisions: '§', bylaws: '✎', reports: '▦' }
 
 /** Counts shown beside the left-menu items. */
@@ -34,13 +35,14 @@ interface Props {
   name: string
   badges: Badges
   onQuick: (a: QuickAction) => void
+  onSearch: () => void
   children: ReactNode
 }
 
 const FOLD_KEY = 'prfc.menu.folded'
 
 /** The frame around every section of an open board: left menu, top bar, section tabs, server link. */
-export function Shell({ view, onView, now, sync, syncNote, clashNote, onClashSeen, onSync, onConnect, onLock, name, badges, onQuick, children }: Props) {
+export function Shell({ view, onView, now, sync, syncNote, clashNote, onClashSeen, onSync, onConnect, onLock, name, badges, onQuick, onSearch, children }: Props) {
   const [connecting, setConnecting] = useState(false)
   const [folded, setFolded] = useState(() => localStorage.getItem(FOLD_KEY) === '1')
   const [drawer, setDrawer] = useState(false)
@@ -120,6 +122,7 @@ export function Shell({ view, onView, now, sync, syncNote, clashNote, onClashSee
           <button className="iconbtn hamb" onClick={() => setDrawer(true)} aria-label="Open the menu" aria-expanded={drawer}>☰</button>
           <span className="brand">PRFC</span>
           <span className="date muted">{dateLabel}</span>
+          <button className="ghost find" onClick={onSearch} aria-keyshortcuts="Control+K Meta+K"><Glass />Search<kbd aria-hidden="true">Ctrl K</kbd></button>
           <SyncButton status={sync} onClick={sync.state === 'off' ? () => setConnecting(true) : onSync} />
           <button className="ghost" onClick={onLock}>Lock</button>
           <button className="av av-btn" onClick={() => go('profile')} aria-label="Your profile" aria-current={view === 'profile' ? 'page' : undefined}>

@@ -59,7 +59,7 @@ export function Health({ logs, targets, now, onSave }: Props) {
         {recent.length ? (
           <ul className="spends">
             {recent.map((l) => (
-              <li key={l.id}>
+              <li key={l.id} id={`rec-${l.id}`}>
                 <time>{niceDay(l.day)}</time>
                 <span className="tag">{HEALTH_LABEL[l.kind]}</span>
                 <span className="text">{n(l.value)} {HEALTH_UNIT[l.kind]}</span>

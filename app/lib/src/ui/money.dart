@@ -7,6 +7,7 @@ import '../app_state.dart';
 import '../board.dart';
 import 'add.dart';
 import 'common.dart';
+import 'search.dart';
 import 'theme.dart';
 
 Map<String, int> byCategory(Iterable<Entry> latest, String month) {
@@ -59,6 +60,7 @@ class MoneyPage extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(14, 4, 14, 24),
       children: [
         PageTitle('Money', kicker: monthWords(month)),
+        SearchField(state: s, tab: 'money'),
         Panel(color: p.dark ? p.blueSoft : p.blue, children: [
           Text('Money left this month', style: TextStyle(color: p.dark ? p.blueInk : Colors.white70, fontSize: 15)),
           Text(money.left == null ? rupees(money.spent) : rupees(money.left!), style: TextStyle(color: p.dark ? p.text : Colors.white, fontSize: 34, fontWeight: FontWeight.w800)),

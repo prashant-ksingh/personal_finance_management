@@ -9,6 +9,7 @@ import '../model.dart';
 import 'common.dart';
 import 'home.dart';
 import 'money.dart';
+import 'search.dart';
 import 'theme.dart';
 
 // ------------------------------------------------------------------ decisions
@@ -36,6 +37,7 @@ class DecisionsPage extends StatelessWidget {
     final closed = all.where((d) => d.closedAt(now)).toList();
     return SubPage(
       title: 'Decisions',
+      search: SearchField(state: s, tab: 'decisions'),
       kicker: '${live.length} in force or cooling',
       fab: FloatingActionButton.extended(heroTag: 'newdecision', onPressed: () => _newDecision(context, s), icon: const Icon(Icons.add), label: const Text('New decision')),
       children: [
@@ -245,6 +247,7 @@ class ProjectsPage extends StatelessWidget {
     final active = list.where((x) => x.status != 'done').toList();
     return SubPage(
       title: 'Projects',
+      search: SearchField(state: s, tab: 'projects'),
       kicker: '${active.length} running',
       fab: FloatingActionButton.extended(heroTag: 'newproject', onPressed: () => _newProject(context, s), icon: const Icon(Icons.add), label: const Text('New project')),
       children: [
@@ -409,6 +412,7 @@ class HealthPage extends StatelessWidget {
         );
     return SubPage(
       title: 'Health',
+      search: SearchField(state: s, tab: 'health'),
       kicker: 'This week, ${(now.weekday + 6) % 7 + 1} days in',
       children: [
         Panel(children: [
@@ -512,6 +516,7 @@ class BylawsPage extends StatelessWidget {
     final laws = state.bylaws;
     return SubPage(
       title: 'Bylaws',
+      search: SearchField(state: state, tab: 'bylaws'),
       kicker: '${laws.length} in force',
       children: [
         Panel(children: [Text('The board’s standing rules. They change only in the monthly review, on the website.', style: TextStyle(fontSize: 15, color: p.muted))]),

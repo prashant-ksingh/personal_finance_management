@@ -10,6 +10,7 @@ import '../model.dart';
 import '../tasks.dart';
 import 'add.dart';
 import 'common.dart';
+import 'search.dart';
 import 'theme.dart';
 
 class ReviewsPage extends StatefulWidget {
@@ -182,6 +183,7 @@ class _ReviewsPageState extends State<ReviewsPage> {
       padding: const EdgeInsets.fromLTRB(14, 4, 14, 24),
       children: [
         const PageTitle('Reviews', kicker: 'Evening review · 21:00'),
+        SearchField(state: s, tab: 'reviews'),
         Panel(children: [
           if (status == 'open')
             Padding(

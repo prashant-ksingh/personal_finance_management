@@ -28,6 +28,8 @@ import { currentProfile, updateProfile, type Profile as ProfileRecord } from './
 import { needsYou, type BoardData } from './dashboard'
 import { FileViewer, UploadDialog } from './screens/Upload'
 import { AskDialog } from './screens/Ask'
+import { SearchDialog, TabSearch } from './screens/Search'
+import type { BoardDoc } from './search-docs'
 import { assemble, filesOf, type FileChunk, type FileKind, type FileMeta } from './files'
 import { NewPassword } from './screens/NewPassword'
 import { type SecurityAction } from './screens/Security'
@@ -68,6 +70,10 @@ export default function App() {
   const [upload, setUpload] = useState<{ mode: FileKind; spendId?: string } | null>(null)
   const [viewing, setViewing] = useState<FileMeta | null>(null)
   const [asking, setAsking] = useState(false)
+  /** The search over everything: closed (null), or open with these words already typed. */
+  const [searching, setSearching] = useState<string | null>(null)
+  /** The record the search was asked to open; its card is scrolled to once its tab is drawn. */
+  const [find, setFind] = useState<BoardDoc | null>(null)
   // Plain on purpose, like the server link: whether this browser made the recovery backup.
   const [backupMade, setBackupMade] = useState(() => localStorage.getItem(BACKUP_KEY) === '1')
   const [now, setNow] = useState(() => new Date())
@@ -107,6 +113,8 @@ export default function App() {
     setView('home')
     setQuickSpend(0)
     setClash('')
+    setSearching(null)
+    setFind(null)
     setPhase((p) => (p.name === 'open' || p.name === 'newPassword' ? { name: 'locked' } : p))
   }, [])
 
@@ -150,6 +158,32 @@ export default function App() {
       clearTimeout(soon.current)
     }
   }, [phase.name, lock, runSync, lockAfter])
+
+  // Ctrl+K (⌘K on a Mac) searches everything, unless another dialog is open.
+  useEffect(() => {
+    if (phase.name !== 'open') return
+    const key = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || e.key.toLowerCase() !== 'k') return
+      e.preventDefault()
+      if (!document.querySelector('dialog[open]')) setSearching('')
+    }
+    window.addEventListener('keydown', key)
+    return () => window.removeEventListener('keydown', key)
+  }, [phase.name])
+
+  useEffect(() => {
+    if (!find) return
+    const card = document.getElementById(`rec-${find.card}`)
+    if (!card) return window.scrollTo(0, 0)
+    const shut = card.closest('details')
+    if (shut) shut.open = true
+    card.scrollIntoView({ block: 'center' })
+    card.tabIndex = -1
+    card.focus({ preventScroll: true })
+    card.classList.add('just-found')
+    const t = setTimeout(() => card.classList.remove('just-found'), 2500)
+    return () => clearTimeout(t)
+  }, [find])
 
   async function create(password: string) {
     await paint()
@@ -386,6 +420,11 @@ export default function App() {
         setView(v)
         setQuickSpend(0)
       }
+      const goToRecord = (d: BoardDoc) => {
+        setSearching(null)
+        goTo(d.tab as View)
+        setFind({ ...d }) // a new object, so the same record can be opened twice
+      }
       return (
         <Shell
           view={view}
@@ -406,7 +445,9 @@ export default function App() {
             setView('home')
             setQuickSpend((n) => n + 1)
           }}
+          onSearch={() => setSearching('')}
         >
+          <TabSearch key={view} tab={view === 'home' || view === 'reports' || view === 'profile' ? undefined : view} records={records} now={now} onGo={goToRecord} onEverywhere={setSearching}>
           {view === 'home' && <Home entries={records.filter(isEntry)} onSave={save} limits={records.filter(isType<Limit>('limit'))} board={board} bylaws={bylaws} name={profile.name} reviewDue={due} onReview={() => setView('reviews')} onGo={goTo} quickSpend={quickSpend} onAsk={() => setAsking(true)} now={now} onAdd={add} />}
           {view === 'profile' && (
             <Profile
@@ -451,6 +492,8 @@ export default function App() {
           {view === 'decisions' && <Decisions decisions={records.filter(isType<Decision>('decision'))} points={records.filter(isType<Point>('point'))} people={latestPeople(records)} inEveningReview={inReview(reviews, 'evening', now)} now={now} onSave={save} />}
           {view === 'bylaws' && <Bylaws bylaws={records.filter(isType<Bylaw>('bylaw'))} inMonthlyReview={inReview(reviews, 'monthly', now)} now={now} onSave={save} />}
           {view === 'reports' && <Reports records={records} now={now} hideNamesDefault={profile.hideNames} />}
+          </TabSearch>
+          {searching !== null && <SearchDialog records={records} now={now} start={searching} onGo={goToRecord} onClose={() => setSearching(null)} />}
           <UploadDialog
             mode={upload?.mode ?? 'bill'}
             open={!!upload}

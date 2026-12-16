@@ -62,7 +62,7 @@ export function People({ people, contacts, decisions, entries = [], now, onSave 
           const m = personMoney(money, p.id, month)
           const since = daysSinceContact(p, contacts, now)
           return (
-            <article key={p.id} className="card ppc" style={colourStyle(p.colour)} aria-label={p.name}>
+            <article key={p.id} id={`rec-${p.id}`} className="card ppc" style={colourStyle(p.colour)} aria-label={p.name}>
               <div className="phead2">
                 <span className="pava" aria-hidden="true">{initialsOf(p.name)}</span>
                 <div className="grow"><h3>{p.name}</h3><span className="muted small">{p.relation || 'Person'} · {since === null ? 'no contact yet' : since === 0 ? 'contacted today' : `last contact ${since} days ago`}</span></div>

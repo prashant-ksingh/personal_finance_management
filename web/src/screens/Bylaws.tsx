@@ -23,7 +23,7 @@ export function Bylaws({ bylaws, inMonthlyReview = false, now, onSave }: Props) 
         {current.length ? (
           <ol className="bylaws">
             {current.map((b) => (
-              <li key={b.id} value={b.number}>
+              <li key={b.id} id={`rec-${b.id}`} value={b.number}>
                 {inMonthlyReview ? <ReviewBylaw b={b} onSave={onSave} /> : (
                   <>
                     <h3>{b.title}</h3>
@@ -47,7 +47,7 @@ export function Bylaws({ bylaws, inMonthlyReview = false, now, onSave }: Props) 
           <summary>Repealed ({repealed.length})</summary>
           <ol className="bylaws">
             {repealed.map((b) => (
-              <li key={b.id} value={b.number}>
+              <li key={b.id} id={`rec-${b.id}`} value={b.number}>
                 <h3>{b.title}</h3>
                 <p className="muted">{b.text}</p>
               </li>

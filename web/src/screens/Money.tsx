@@ -139,7 +139,7 @@ export function Money({ entries, limits, now, onSave, bills = [], statements = [
         {spends.length ? (
           <ul className="spends">
             {spends.map((e) => (
-              <li key={e.id}>
+              <li key={e.id} id={`rec-${e.id}`}>
                 <time>{e.day.slice(8)}</time>
                 <span className="text">{e.text}</span>
                 <span className="tag">{e.category ? CATEGORY_LABEL[e.category] : 'Other'}</span>

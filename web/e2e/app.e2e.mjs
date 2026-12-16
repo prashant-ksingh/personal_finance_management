@@ -1678,6 +1678,115 @@ test('two boards on one browser: a name saved in the decoy is kept, and neither 
 });
 
 /** Opens an existing board again with the test password. */
+test('search: everything with Ctrl+K, one tab with its box, spelling put right, the record opened, at all three sizes', async () => {
+  mkdirSync(`${SHOTS}/w6`, { recursive: true });
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  await ctx.clock.install({ time: new Date('2026-12-17T20:00:00') });
+  const p = await freshBoard(ctx);
+  await add({ text: 'Ask about the salary slip', area: 'professional', kind: 'task' }, p);
+  await add({ text: 'Salary lunch with the team', area: 'professional', kind: 'spend', amount: '1,250', category: 'food', necessary: 'yes' }, p);
+  await add({ text: 'Walk by the river', area: 'personal', kind: 'note' }, p);
+  await add({ text: 'Talk to the society office', area: 'personal', kind: 'task' }, p);
+  const dialog = p.getByRole('dialog', { name: 'Search the board' });
+  const section = (p, name) => p.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name, exact: true }).click();
+  const everything = dialog.getByRole('textbox', { name: 'Search everything' });
+  const sizes = async (what) => {
+    for (const [name, [width, height]] of Object.entries(VIEWPORTS)) {
+      await p.setViewportSize({ width, height });
+      assert.deepEqual(await check(`${name} ${what}`, p), []);
+      await p.screenshot({ path: `${SHOTS}/w6/${name}-${what.replaceAll(' ', '-')}.png` });
+    }
+    await p.setViewportSize({ width: 1440, height: 900 });
+  };
+
+  // Nothing typed may leave this device or stay on it.
+  const sent = [];
+  p.on('request', (r) => sent.push(r.url()));
+  const kept = await p.evaluate(() => JSON.stringify(localStorage));
+
+  // Ctrl+K opens it ready for typing; an empty box shows nothing.
+  await p.keyboard.press('Control+k');
+  await everything.waitFor();
+  assert.ok(await everything.evaluate((el) => el === document.activeElement), 'ready for typing');
+  assert.equal(await dialog.getByRole('region').count(), 0);
+  await sizes('search empty');
+  await p.keyboard.type('slry');
+  await dialog.getByText('Showing results for').waitFor();
+  await dialog.getByRole('region', { name: 'Tasks, 1 found' }).waitFor();
+  await dialog.getByRole('region', { name: 'Money, 1 found' }).waitFor();
+  await sizes('search results');
+  await dialog.getByRole('button', { name: 'Search for “slry” instead' }).click();
+  await dialog.getByText('Nothing found for “slry”.').waitFor();
+
+  // Two words are equally near: it asks, and a tap answers.
+  await everything.fill('qalk');
+  await dialog.getByText('Did you mean:').waitFor();
+  await sizes('search did you mean');
+  await dialog.getByRole('button', { name: 'walk', exact: true }).click();
+  await dialog.getByRole('button', { name: /Walk by the river/ }).waitFor();
+
+  // By amount; its detail; then its place on the Money tab.
+  await everything.fill('1250');
+  await dialog.getByRole('button', { name: /Salary lunch/ }).click();
+  await dialog.getByRole('article').getByText('Food', { exact: true }).waitFor();
+  await sizes('search detail');
+  await dialog.getByRole('button', { name: 'Open Money' }).click();
+  await p.locator('.just-found').getByText('Salary lunch with the team').waitFor();
+  assert.equal(await dialog.count(), 0);
+
+  // First Escape empties the box, the second closes it. The button in the top bar does the same as Ctrl+K.
+  await p.getByRole('banner').getByRole('button', { name: 'Search' }).click();
+  await everything.fill('river');
+  await p.keyboard.press('Escape');
+  assert.equal(await everything.inputValue(), '');
+  await p.keyboard.press('Escape');
+  await dialog.waitFor({ state: 'detached' });
+
+  // Every list tab has its own box; Today, Reports and the profile have none.
+  for (const tab of ['Tasks', 'Reviews', 'Money', 'Projects', 'People', 'Health', 'Decisions', 'Bylaws']) {
+    await section(p, tab);
+    await p.getByRole('textbox', { name: `Search ${tab}` }).waitFor();
+  }
+  await section(p, 'Reports');
+  assert.equal(await p.getByRole('search').count(), 0);
+
+  // On a tab: only that tab, what was half typed is still there afterwards, and the finding can be widened.
+  await section(p, 'Tasks');
+  await p.getByLabel('New task in Todo').fill('half typed');
+  await sizes('tab search box');
+  const box = p.getByRole('textbox', { name: 'Search Tasks' });
+  await box.fill('salary');
+  await p.getByRole('region', { name: 'Tasks, 1 found' }).waitFor();
+  assert.equal(await p.getByRole('heading', { name: 'Tasks', exact: true }).isVisible(), false);
+  await sizes('tab search results');
+  await box.fill('river');
+  await p.getByText('Nothing found for “river” in Tasks.').waitFor();
+  await p.getByRole('button', { name: 'Search everywhere' }).click();
+  await dialog.getByRole('button', { name: /Walk by the river/ }).waitFor();
+  await dialog.getByRole('button', { name: 'Close' }).click();
+  await p.getByRole('button', { name: 'Clear the search' }).click();
+  assert.equal(await p.getByLabel('New task in Todo').inputValue(), 'half typed');
+  await box.fill('society');
+  await p.getByRole('button', { name: /Talk to the society/ }).click();
+  await p.getByRole('button', { name: 'Open Tasks' }).click();
+  await p.locator('.just-found').getByText('Talk to the society office').waitFor();
+
+  assert.equal(await p.evaluate(() => JSON.stringify(localStorage)), kept, 'the words are not kept');
+  assert.deepEqual(sent.filter((u) => /slry|salary|river|walk/i.test(u)), [], 'the words are not sent');
+  // Locked: the search is gone with the board, also when it was open.
+  await p.keyboard.press('Control+k');
+  await everything.fill('salary');
+  await p.evaluate(() => [...document.querySelectorAll('button')].find((b) => b.textContent === 'Lock').click());
+  await p.getByRole('heading', { name: 'Open your board' }).waitFor();
+  assert.equal(await p.getByText('salary').count(), 0);
+  await p.keyboard.press('Control+k');
+  assert.equal(await dialog.count(), 0);
+  await unlock(p);
+  assert.equal(await dialog.count(), 0);
+  await ctx.close();
+  assert.deepEqual(problems, []);
+});
+
 async function unlockAgain(p) {
   await p.getByRole('heading', { name: 'Open your board' }).waitFor();
   await p.getByLabel('Password', { exact: true }).fill(PASSWORD);

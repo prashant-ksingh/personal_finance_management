@@ -14,6 +14,7 @@ import 'money.dart';
 import 'people.dart';
 import 'profile.dart';
 import 'reviews.dart';
+import 'search.dart';
 import 'tasks_board.dart';
 import 'theme.dart';
 import 'today.dart';
@@ -23,12 +24,28 @@ enum AppTab { today, money, people, reviews }
 class HomeShell extends StatefulWidget {
   const HomeShell({super.key, required this.state});
   final AppState state;
+
+  /// Shows a tab from a screen that is not below the tabs (a search result); nothing when the board is closed.
+  static void show(AppTab t) => _HomeShellState._open?.go(t);
   @override
   State<HomeShell> createState() => _HomeShellState();
 }
 
 class _HomeShellState extends State<HomeShell> {
   AppTab tab = AppTab.today;
+  static _HomeShellState? _open;
+
+  @override
+  void initState() {
+    super.initState();
+    _open = this;
+  }
+
+  @override
+  void dispose() {
+    if (_open == this) _open = null;
+    super.dispose();
+  }
 
   void go(AppTab t) {
     tapFeel();
@@ -143,6 +160,12 @@ class _Header extends StatelessWidget {
         const Spacer(),
         const Brand(),
         const Spacer(),
+        IconButton(
+          tooltip: 'Search everything',
+          style: IconButton.styleFrom(minimumSize: const Size(48, 48)),
+          icon: Icon(Icons.search, color: p.text),
+          onPressed: () => openSearch(context, state),
+        ),
         SyncDot(state: state),
         const SizedBox(width: 6),
         Avatar(state: state, onTap: () => openPage(context, state, (s) => ProfilePage(state: s))),
@@ -240,18 +263,21 @@ void openPage(BuildContext context, AppState state, Widget Function(AppState) pa
 
 /// A pushed screen: back arrow, then a scrolling list.
 class SubPage extends StatelessWidget {
-  const SubPage({super.key, required this.title, required this.children, this.kicker, this.fab});
+  const SubPage({super.key, required this.title, required this.children, this.kicker, this.fab, this.search});
   final String title;
   final String? kicker;
   final List<Widget> children;
   final Widget? fab;
+
+  /// The search box of this list, above it.
+  final Widget? search;
   @override
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(toolbarHeight: 60, leading: const BackButton(), title: const Brand(), centerTitle: true),
         floatingActionButton: fab,
         body: ListView(
           padding: const EdgeInsets.fromLTRB(14, 4, 14, 96),
-          children: [PageTitle(title, kicker: kicker), ...children],
+          children: [PageTitle(title, kicker: kicker), ?search, ...children],
         ),
       );
 }

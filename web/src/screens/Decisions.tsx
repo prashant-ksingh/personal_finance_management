@@ -166,7 +166,7 @@ function DecisionCard({ d, points, now, inEveningReview, onSave }: { d: Decision
   }
 
   return (
-    <article className={`card decision ${status}`} aria-label={d.title}>
+    <article id={`rec-${d.id}`} className={`card decision ${status}`} aria-label={d.title}>
       <div className="decision-head">
         <span className={`status ${status}`}>{STATUS_LABEL[status]}</span>
         <span className="tag">{AREA_LABEL[d.area]}</span>
