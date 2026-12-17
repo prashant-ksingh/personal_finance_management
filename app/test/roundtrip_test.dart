@@ -34,12 +34,13 @@ void main() {
     final website = (read('website.json') as List).cast<Map<String, Object?>>();
     bool bill(Map m) => '${m['type']}'.startsWith('file');
     final shown = {for (final r in [...s.entries, ...s.limits, ...s.others]) '${jsonOf(r)['id']}:${jsonOf(r)['version']}': jsonDecode(jsonEncode(jsonOf(r)))};
-    // The profile and the planner have one id on every device, so both sides share them.
+    // The profile, the planner and the labels have one id on every device, so both sides share them.
     expect(shown, {for (final m in website) if (!bill(m)) '${m['id']}:${m['version']}': m});
     expect((await store.all()).length, website.length);
 
-    final mine = oneOfEveryKind(DateTime.now(), s.newId).where((r) => !['profile', 'planner'].contains(jsonOf(r)['type'])).toList()
+    final mine = oneOfEveryKind(DateTime.now(), s.newId).where((r) => !['profile', 'planner', 'labels'].contains(jsonOf(r)['type'])).toList()
       ..add(s.profile.update(DateTime.now(), theme: 'dark'))
+      ..add(s.labels.changed(DateTime.now(), [...s.labels.list, (name: 'Phone', colour: 'purple')]))
       ..add(s.planner.changed(DateTime.now(), off: ['mood'], own: ['Gym log', 'Reading']));
     for (final r in mine) {
       await s.save(r);

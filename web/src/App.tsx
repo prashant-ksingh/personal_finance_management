@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import type { LabelBook } from './labels'
 import { ApiError, boardInfo, completePairing, httpApi, linkStore, makeInvite, pairingQrText, PlainError, SERVER, setupFirstDevice, startPairing, type ServerLink } from './api'
 import { lockMinutes, watchForLock, type LockChoice } from './lock'
 import { inviteUrl, PLACE, ROOT, startStore } from './place'
@@ -594,8 +595,8 @@ export default function App() {
           )}
           {view === 'money' && <Money find={find} people={latest(records.filter(isType<Person>('person')))} entries={records.filter(isEntry)} limits={records.filter(isType<Limit>('limit'))} now={now} onSave={save} bills={bills.filter((b) => !b.pendingId)} statements={statements} onUpload={(mode, spendId) => setUpload({ mode, spendId })} onShow={setViewing} load={loadFile} />}
           {view === 'pending' && <Pending items={pending} entries={records.filter(isEntry)} people={latestPeople(records)} decisions={records.filter(isType<Decision>('decision'))} files={bills} find={find} now={now} onSave={save} onTasks={() => goTo('tasks')} onShow={setViewing} onAddProof={(id) => setUpload({ mode: 'bill', pendingId: id })} />}
-          {view === 'tasks' && <Tasks entries={records.filter(isEntry)} projects={latest(records.filter(isType<Project>('project')))} find={find} now={now} onSave={save} onAdd={add} />}
-          {view === 'projects' && <Projects inbox={inbox} projects={records.filter(isType<Project>('project'))} entries={records.filter(isEntry)} find={find} now={now} onSave={save} onAdd={add} />}
+          {view === 'tasks' && <Tasks labels={records.filter(isType<LabelBook>('labels'))} entries={records.filter(isEntry)} projects={latest(records.filter(isType<Project>('project')))} find={find} now={now} onSave={save} onAdd={add} />}
+          {view === 'projects' && <Projects labels={records.filter(isType<LabelBook>('labels'))} inbox={inbox} projects={records.filter(isType<Project>('project'))} entries={records.filter(isEntry)} find={find} now={now} onSave={save} onAdd={add} />}
           {view === 'people' && <People people={records.filter(isType<Person>('person'))} entries={records.filter(isEntry)} contacts={records.filter(isType<Contact>('contact'))} decisions={records.filter(isType<Decision>('decision'))} pending={pending} find={find} now={now} onSave={save} onPending={(id) => openIt({ tab: 'pending', card: id })} onDecide={(id) => { goTo('decisions'); setAbout(id) }} />}
           {view === 'health' && <Health logs={records.filter(isType<HealthLog>('health'))} targets={records.filter(isType<HealthTarget>('healthTarget'))} now={now} onSave={save} find={find} onStore={storeFile} onShow={setViewing} usage={{ usage: records.filter(isType<Usage>('usage')), limits: records.filter(isType<UsageLimit>('usageLimit')) }} life={{
             habits: records.filter(isType<Habit>('habit')),

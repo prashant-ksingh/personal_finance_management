@@ -2,8 +2,10 @@ import { useMemo, useState, type FormEvent } from 'react'
 import { AREA_SHORT, inView } from '../area'
 import { projectOpen, type Project } from '../projects'
 import { latestVersions, localDay, MAX_BLOCKED, PRIORITIES, TASK_STATUSES, type Area, type Entry, type NewEntry, type Priority, type TaskStatus } from '../records'
-import { board, nextDay, OPEN_STATUSES, PRIORITY_LABEL, projectWork, STATUS_LABEL, SUGGESTED_LABELS, taskRefs, todayTasks, updateTask, type TaskPatch } from '../tasks'
+import { board, nextDay, OPEN_STATUSES, PRIORITY_LABEL, labelsOf, projectWork, STATUS_LABEL, taskRefs, todayTasks, updateTask, type TaskPatch } from '../tasks'
+import type { LabelBook } from '../labels'
 import { useFound } from '../use-found'
+import { bookOf, LabelChips, LabelManager, LabelPicker } from './Labels'
 
 const STATUS_ICON: Record<TaskStatus, string> = { backlog: '◌', todo: '○', progress: '◐', blocked: '■', done: '●', cancelled: '⊘' }
 type Filter = 'all' | 'professional' | 'personal'
@@ -34,24 +36,31 @@ interface Props {
   /** Set when search opens a task: the tabs show everything again. */
   find?: object | null
   now: Date
-  onSave: (e: Entry) => Promise<void>
+  /** The owner's labels and their colours (D20). */
+  labels?: LabelBook[]
+  onSave: (e: Entry | LabelBook) => Promise<void>
   onAdd: (e: NewEntry) => Promise<void>
 }
 
 /** Tasks as a work board: a column for each status; every chip on a card changes it. */
-export function Tasks({ entries, projects = [], find = null, now, onSave, onAdd }: Props) {
+export function Tasks({ entries, projects = [], labels, find = null, now, onSave, onAdd }: Props) {
   const [filter, setFilter] = useState<Filter>('all')
   const [tab, setTab] = useState<TaskStatus | 'all'>('all')
-  useFound(find, () => { setFilter('all'); setTab('all') })
+  const [label, setLabel] = useState('')
+  const [priority, setPriority] = useState<Priority | ''>('')
+  const [managing, setManaging] = useState(false)
+  useFound(find, () => { setFilter('all'); setTab('all'); setLabel(''); setPriority('') })
+  const book = bookOf(labels)
   const [msg, setMsg] = useState('')
   const today = localDay(now)
   const latest = useMemo(() => latestVersions(entries), [entries])
   const refs = useMemo(() => taskRefs(entries), [entries])
   const cols = useMemo(() => {
-    const keep = (e: Entry) => filter === 'all' || e.area === filter || e.area === 'both'
+    const keep = (e: Entry) => (filter === 'all' || e.area === filter || e.area === 'both') && (!label || labelsOf(e).includes(label)) && (!priority || (e.priority ?? 'none') === priority)
     const b = board(latest)
     return Object.fromEntries(TASK_STATUSES.map((s) => [s, b[s].filter(keep)])) as Record<TaskStatus, Entry[]>
-  }, [latest, filter])
+  }, [latest, filter, label, priority])
+  const used = useMemo(() => [...new Set(latest.filter((e) => e.kind === 'task').flatMap(labelsOf))].sort((a, b) => a.localeCompare(b)), [latest])
   const open = OPEN_STATUSES.reduce((n, s) => n + cols[s].length, 0)
 
   async function change(e: Entry, patch: TaskPatch, said: string) {
@@ -75,6 +84,23 @@ export function Tasks({ entries, projects = [], find = null, now, onSave, onAdd 
           ))}
         </div>
       </div>
+      <div className="tfilter" role="group" aria-label="Filter">
+        <label>Label
+          <select value={label} onChange={(ev) => setLabel(ev.target.value)}>
+            <option value="">Any label</option>
+            {used.map((l) => <option key={l} value={l}>{l}</option>)}
+          </select>
+        </label>
+        <label>Priority
+          <select value={priority} onChange={(ev) => setPriority(ev.target.value as Priority | '')}>
+            <option value="">Any priority</option>
+            {PRIORITIES.map((p) => <option key={p} value={p}>{PRIORITY_LABEL[p]}</option>)}
+          </select>
+        </label>
+        {(label || priority) && <button className="ghost" onClick={() => { setLabel(''); setPriority('') }}>Show everything</button>}
+        <button className="ghost" onClick={() => setManaging(true)}>Manage labels</button>
+      </div>
+      {managing && <LabelManager book={book} latest={latest} onSave={onSave} onClose={() => setManaging(false)} />}
       <StatusTabs cols={cols} tab={tab} onTab={setTab} />
       <p className="sr-live" role="status" aria-live="polite">{msg}</p>
       <div className={`tboard ${tab === 'all' ? '' : 'one'}`}>
@@ -85,7 +111,7 @@ export function Tasks({ entries, projects = [], find = null, now, onSave, onAdd 
               <h2 id={`colh-${s}`}>{STATUS_LABEL[s]}</h2>
               <span className="cnt">{cols[s].length}</span>
             </div>
-            {cols[s].map((e) => <TaskCard key={e.id} e={e} ref_={refs.get(e.id) ?? ''} today={today} projects={projects} onChange={change} />)}
+            {cols[s].map((e) => <TaskCard key={e.id} e={e} ref_={refs.get(e.id) ?? ''} today={today} projects={projects} book={book} onChange={change} />)}
             {cols[s].length === 0 && <p className="muted small">Nothing here.</p>}
             {s !== 'blocked' && <NewTask status={s} area={filter === 'all' ? 'both' : filter} today={today} onAdd={onAdd} />}
           </section>
@@ -142,8 +168,9 @@ function StatusSelect({ status, ref_, onPick }: { status: TaskStatus; ref_: stri
 }
 
 /** A project's tasks, as a list or as the board, with the same status tabs (D21). */
-export function WorkItems({ project, entries, now, onSave, onAdd }: { project: Project; entries: Entry[]; now: Date; onSave: Props['onSave']; onAdd: Props['onAdd'] }) {
+export function WorkItems({ project, entries, labels, now, onSave, onAdd }: { project: Project; entries: Entry[]; labels?: LabelBook[]; now: Date; onSave: Props['onSave']; onAdd: Props['onAdd'] }) {
   const [mode, setMode] = useState<'list' | 'board'>('list')
+  const book = bookOf(labels)
   const [tab, setTab] = useState<TaskStatus | 'all'>('all')
   const [msg, setMsg] = useState('')
   const today = localDay(now)
@@ -173,7 +200,7 @@ export function WorkItems({ project, entries, now, onSave, onAdd }: { project: P
       <p className="sr-live" role="status" aria-live="polite">{msg}</p>
       {mode === 'list' ? (
         <ul className="card wlist">
-          {shown.flatMap((s) => cols[s]).map((e) => <WorkRow key={e.id} e={e} ref_={refs.get(e.id) ?? ''} today={today} onChange={change} />)}
+          {shown.flatMap((s) => cols[s]).map((e) => <WorkRow key={e.id} e={e} book={book} ref_={refs.get(e.id) ?? ''} today={today} onChange={change} />)}
           {shown.every((s) => cols[s].length === 0) && <li className="muted">Nothing here.</li>}
         </ul>
       ) : (
@@ -181,7 +208,7 @@ export function WorkItems({ project, entries, now, onSave, onAdd }: { project: P
           {shown.map((s) => (
             <section key={s} className="tcol" aria-labelledby={`workh-${s}`}>
               <div className="tch"><span className={`st st-${s}`} aria-hidden="true">{STATUS_ICON[s]}</span><h3 id={`workh-${s}`}>{STATUS_LABEL[s]}</h3><span className="cnt">{cols[s].length}</span></div>
-              {cols[s].map((e) => <TaskCard key={e.id} e={e} ref_={refs.get(e.id) ?? ''} today={today} projects={[]} onChange={change} />)}
+              {cols[s].map((e) => <TaskCard key={e.id} e={e} ref_={refs.get(e.id) ?? ''} today={today} projects={[]} book={book} onChange={change} />)}
               {cols[s].length === 0 && <p className="muted small">Nothing here.</p>}
             </section>
           ))}
@@ -192,7 +219,7 @@ export function WorkItems({ project, entries, now, onSave, onAdd }: { project: P
   )
 }
 
-function WorkRow({ e, ref_, today, onChange }: { e: Entry; ref_: string; today: string; onChange: (e: Entry, p: TaskPatch, said: string) => void }) {
+function WorkRow({ e, book, ref_, today, onChange }: { e: Entry; book: LabelBook; ref_: string; today: string; onChange: (e: Entry, p: TaskPatch, said: string) => void }) {
   const [blocking, setBlocking] = useState(false)
   const status = e.status ?? 'todo'
   return (
@@ -200,7 +227,8 @@ function WorkRow({ e, ref_, today, onChange }: { e: Entry; ref_: string; today: 
       <div className="wrow">
         <span className="tt">
           <span className={status === 'done' || status === 'cancelled' ? 'strike' : ''}>{e.text}</span>
-          <span className="tmeta"><PriorityMark p={e.priority} />{[ref_, e.due && `due ${dueLabel(e.due, today)}`, e.label].filter(Boolean).join(' · ')}</span>
+          <span className="tmeta"><PriorityMark p={e.priority} />{[ref_, e.due && `due ${dueLabel(e.due, today)}`].filter(Boolean).join(' · ')}</span>
+          <LabelChips names={labelsOf(e)} book={book} />
           {e.blockedReason && <span className="blockedby">Blocked: {e.blockedReason}</span>}
         </span>
         <StatusSelect status={status} ref_={ref_} onPick={(s) => (s === 'blocked' ? setBlocking(true) : onChange(e, { status: s }, STATUS_LABEL[s]))} />
@@ -210,8 +238,9 @@ function WorkRow({ e, ref_, today, onChange }: { e: Entry; ref_: string; today: 
   )
 }
 
-function TaskCard({ e, ref_, today, projects, onChange }: { e: Entry; ref_: string; today: string; projects: Project[]; onChange: (e: Entry, p: TaskPatch, said: string) => void }) {
+function TaskCard({ e, ref_, today, projects, book, onChange }: { e: Entry; ref_: string; today: string; projects: Project[]; book: LabelBook; onChange: (e: Entry, p: TaskPatch, said: string) => void }) {
   const [blocking, setBlocking] = useState(false)
+  const [labelling, setLabelling] = useState(false)
   const choices = projects.filter((p) => projectOpen(p) || p.id === e.projectId)
   const status = e.status ?? 'todo'
   const shut = status === 'done' || status === 'cancelled'
@@ -236,12 +265,10 @@ function TaskCard({ e, ref_, today, projects, onChange }: { e: Entry; ref_: stri
           </select>
           <input type="date" className="tdate" aria-label={`Pick a due day for ${ref_}`} value={e.due ?? ''} onChange={(ev) => ev.target.value && onChange(e, { due: ev.target.value }, `due ${dueLabel(ev.target.value, today)}`)} />
         </label>
-        <label className="tchip lb"><span aria-hidden="true">🏷️</span>
-          <select aria-label={`Label of ${ref_}`} value={e.label ?? ''} onChange={(ev) => onChange(e, { label: ev.target.value || null }, ev.target.value || 'no label')}>
-            <option value="">No label</option>
-            {Array.from(new Set([...SUGGESTED_LABELS, ...(e.label ? [e.label] : [])])).map((l) => <option key={l} value={l}>{l}</option>)}
-          </select>
-        </label>
+        <button type="button" className="tchip lb" aria-label={`Labels of ${ref_}: ${labelsOf(e).join(', ') || 'none'}`} onClick={() => setLabelling(true)}>
+          {labelsOf(e).length ? <LabelChips names={labelsOf(e)} book={book} /> : <><span aria-hidden="true">🏷️</span>Label</>}
+        </button>
+        {labelling && <LabelPicker e={e} title={`Labels of ${ref_}`} book={book} onClose={() => setLabelling(false)} onSave={(l) => { setLabelling(false); onChange(e, { labels: l }, l.join(', ') || 'no label') }} />}
         {choices.length > 0 && (
           <label className="tchip"><span aria-hidden="true">▤</span>
             <select aria-label={`Project of ${ref_}`} value={e.projectId ?? ''} onChange={(ev) => onChange(e, { projectId: ev.target.value || null }, choices.find((p) => p.id === ev.target.value)?.name ?? 'no project')}>

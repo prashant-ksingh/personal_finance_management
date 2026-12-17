@@ -5,6 +5,7 @@ import 'package:prfc_app/src/inbox.dart';
 import 'package:prfc_app/src/life.dart';
 import 'package:prfc_app/src/model.dart';
 import 'package:prfc_app/src/pending.dart';
+import 'package:prfc_app/src/labels.dart';
 import 'package:prfc_app/src/tasks.dart';
 import 'package:prfc_app/src/usage.dart';
 
@@ -65,6 +66,8 @@ List<Object> oneOfEveryKind(DateTime now, String Function() id) {
     eggs,
     eggs.withGot(true, now),
     MealPlan.fresh('2026-12-18', 'lunch', 'Rajma', now, id()),
+    updateTask(task, now, labels: ['Bank', 'Clients']),
+    LabelBook.basic.changed(now, [(name: 'Bank', colour: 'teal'), (name: 'Garden', colour: 'green')]),
     Planner.basic.changed(now, off: ['groceries'], own: ['Gym log']),
     PhoneSetup.fresh('phone-1', now, id()).changed(now, screenTime: true),
     Usage.fresh(const UsageDay(day: '2026-12-16', minutes: 95, pickups: 40, apps: [(app: 'com.instagram.android', name: 'Instagram', minutes: 61)]), 'phone-1', now, id()),

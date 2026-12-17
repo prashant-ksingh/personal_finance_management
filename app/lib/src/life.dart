@@ -4,6 +4,7 @@
 // never changes what was eaten or drunk.
 
 import 'board.dart';
+import 'labels.dart';
 import 'model.dart';
 import 'usage.dart';
 
@@ -396,6 +397,7 @@ Rec? decodeLife(Json v, int version) => switch (v['type']) {
       'meal' => Meal.valid(v) ? Meal(v) : null,
       'grocery' => Grocery.valid(v) ? Grocery(v) : null,
       'mealPlan' => MealPlan.valid(v, version) ? MealPlan(v) : null,
+      'labels' => LabelBook.valid(v) ? LabelBook(v) : null,
       'planner' => Planner.valid(v) ? Planner(v) : null,
       _ => decodeUsage(v, version),
     };

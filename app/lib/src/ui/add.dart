@@ -283,7 +283,7 @@ class _AddSheetState extends State<AddSheet> {
             _label('DUE'),
             _chips([(null, 'No day'), (localDay(now), 'Today'), (nextDay(localDay(now)), 'Tomorrow')], due, (v) => due = v),
             _label('LABEL'),
-            _chips([(null, 'None'), for (final l in suggestedLabels) (l, l)], label, (v) => label = v),
+            _chips([(null, 'None'), for (final l in widget.state.labels.names) (l, l)], label, (v) => label = v),
           ],
           _label('AREA'),
           _chips([for (final a in areas) (a, areaLabel[a]!)], area, (v) => area = v),

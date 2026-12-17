@@ -6,6 +6,7 @@
 //   / Completed / Expired (after the end date). Points can be made any time while open.
 // Bylaws: change only in the monthly review; the founding bylaws while none exist.
 
+import { decodeLabels, type LabelBook } from './labels'
 import { decodeLimit, type Limit } from './finance'
 import { decodeHealthLog, decodeHealthTarget, type HealthLog, type HealthTarget } from './health'
 import { decodeContact, decodePerson, type Contact, type Person } from './people'
@@ -82,7 +83,7 @@ export interface Bylaw {
   status: 'in-force' | 'repealed'
 }
 
-export type BoardRecord = Entry | Decision | Point | Bylaw | Limit | Project | Person | Contact | HealthLog | HealthTarget | Review | Profile | FileMeta | FileChunk | LifeRecord | InboxItem | Pending | Usage | UsageLimit | PhoneSetup
+export type BoardRecord = Entry | LabelBook | Decision | Point | Bylaw | Limit | Project | Person | Contact | HealthLog | HealthTarget | Review | Profile | FileMeta | FileChunk | LifeRecord | InboxItem | Pending | Usage | UsageLimit | PhoneSetup
 
 export const MAX_TITLE = 200
 const DAY = /^\d{4}-\d{2}-\d{2}$/
@@ -341,6 +342,8 @@ export function decodeAny(bytes: Uint8Array, id: string, version: number): Board
       return decodeInbox(v)
     case 'pending':
       return decodePending(v)
+    case 'labels':
+      return decodeLabels(v)
     default:
       return decodeLife(v, version) ?? decodeUsage(v, version)
   }

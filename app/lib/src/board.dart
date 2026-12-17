@@ -55,6 +55,11 @@ String two(int n) => n.toString().padLeft(2, '0');
 String localDay(DateTime d) => '${d.year}-${two(d.month)}-${two(d.day)}';
 String monthOf(DateTime d) => '${d.year}-${two(d.month)}';
 
+/// Labels on one task.
+const maxTaskLabels = 10;
+bool _okLabels(Object? v, Object? first) =>
+    v is List && v.length >= 2 && v.length <= maxTaskLabels && v.first == first && v.toSet().length == v.length && v.every((l) => l is String && l.isNotEmpty && l.length <= maxLabel);
+
 bool _safeInt(Object? v) => v is int && v >= 0 && v <= 9007199254740991;
 
 class Entry {
@@ -76,6 +81,7 @@ class Entry {
     this.priority,
     this.due,
     this.label,
+    this.labels,
     this.personId,
     this.why,
     this.method,
@@ -110,13 +116,17 @@ class Entry {
   final String? why;
   final String? method;
 
+  /// Every label when there is more than one; the first is also [label] (D20).
+  final List<String>? labels;
+  List<String> get allLabels => labels ?? [?label];
+
   /// Tasks: what is blocking it (with status 'blocked'), and the project it belongs to.
   final String? blockedReason;
   final String? projectId;
 
   /// The next version, the same record with some fields changed. Pass a value of ''
   /// for [due], [label] or [projectId] to clear them. The reason goes when it is no longer blocked.
-  Entry next(DateTime now, {String? text, String? status, String? priority, String? due, String? label, bool? necessary, String? blockedReason, String? projectId}) => Entry(
+  Entry next(DateTime now, {String? text, String? status, String? priority, String? due, String? label, List<String>? labels, bool? necessary, String? blockedReason, String? projectId}) => Entry(
         id: id,
         version: version + 1,
         created: isoOf(now),
@@ -133,7 +143,8 @@ class Entry {
         status: status ?? this.status,
         priority: priority ?? this.priority,
         due: due == '' ? null : (due ?? this.due),
-        label: label == '' ? null : (label ?? this.label),
+        label: labels != null ? labels.firstOrNull : (label == '' ? null : (label ?? this.label)),
+        labels: labels != null ? (labels.length > 1 ? labels : null) : (label == null ? this.labels : null),
         personId: personId,
         why: why,
         method: method,
@@ -190,6 +201,7 @@ class Entry {
         'priority': ?priority,
         'due': ?due,
         'label': ?label,
+        'labels': ?labels,
         'personId': ?personId,
         'why': ?why,
         'method': ?method,
@@ -210,6 +222,7 @@ class Entry {
         (e['priority'] == null || priorities.contains(e['priority'])) &&
         (e['due'] == null || (e['due'] is String && _day.hasMatch(e['due'] as String))) &&
         (e['label'] == null || (e['label'] is String && (e['label'] as String).isNotEmpty && (e['label'] as String).length <= maxLabel)) &&
+        (e['labels'] == null || _okLabels(e['labels'], e['label'])) &&
         (e['personId'] == null || (e['personId'] is String && (e['personId'] as String).isNotEmpty && (e['personId'] as String).length <= 100)) &&
         e['text'] is String &&
         (e['text'] as String).length <= maxText &&
@@ -244,6 +257,7 @@ class Entry {
       priority: e['priority'] as String?,
       due: e['due'] as String?,
       label: e['label'] as String?,
+      labels: (e['labels'] as List?)?.cast<String>(),
       personId: e['personId'] as String?,
       why: e['why'] as String?,
       method: e['method'] as String?,

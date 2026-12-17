@@ -1,7 +1,7 @@
 // Tasks as a work board: status columns, priority, due day, label, short
 // numbers (T-1, T-2…). Pure functions. A change is always a new version.
 
-import { MAX_BLOCKED, MAX_LABEL, MAX_TEXT, PRIORITIES, TASK_STATUSES, type Entry, type Priority, type TaskStatus } from './records'
+import { MAX_BLOCKED, MAX_LABEL, MAX_TASK_LABELS, MAX_TEXT, PRIORITIES, TASK_STATUSES, type Entry, type Priority, type TaskStatus } from './records'
 
 export const STATUS_LABEL: Record<TaskStatus, string> = {
   backlog: 'Backlog',
@@ -17,6 +17,7 @@ export const SUGGESTED_LABELS = ['Bank', 'Health', 'Home', 'Clients', 'Papers', 
 
 /** Not finished and not cancelled. */
 export const OPEN_STATUSES: readonly TaskStatus[] = ['backlog', 'todo', 'progress', 'blocked']
+export const labelsOf = (e: Entry): string[] => e.labels ?? (e.label ? [e.label] : [])
 export const taskStatus = (e: Entry): TaskStatus => e.status ?? 'todo'
 const rank = (e: Entry) => PRIORITIES.indexOf(e.priority ?? 'none')
 
@@ -27,6 +28,8 @@ export interface TaskPatch {
   /** null clears it */
   due?: string | null
   label?: string | null
+  /** All of its labels; an empty list clears them. */
+  labels?: string[]
   /** Needed to set Blocked; it goes when the task moves on. */
   blockedReason?: string
   /** null takes it out of its project */
@@ -54,6 +57,16 @@ export function updateTask(e: Entry, patch: TaskPatch, now: Date): Entry {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(patch.due)) throw new Error('A due day is YYYY-MM-DD.')
     next.due = patch.due
   }
+  const labels = patch.labels?.map((l) => l.trim())
+  if (labels) {
+    if (labels.some((l) => !l || l.length > MAX_LABEL)) throw new Error('A label is 1 to 40 letters.')
+    if (labels.length > MAX_TASK_LABELS) throw new Error(`Up to ${MAX_TASK_LABELS} labels on one task.`)
+    if (new Set(labels).size < labels.length) throw new Error('That label is there already.')
+    delete next.label
+    delete next.labels
+    if (labels.length) next.label = labels[0]
+    if (labels.length > 1) next.labels = labels
+  } else if (patch.label !== undefined) delete next.labels
   if (patch.label === null) delete next.label
   else if (patch.label !== undefined) {
     const l = patch.label.trim()

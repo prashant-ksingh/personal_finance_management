@@ -10,6 +10,7 @@ import 'package:uuid/uuid.dart';
 import 'autolock.dart';
 import 'board.dart';
 import 'inbox.dart';
+import 'labels.dart';
 import 'life.dart';
 import 'model.dart';
 import 'pending.dart';
@@ -401,6 +402,7 @@ class AppState extends ChangeNotifier {
   List<({InboxItem item, String since})> get inbox => inboxList(_of<InboxItem>());
   List<UsageDay> get usage => usageDays(_of<Usage>());
   List<UsageLimit> get usageLimits => activeLimits(_of<UsageLimit>());
+  LabelBook get labels => currentLabels(_of<LabelBook>());
   Planner get planner => currentPlanner(_of<Planner>());
   Map<String, num> get targets => currentTargets(_of<HealthTarget>());
   List<Review> get reviews => _of<Review>().toList();

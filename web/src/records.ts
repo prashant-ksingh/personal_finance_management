@@ -28,6 +28,10 @@ export type TaskStatus = (typeof TASK_STATUSES)[number];
 export const PRIORITIES = ['urgent', 'high', 'medium', 'low', 'none'] as const;
 export type Priority = (typeof PRIORITIES)[number];
 export const MAX_LABEL = 40;
+/** Labels on one task. */
+export const MAX_TASK_LABELS = 10;
+const okLabels = (v: unknown, first: unknown) =>
+  Array.isArray(v) && v.length >= 2 && v.length <= MAX_TASK_LABELS && v[0] === first && new Set(v).size === v.length && v.every((l) => typeof l === 'string' && l.length >= 1 && l.length <= MAX_LABEL);
 export const MAX_BLOCKED = 200;
 
 /** Spending categories. Fixed, so reports and limits line up month to month. */
@@ -78,6 +82,8 @@ export interface Entry {
   priority?: Priority;
   due?: string;
   label?: string;
+  /** Every label, when there is more than one; the first is also `label` (D20). */
+  labels?: string[];
   /** Tasks: what is blocking it (with status 'blocked'), and the project it belongs to. */
   blockedReason?: string;
   projectId?: string;
@@ -267,6 +273,7 @@ export function decodeEntry(bytes: Uint8Array, id: string, version: number): Ent
     (e.priority === undefined || PRIORITIES.includes(e.priority as Priority)) &&
     (e.due === undefined || (typeof e.due === 'string' && DAY.test(e.due))) &&
     (e.label === undefined || (typeof e.label === 'string' && e.label.length >= 1 && e.label.length <= MAX_LABEL)) &&
+    (e.labels === undefined || okLabels(e.labels, e.label)) &&
     (e.status === 'blocked' ? typeof e.blockedReason === 'string' && e.blockedReason.length >= 1 && e.blockedReason.length <= MAX_BLOCKED : e.blockedReason === undefined) &&
     (e.projectId === undefined || (typeof e.projectId === 'string' && e.projectId.length >= 1 && e.projectId.length <= 100)) &&
     (e.personId === undefined || (typeof e.personId === 'string' && e.personId.length >= 1 && e.personId.length <= 100)) &&

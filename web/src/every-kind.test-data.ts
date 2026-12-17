@@ -8,6 +8,7 @@ import { newHealthLog, newHealthTarget, removeLog } from './health'
 import { changeInbox, newInbox } from './inbox'
 import { changeGrocery, changeHabit, changeMeal, changePortion, newGrocery, newHabit, newMeal, newPlan, newPortion, newTick, BASIC_PLANNER, changePlanner } from './life'
 import { newContact, newPerson, ratePerson, updatePerson } from './people'
+import { BASIC_LABELS, changeLabels } from './labels'
 import { currentProfile, updateProfile } from './profile'
 import { newPending, payPending } from './pending'
 import { newProject, setProgress } from './projects'
@@ -80,6 +81,8 @@ export async function oneOfEveryKind(now: Date, id: () => string = () => crypto.
     newPlan('2026-12-18', 'dinner', 'Khichdi', now, id()),
     reel,
     changeInbox(reel, { status: 'used', projectId: project.id }, now),
+    updateTask(task, { labels: ['Bank', 'Clients'] }, now),
+    changeLabels(BASIC_LABELS, [{ name: 'Bank', colour: 'teal' }, { name: 'Garden', colour: 'green' }], now),
     changePlanner(BASIC_PLANNER, { off: ['groceries'], own: ['Gym log'] }, now),
     // Made on the phone, only read here.
     { type: 'phone', id: id(), version: 1, created: now.toISOString(), phone: 'phone-1', screenTime: true, health: ['steps'] },

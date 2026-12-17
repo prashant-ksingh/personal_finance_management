@@ -1966,7 +1966,26 @@ test('tasks: a work board with status, priority, due day and label; today ticks 
   await p.getByLabel('Priority of T-2').selectOption('urgent');
   await p.getByText('T-2 · Urgent priority').waitFor();
   assert.match(await todo.getByRole('article').first().getAttribute('aria-label'), /^T-2 /);
-  await p.getByLabel('Label of T-2').selectOption('Health');
+  await p.getByRole('button', { name: 'Labels of T-2: none' }).click();
+  const labels = p.getByRole('dialog', { name: 'Labels of T-2' });
+  await labels.getByRole('checkbox', { name: 'Health' }).check();
+  await labels.getByRole('checkbox', { name: 'Family' }).check();
+  await labels.getByRole('button', { name: 'Save' }).click();
+  await p.getByRole('button', { name: 'Labels of T-2: Health, Family' }).waitFor();
+  await p.getByRole('button', { name: 'Manage labels' }).click();
+  const manager = p.getByRole('dialog', { name: 'Labels', exact: true });
+  await manager.getByLabel('Colour of Family').selectOption('purple');
+  for (const [name, [width, height]] of Object.entries(VIEWPORTS)) {
+    await p.setViewportSize({ width, height });
+    assert.deepEqual(await check(`${name} labels`, p), []);
+    await p.screenshot({ path: `${SHOTS}/${name}-labels.png` });
+  }
+  await p.setViewportSize({ width: 1440, height: 900 });
+  await manager.getByRole('button', { name: 'Save' }).click();
+  await manager.waitFor({ state: 'hidden' });
+  await p.getByRole('group', { name: 'Filter' }).getByLabel('Label').selectOption('Family');
+  assert.equal(await p.locator('main article').count(), 1);
+  await p.getByRole('button', { name: 'Show everything' }).click();
   await p.getByLabel('Status of T-3').selectOption('progress');
   await p.getByRole('region', { name: 'In progress' }).getByRole('article', { name: 'T-3 Renew the car insurance' }).waitFor();
   assert.equal(await p.getByRole('region', { name: 'Backlog' }).getByRole('article').count(), 0);

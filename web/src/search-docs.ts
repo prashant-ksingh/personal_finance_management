@@ -11,7 +11,7 @@ import { HOW_LABEL, PERSON_COLOURS } from './people'
 import { PERIOD_LABEL, type Review } from './reviews'
 import { AREA_LABEL, CATEGORY_LABEL, METHOD_LABEL, formatRupees, KIND_LABEL, localDay, type Entry } from './records'
 import type { Doc } from './search'
-import { PRIORITY_LABEL, STATUS_LABEL, taskStatus } from './tasks'
+import { labelsOf, PRIORITY_LABEL, STATUS_LABEL, taskStatus } from './tasks'
 import { kindOf } from './pending'
 import { PROJECT_STATUS_LABEL } from './projects'
 
@@ -96,7 +96,7 @@ export function searchDocs(records: BoardRecord[], now: Date): BoardDoc[] {
         ...say('Status', STATUS_LABEL[taskStatus(e)]),
         ...(e.priority && e.priority !== 'none' ? say('Priority', PRIORITY_LABEL[e.priority]) : []),
         ...show('Due', e.due && dayWords(e.due)),
-        ...say('Label', e.label),
+        ...say('Label', labelsOf(e).join(', ') || undefined),
         ...say('Blocked by', e.blockedReason),
         ...say('Project', e.projectId && projects.get(e.projectId)),
         ...area,

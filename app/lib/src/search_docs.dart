@@ -93,7 +93,7 @@ List<BoardDoc> searchDocs(Iterable<Entry> entries, Iterable<Limit> limits, Itera
           ..._say('Status', statusLabel[taskStatus(e)]),
           if (e.priority != null && e.priority != 'none') ..._say('Priority', priorityLabel[e.priority]),
           ..._show('Due', e.due == null ? null : _dayWords(e.due!)),
-          ..._say('Label', e.label),
+          ..._say('Label', e.allLabels.isEmpty ? null : e.allLabels.join(', ')),
           ..._say('Blocked by', e.blockedReason),
           ..._say('Project', of<Project>().where((p) => p.id == e.projectId).firstOrNull?.name),
           ...area,

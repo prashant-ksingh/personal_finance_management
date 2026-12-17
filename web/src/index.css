@@ -3346,3 +3346,23 @@ main .ontop-wrap { padding: 0; }
 }
 @media (prefers-reduced-motion: reduce) { .slide, .slide[data-back='true'] { transition: none; } }
 @media print { .nums-wrap { display: none; } }
+
+/* Coloured labels (2026-12-17). The words keep the text colour, so every colour reads in every look. */
+.lchips { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.lchip { --c: #7a7f87; display: inline-flex; align-items: center; border-radius: 999px; padding: 1px 10px; font-size: 0.875rem; font-weight: 600; color: var(--text); background: color-mix(in srgb, var(--c) 20%, var(--surface)); border: 1px solid color-mix(in srgb, var(--c) 55%, transparent); overflow-wrap: anywhere; }
+.lchip[data-c='red'] { --c: #d93025; }
+.lchip[data-c='orange'] { --c: #e8710a; }
+.lchip[data-c='yellow'] { --c: #d9a400; }
+.lchip[data-c='green'] { --c: #1e8e3e; }
+.lchip[data-c='teal'] { --c: #12858f; }
+.lchip[data-c='blue'] { --c: #1a73e8; }
+.lchip[data-c='purple'] { --c: #8430ce; }
+.lman .lchip { color: var(--c); padding: 1px 8px; }
+button.tchip { font: inherit; font-weight: 600; font-size: 0.875rem; gap: 6px; cursor: pointer; padding-block: 6px; }
+.lpick { border: 0; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(9rem, 1fr)); gap: 0.25rem 0.75rem; }
+.lman { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.5rem; }
+.lman li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto 44px; gap: 0.5rem; align-items: center; }
+.lman .ghost { padding: 0; }
+.tfilter { display: flex; flex-wrap: wrap; align-items: end; gap: 0.75rem; }
+.tfilter label { display: grid; gap: 0.125rem; font-size: 0.875rem; color: var(--muted); }
+@media (max-width: 600px) { .lman li { grid-template-columns: auto minmax(0, 1fr) 44px; } .lman select { grid-column: 2; } .lman .small { grid-column: 2; } .lman .ghost { grid-column: 3; grid-row: 1; } }

@@ -683,6 +683,35 @@ void main() {
     expect(currentLimits(s.limits)['family'], 300000);
   });
 
+  testWidgets('labels: several on one task, a new one, and the board filtered by it', (tester) async {
+    await phoneSize(tester);
+    final s = await board(tester);
+    await openMenu(tester, 'Tasks board');
+    final chip = find.text('Labels').first;
+    await tapIt(tester, chip);
+    final id = s.latest.where((e) => e.kind == 'task').map((e) => (e.id, e.version)).toSet();
+    await tapIt(tester, find.byType(CheckboxListTile).at(1));
+    await tester.enterText(find.byType(TextField).last, 'Garden');
+    await settle(tester);
+    await check(tester, '48-labels');
+    await tapIt(tester, find.byType(FilledButton).last);
+    final changed = s.latest.singleWhere((e) => e.kind == 'task' && !id.contains((e.id, e.version)));
+    expect(changed.allLabels, containsAll(['Health', 'Garden']));
+    await tapIt(tester, find.text('Filter'));
+    final garden = find.text('Garden').last;
+    await tapIt(tester, garden);
+    expect(find.byType(TaskCard), findsOneWidget);
+    await check(tester, '49-tasks-filtered');
+    await tapIt(tester, find.widgetWithText(ChoiceChip, 'Garden'));
+    await tapIt(tester, find.text('Manage labels'));
+    await tester.enterText(find.byType(TextField).at(1), 'Wellness');
+    await settle(tester);
+    await check(tester, '50-label-list');
+    await tapIt(tester, find.byType(FilledButton).last);
+    expect(s.labels.names, contains('Wellness'));
+    expect(s.latest.singleWhere((e) => e.id == changed.id).allLabels, containsAll(['Wellness', 'Garden']));
+  });
+
   testWidgets('projects: status tabs, Blocked asks why, and a project opens its own work', (tester) async {
     await phoneSize(tester);
     final s = await board(tester);

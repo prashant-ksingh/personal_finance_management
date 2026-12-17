@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react'
+import type { LabelBook } from '../labels'
 import { latest, type BoardRecord } from '../decisions'
 import type { InboxItem } from '../inbox'
 import { expectedProgress, explainBehind, isBehind, needsReason, newProject, PROJECT_STATUS_LABEL, PROJECT_STATUSES, setProgress, setStatus, type Project, type ProjectStatus } from '../projects'
@@ -14,6 +15,8 @@ interface Props {
   inbox: InboxItem[]
   /** All entries (every version): tasks can belong to a project. */
   entries?: Entry[]
+  /** The owner's labels and their colours. */
+  labels?: LabelBook[]
   /** Set when search opens a project: the list shows everything again. */
   find?: object | null
   now: Date
@@ -26,7 +29,7 @@ const RUNNING: ProjectStatus[] = ['backlog', 'todo', 'active', 'blocked']
 
 const niceDay = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
 
-export function Projects({ projects, inbox, entries = [], find = null, now, onSave, onAdd = async () => {} }: Props) {
+export function Projects({ projects, inbox, entries = [], labels, find = null, now, onSave, onAdd = async () => {} }: Props) {
   const [tab, setTab] = useState<ProjectStatus | 'all'>('all')
   const [openId, setOpenId] = useState('')
   useFound(find, () => { setTab('all'); setOpenId('') })
@@ -43,7 +46,7 @@ export function Projects({ projects, inbox, entries = [], find = null, now, onSa
       <main className="home">
         <button className="backbtn" onClick={() => setOpenId('')}>‹ Projects</button>
         <ProjectCard p={open} inbox={inbox} work={projectWork(tasks, open.id)} now={now} onSave={onSave} />
-        <WorkItems project={open} entries={entries} now={now} onSave={onSave} onAdd={onAdd} />
+        <WorkItems project={open} entries={entries} labels={labels} now={now} onSave={onSave} onAdd={onAdd} />
       </main>
     )
 
