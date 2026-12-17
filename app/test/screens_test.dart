@@ -795,7 +795,7 @@ void main() {
     await check(tester, '69-private-today');
     await expectLater(tester, meetsGuideline(textContrastGuideline));
     await tapIt(tester, find.text('People').last);
-    expect(find.text('People is private'), findsOneWidget);
+    expect(find.text('People: private'), findsOneWidget);
     expect(find.textContaining('Ravi'), findsNothing);
     await check(tester, '70-private-people');
     expect(() => s.save(newBudget(100, now, 'b')), throwsArgumentError, reason: 'it would take the place of the hidden one');

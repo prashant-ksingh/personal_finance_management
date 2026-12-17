@@ -40,7 +40,7 @@ class PrivatePage extends StatelessWidget {
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           Icon(Icons.lock_outline, size: 48, color: p.muted),
           const SizedBox(height: 12),
-          Text('$name is private', textAlign: TextAlign.center, style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: p.text)),
+          Text('$name: private', textAlign: TextAlign.center, style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: p.text)),
           const SizedBox(height: 6),
           Text('It is hidden on this phone.', textAlign: TextAlign.center, style: TextStyle(fontSize: 16, color: p.muted)),
           const SizedBox(height: 16),

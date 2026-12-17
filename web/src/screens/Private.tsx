@@ -17,7 +17,7 @@ export function PrivatePage({ name, onShow }: { name: string; onShow: () => void
   return (
     <main className="home">
       <section className="card stack" aria-labelledby="private-title">
-        <h2 id="private-title">{name} is private</h2>
+        <h2 id="private-title">{name}: private</h2>
         <p className="muted">It is hidden on this device. Your board password shows it again.</p>
         <div><button type="button" className="primary" onClick={onShow}>Show private things</button></div>
       </section>

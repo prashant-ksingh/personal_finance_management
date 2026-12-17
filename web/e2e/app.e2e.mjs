@@ -926,7 +926,8 @@ test('private things: hidden on every page and after a reload, shown again only 
   await p.setViewportSize({ width: 1440, height: 900 });
   for (const [tab, word] of [['People', 'People'], ['Health', 'Health'], ['Reviews', 'Reviews']]) {
     await nav.getByRole('button', { name: tab }).click();
-    await p.getByRole('heading', { name: `${word} is private` }).waitFor();
+    await p.getByRole('heading', { name: `${word}: private` }).waitFor();
+    assert.equal(await p.getByRole('searchbox', { name: `Search ${word}` }).count() + await p.getByPlaceholder(`Search ${word}`).count(), 0);
   }
   await p.screenshot({ path: `${SHOTS}/desktop-private-page.png` });
 
