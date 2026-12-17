@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ApiError, completePairing, httpApi, linkStore, pairingQrText, SERVER, setupFirstDevice, startPairing, type ServerLink } from './api'
+import { ApiError, boardInfo, completePairing, httpApi, linkStore, makeInvite, pairingQrText, PlainError, SERVER, setupFirstDevice, startPairing, type ServerLink } from './api'
 import { lockMinutes, watchForLock, type LockChoice } from './lock'
+import { inviteUrl, PLACE, ROOT, startStore } from './place'
 import { inForce, latest, type BoardRecord, type Bylaw, type Decision, type Point } from './decisions'
 import type { Limit } from './finance'
 import type { Project } from './projects'
@@ -91,6 +92,8 @@ export default function App() {
   const [syncNote, setSyncNote] = useState('')
   /** A record was changed here and on another device; said once, until the owner closes it. */
   const [clash, setClash] = useState('')
+  /** With many boards: whether this board may invite people. */
+  const [canInvite, setCanInvite] = useState(false)
   const syncing = useRef(false)
   const soon = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
 
@@ -189,8 +192,36 @@ export default function App() {
     return () => clearTimeout(t)
   }, [find])
 
+  useEffect(() => {
+    if (phase.name !== 'open' || !link || PLACE.kind !== 'board') return
+    let current = true
+    // Offline, or refused: the invite row stays hidden.
+    boardInfo(link).then((b) => current && setCanInvite(b.canInvite), () => {})
+    return () => {
+      current = false
+    }
+  }, [phase.name, link])
+
+  /** A new board with its own address: its one-time start code makes this browser its first device. */
+  async function startBoard() {
+    const code = startStore.get()
+    if (PLACE.kind !== 'board' || linkStore.get() || !code) return
+    try {
+      const { token, deviceId } = await setupFirstDevice(SERVER, code, 'Website')
+      const l = { base: SERVER, token, deviceId }
+      linkStore.set(l)
+      setLink(l)
+      startStore.done()
+    } catch (e) {
+      if (e instanceof ApiError && (e.status === 403 || e.status === 409)) throw new PlainError('This board was already started, or its invite has run out. Ask for a new invite.')
+      if (e instanceof ApiError && e.status === 429) throw new PlainError('Too many tries. Wait a minute, then try again.')
+      throw new PlainError('The server could not be reached. Nothing was saved; try again.')
+    }
+  }
+
   async function create(password: string) {
     await paint()
+    await startBoard()
     const { header, code } = createVault(password)
     headerStore.set(header)
     // Option C: the locked header copy goes up with the first sync.
@@ -293,6 +324,19 @@ export default function App() {
     return { ...res, qr: header ? pairingQrText(link.base, res.code, header) : undefined }
   }
 
+  /** A link that lets one other person make a board of their own. */
+  async function invite() {
+    const link = linkStore.get()
+    if (!link) throw new Error('This browser is not linked to the server.')
+    try {
+      const { code, days } = await makeInvite(link)
+      return { url: inviteUrl(location, ROOT, code), days }
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 409) throw new Error('Too many unused invites. Wait until some are used or run out.')
+      throw new Error('No invite was made. Try again.')
+    }
+  }
+
   async function recover(code: string) {
     await paint()
     const header = headerStore.get()
@@ -391,7 +435,8 @@ export default function App() {
         </main>
       )
     case 'setup':
-      return <Setup onCreate={create} onRestore={SERVER ? restore : undefined} />
+      // At a board's own address only its first browser can create it; any other one brings it here.
+      return <Setup onCreate={PLACE.kind !== 'board' || link || startStore.get() ? create : undefined} onRestore={SERVER && !startStore.get() ? restore : undefined} />
     case 'code':
       return <RecoveryCode code={phase.code} onDone={() => setPhase({ name: 'locked' })} />
     case 'locked':
@@ -468,6 +513,7 @@ export default function App() {
               backupMade={backupMade}
               onBackup={makeBackup}
               onPair={link ? pair : undefined}
+              onInvite={link && canInvite ? invite : undefined}
             />
           )}
           {view === 'reviews' && (

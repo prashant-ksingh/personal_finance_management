@@ -110,6 +110,12 @@ pub const SENSITIVE: Limit = Limit {
     max: 10,
     per: Duration::from_secs(60),
 };
+/// The name check on the sign-up page.
+pub const NAME_CHECK: Limit = Limit {
+    name: "names",
+    max: 30,
+    per: Duration::from_secs(60),
+};
 /// Everything else.
 pub const GENERAL: Limit = Limit {
     name: "general",

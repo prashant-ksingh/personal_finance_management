@@ -77,7 +77,8 @@ async fn insert_device(tx: &mut sqlx::PgConnection, name: &str) -> Result<NewDev
     })
 }
 
-/// First device only, with the setup token from the server's environment.
+/// First device only, with the setup token from the server's environment, or on a server with
+/// many boards with the start code given when this board was made.
 pub async fn setup(
     State(state): State<AppState>,
     ClientIp(ip): ClientIp,
@@ -85,16 +86,18 @@ pub async fn setup(
     Json(body): Json<NameBody>,
 ) -> Result<(StatusCode, Json<NewDevice>), ApiError> {
     state.limiter.check(&ip, SENSITIVE)?;
-    let expected = state
-        .config
-        .setup_token
-        .as_deref()
-        .ok_or(ApiError::Forbidden)?;
     let given = headers
         .get("x-prfc-setup-token")
         .and_then(|v| v.to_str().ok())
         .unwrap_or("");
-    if !secrets_equal(given, expected) {
+    let allowed = match &state.board {
+        Some(board) => board.tenants()?.start_code_ok(board.id, given).await?,
+        None => {
+            let expected = state.config.setup_token.as_deref();
+            secrets_equal(given, expected.ok_or(ApiError::Forbidden)?)
+        }
+    };
+    if !allowed {
         return Err(ApiError::Forbidden);
     }
     let name = check_name(&body.name)?;
@@ -112,6 +115,9 @@ pub async fn setup(
     }
     let dev = insert_device(&mut tx, &name).await?;
     tx.commit().await?;
+    if let Some(board) = &state.board {
+        board.tenants()?.start_code_used(board.id).await?;
+    }
     Ok((StatusCode::CREATED, Json(dev)))
 }
 

@@ -10,6 +10,7 @@
     "test": "npm run wasm && vitest run",
     "e2e": "node --test e2e/app.e2e.mjs",
     "e2e:phone": "node --test e2e/roundtrip.e2e.mjs",
+    "e2e:boards": "node --test e2e/boards.e2e.mjs",
     "lint": "eslint .",
     "preview": "vite preview"
   },
