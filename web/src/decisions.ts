@@ -11,6 +11,9 @@ import { decodeHealthLog, decodeHealthTarget, type HealthLog, type HealthTarget 
 import { decodeContact, decodePerson, type Contact, type Person } from './people'
 import { decodeProject, type Project } from './projects'
 import { decodeReview, type Review } from './reviews'
+import { decodeInbox, type InboxItem } from './inbox'
+import { decodeLife, type LifeRecord } from './life'
+import { decodeUsage, type PhoneSetup, type Usage, type UsageLimit } from './usage'
 import { decodeProfile, type Profile } from './profile'
 import { decodeFile, decodeFileChunk, type FileChunk, type FileMeta } from './files'
 import { AREAS, decodeEntry, localDay, MAX_TEXT, type Area, type Entry } from './records'
@@ -63,7 +66,7 @@ export interface Bylaw {
   status: 'in-force' | 'repealed'
 }
 
-export type BoardRecord = Entry | Decision | Point | Bylaw | Limit | Project | Person | Contact | HealthLog | HealthTarget | Review | Profile | FileMeta | FileChunk
+export type BoardRecord = Entry | Decision | Point | Bylaw | Limit | Project | Person | Contact | HealthLog | HealthTarget | Review | Profile | FileMeta | FileChunk | LifeRecord | InboxItem | Usage | UsageLimit | PhoneSetup
 
 export const MAX_TITLE = 200
 const DAY = /^\d{4}-\d{2}-\d{2}$/
@@ -275,7 +278,9 @@ export function decodeAny(bytes: Uint8Array, id: string, version: number): Board
       return decodeFileChunk(v)
     case 'review':
       return decodeReview(v)
+    case 'inbox':
+      return decodeInbox(v)
     default:
-      return null
+      return decodeLife(v, version) ?? decodeUsage(v, version)
   }
 }

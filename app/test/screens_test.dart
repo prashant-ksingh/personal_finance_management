@@ -4,6 +4,7 @@
 // D:/PRFC/local_only/phone (git-ignored) to look at:
 //   flutter test test/screens_test.dart --update-goldens --dart-define=SHOTS=true
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -15,16 +16,116 @@ import 'package:prfc_app/main.dart';
 import 'package:prfc_app/src/app_state.dart';
 import 'package:prfc_app/src/board.dart';
 import 'package:prfc_app/src/greetings.dart';
+import 'package:prfc_app/src/inbox.dart';
+import 'package:prfc_app/src/life.dart';
 import 'package:prfc_app/src/model.dart';
+import 'package:prfc_app/src/phone_health.dart';
+import 'package:prfc_app/src/phone_meter.dart';
 import 'package:prfc_app/src/rust/api/crypto.dart';
 import 'package:prfc_app/src/rust/frb_generated.dart';
+import 'package:prfc_app/src/search_docs.dart';
+import 'package:prfc_app/src/share_door.dart';
 import 'package:prfc_app/src/sync.dart';
 import 'package:prfc_app/src/tasks.dart';
+import 'package:prfc_app/src/ui/add.dart' show AddSheet;
 import 'package:prfc_app/src/ui/common.dart' show QuickButton;
+import 'package:prfc_app/src/ui/life.dart' show MealSheet;
+import 'package:prfc_app/src/ui/search.dart' show openDoc;
 import 'package:prfc_app/src/ui/theme.dart' show Pal;
+import 'package:prfc_app/src/usage.dart';
 
 import 'app_flow_test.dart' show FakeFingerprint, ListReminders, MemoryPhoneStore;
 import 'fake_server.dart';
+
+/// Android's Share menu and browser, pretended.
+class FakeDoor implements ShareDoor {
+  Shared? waiting;
+  void Function()? _tell;
+  final opened = <String>[];
+  final sent = <String>[];
+  bool works = true;
+  void share(String text, [String subject = '']) {
+    waiting = (text: text, subject: subject);
+    _tell?.call();
+  }
+
+  @override
+  void listen(void Function() waiting) => _tell = waiting;
+  @override
+  Future<Shared?> take() async {
+    final s = waiting;
+    waiting = null;
+    return s;
+  }
+
+  @override
+  Future<bool> send(String text) async {
+    sent.add(text);
+    return works;
+  }
+
+  @override
+  Future<bool> open(String url) async {
+    opened.add(url);
+    return works;
+  }
+}
+
+/// Android's usage list, pretended: each day Instagram for an hour and Maps for a quarter.
+class FakeMeter implements PhoneMeter {
+  bool allowed = false;
+  int settingsOpened = 0, reads = 0;
+  String healthHere = 'ready';
+  Set<String> granted = {};
+  bool sayYes = true;
+  final asked = <String>[], readKinds = <String>[];
+  @override
+  Future<String> healthState() async => healthHere;
+  @override
+  Future<bool> installHealth() async => false;
+  @override
+  Future<bool> openHealthSettings() async => true;
+  @override
+  Future<Set<String>> healthGranted() async => granted;
+  @override
+  Future<Set<String>> askHealth(String kind) async {
+    asked.add(kind);
+    if (sayYes) granted = {...granted, kind};
+    return granted;
+  }
+
+  @override
+  Future<HealthRead> health(DateTime from, DateTime until, Set<String> kinds) async {
+    readKinds.add(kinds.join(' '));
+    return (
+      steps: [if (kinds.contains('steps')) (day: '2026-12-15', count: 8123)],
+      sleep: [if (kinds.contains('sleep')) (from: DateTime(2026, 12, 14, 23), until: DateTime(2026, 12, 15, 6))],
+      heart: [if (kinds.contains('heart')) (day: '2026-12-15', average: 71, low: 52, high: 128)],
+    );
+  }
+
+  Future<void>? wait;
+  @override
+  Future<bool> usageAllowed() async => allowed;
+  @override
+  Future<void> openUsageSettings() async => settingsOpened++;
+  @override
+  Future<UseRead> usage(DateTime from, DateTime until) async {
+    reads++;
+    await wait;
+    final events = <UseEvent>[];
+    for (var d = from; d.isBefore(until); d = DateTime(d.year, d.month, d.day + 1)) {
+      final at = d.add(const Duration(hours: 8));
+      events.addAll([
+        (kind: UseKind.unlocked, app: '', at: at),
+        (kind: UseKind.opened, app: 'insta', at: at),
+        (kind: UseKind.opened, app: 'maps', at: at.add(const Duration(hours: 1))),
+        (kind: UseKind.screenOff, app: '', at: at.add(const Duration(minutes: 75))),
+      ]);
+    }
+    return (events: events, names: {'insta': 'Instagram', 'maps': 'Maps, trains and a rather long name for an app'}, skip: <String>{});
+  }
+}
 
 const password = 'correct horse battery 2026';
 final now = DateTime(2026, 12, 16, 10, 0);
@@ -87,7 +188,7 @@ void main() {
     if (shots) await expectLater(find.byType(MaterialApp), matchesGoldenFile('file:///D:/PRFC/local_only/phone/$name.png'));
   }
 
-  Future<AppState> board(WidgetTester tester, {bool seed = true, String theme = 'light', FingerprintKey? finger, DateTime? at}) async {
+  Future<AppState> board(WidgetTester tester, {bool seed = true, String theme = 'light', FingerprintKey? finger, DateTime? at, ShareDoor? door, PhoneMeter? meter}) async {
     final server = FakeServer();
     final s = AppState(
       store: MemoryPhoneStore(),
@@ -96,6 +197,8 @@ void main() {
       pair: (b, c, n) => completePairing(b, c, n, client: server.client()),
       clock: () => at ?? now,
       fingerprint: finger,
+      door: door,
+      meter: meter,
     );
     await tester.runAsync(() async {
       await s.start();
@@ -149,8 +252,31 @@ void main() {
     return s;
   }
 
+  /// A long list is drawn as it is scrolled: goes to its top, then down until [f] is there.
+  Future<void> scrollTo(WidgetTester tester, Finder f) async {
+    final list = find.byType(ListView).last;
+    await tester.drag(list, const Offset(0, 5000));
+    await settle(tester);
+    for (var i = 0; i < 30 && f.evaluate().isEmpty; i++) {
+      await tester.drag(list, const Offset(0, -200));
+      await settle(tester, 20);
+    }
+    await tester.ensureVisible(f.first);
+    await settle(tester);
+  }
+
+  /// A sheet back to its top, so no row is cut in half when it is checked.
+  Future<void> sheetTop(WidgetTester tester) async {
+    tester.state<ScrollableState>(find.descendant(of: find.byType(SingleChildScrollView).last, matching: find.byType(Scrollable)).first).position.jumpTo(0);
+    await settle(tester);
+  }
+
   Future<void> openMenu(WidgetTester tester, String item) async {
     await tapIt(tester, find.byTooltip('Open the menu'));
+    if (find.text(item).evaluate().isEmpty) {
+      await tester.drag(find.descendant(of: find.byType(Drawer), matching: find.byType(ListView)), const Offset(0, -300));
+      await settle(tester);
+    }
     await tapIt(tester, find.text(item).last);
   }
 
@@ -421,6 +547,7 @@ void main() {
 
     await tapIt(tester, find.bySemanticsLabel('Your profile'));
     for (final (name, pal) in [('Peach', Pal.peach), ('Light', Pal.light), ('Plum', Pal.plum), ('Black', Pal.black)]) {
+      await tester.scrollUntilVisible(find.text(name), 200, scrollable: find.byType(Scrollable).last);
       await tapIt(tester, find.text(name));
       await settle(tester, 300);
       expect(shown(), same(pal), reason: name);
@@ -432,6 +559,41 @@ void main() {
     await settle(tester, 300);
     expect(s.profile.theme, 'plum');
     expect(shown(), same(Pal.plum));
+  });
+
+  testWidgets('evening review: what is added for tomorrow is for tomorrow, and shows in the plan', (tester) async {
+    await phoneSize(tester);
+    final s = await board(tester, seed: false);
+    final tomorrow = nextDay(localDay(now));
+    await tapIt(tester, find.text('Reviews').last);
+    await tapIt(tester, find.text('Start the evening review'));
+    for (final next in ['Next: spends', 'Next: decisions', 'Next: tomorrow']) {
+      await tapIt(tester, find.text(next));
+    }
+    final sheet = find.byType(AddSheet);
+    Future<void> write(String text) async {
+      await tapIt(tester, find.text('＋ Add for tomorrow'));
+      await tester.enterText(find.descendant(of: sheet, matching: find.byType(TextField)).first, text);
+      await settle(tester);
+    }
+
+    await write('Pay the electrician');
+    await check(tester, '14-review-4-add');
+    await tapIt(tester, find.text('Save'));
+    expect(s.latest.singleWhere((e) => e.text == 'Pay the electrician'), isA<Entry>().having((e) => e.kind, 'kind', 'task').having((e) => e.due, 'due', tomorrow));
+    expect(find.text('Pay the electrician'), findsOneWidget, reason: 'in the plan for tomorrow');
+
+    await write('6pm gym');
+    await tapIt(tester, find.text('Save'));
+    expect(s.latest.singleWhere((e) => e.text == '6pm gym'), isA<Entry>().having((e) => e.kind, 'kind', 'schedule').having((e) => e.day, 'day', tomorrow));
+
+    // Today, when he says so, stays today while he goes on typing.
+    await write('8pm call');
+    await tapIt(tester, find.descendant(of: sheet, matching: find.widgetWithText(ChoiceChip, 'Today')));
+    await tester.enterText(find.descendant(of: sheet, matching: find.byType(TextField)).first, '8pm call Maa');
+    await settle(tester);
+    await tapIt(tester, find.text('Save'));
+    expect(s.latest.singleWhere((e) => e.text == '8pm call Maa').day, localDay(now));
   });
 
   testWidgets('drawer, dark (black) theme and the wider 411 px screen', (tester) async {
@@ -453,5 +615,549 @@ void main() {
     expect(find.text('Flat interiors'), findsNothing);
     expect(s.entries, isEmpty);
     expect(s.others, isEmpty);
+  });
+
+  Finder searchBox() => find.descendant(of: find.byType(AppBar), matching: find.byType(TextField));
+  Finder inResults(String text) => find.textContaining(text, findRichText: true);
+
+  testWidgets('search everything: spelling put right, amount, the detail, and open where it lives', (tester) async {
+    await phoneSize(tester);
+    await board(tester);
+    await tapIt(tester, find.byTooltip('Search everything'));
+    final box = tester.widget<TextField>(searchBox());
+    expect((box.autofocus, box.autocorrect, box.enableSuggestions, box.enableIMEPersonalizedLearning), (true, false, false, false));
+    expect(find.byType(Card), findsNothing, reason: 'an empty box shows nothing');
+    await check(tester, '31-search-empty');
+
+    await tester.enterText(searchBox(), 'invoce');
+    await settle(tester);
+    expect(inResults('Showing results for invoice'), findsOneWidget);
+    expect(inResults('Send the invoice to Mehta'), findsOneWidget);
+    await check(tester, '32-search-fixed');
+    await tapIt(tester, find.text('Search for “invoce” instead'));
+    expect(inResults('Nothing found for “invoce”'), findsOneWidget);
+
+    // A name finds the person, the money and the decision, each in its group.
+    await tester.enterText(searchBox(), 'sunil');
+    await settle(tester);
+    expect(find.text('People'), findsWidgets);
+    expect(inResults('No more loans to Sunil'), findsOneWidget);
+    await check(tester, '33-search-groups');
+
+    await tester.enterText(searchBox(), '1,500');
+    await settle(tester);
+    await tapIt(tester, inResults('rent help'));
+    expect(inResults('Family'), findsOneWidget);
+    await check(tester, '34-search-detail');
+    await tapIt(tester, find.text('Open Money'));
+    expect(find.text('Money left this month'), findsOneWidget);
+    expect(searchBox(), findsNothing);
+  });
+
+  testWidgets('search from a list: that list first, then everywhere; a person opens on their own page', (tester) async {
+    await phoneSize(tester, width: 411);
+    final s = await board(tester, theme: 'dark');
+    await openMenu(tester, 'Tasks board');
+    await tapIt(tester, find.text('Search Tasks'));
+    await tester.enterText(searchBox(), 'anita');
+    await settle(tester);
+    expect(inResults('Nothing found for “anita” in Tasks.'), findsOneWidget);
+    await check(tester, '35-search-tab-none-dark-411');
+    await tapIt(tester, find.text('Search everywhere'));
+    await check(tester, '36-search-everywhere-dark-411');
+    // The person comes before the calls with them.
+    await tapIt(tester, inResults('Anita').first);
+    await tapIt(tester, find.text('Open People'));
+    expect(find.text('Search People'), findsNothing, reason: 'on the person page, not the list');
+    expect(find.text('Anita'), findsWidgets);
+
+    // A record written while the search is open is found at once.
+    await tester.pageBack();
+    await settle(tester);
+    await tapIt(tester, find.text('Search People'));
+    await tester.enterText(searchBox(), 'zubeda');
+    await settle(tester);
+    expect(inResults('Nothing found'), findsOneWidget);
+    await tester.runAsync(() => s.save(Person.fresh(name: 'Zubeda', relation: 'aunt', now: now, id: 'p-z')));
+    await settle(tester);
+    expect(inResults('Nothing found'), findsNothing);
+    expect(inResults('aunt'), findsNothing, reason: 'the title already says why');
+
+    // Locking closes the search and forgets it.
+    s.lock();
+    await settle(tester);
+    expect(find.text('Open your board'), findsOneWidget);
+    expect(inResults('Zubeda'), findsNothing);
+  });
+
+  testWidgets('search: several words equally near are offered, and a tap answers', (tester) async {
+    await phoneSize(tester);
+    final s = await board(tester, seed: false);
+    await tester.runAsync(() async {
+      await s.save(newEntry(area: 'both', kind: 'note', text: 'Walk by the river', now: now, id: 'n1'));
+      await s.save(newEntry(area: 'both', kind: 'note', text: 'Talk to the society office', now: now, id: 'n2'));
+    });
+    await settle(tester);
+    await tapIt(tester, find.byTooltip('Search everything'));
+    await tester.enterText(searchBox(), 'qalk');
+    await settle(tester);
+    expect(inResults('Did you mean:'), findsOneWidget);
+    await check(tester, '37-search-did-you-mean');
+    await tapIt(tester, find.text('walk'));
+    expect(tester.widget<TextField>(searchBox()).controller!.text, 'walk');
+    expect(inResults('Walk by the river'), findsOneWidget);
+    expect(inResults('Talk to the society'), findsNothing);
+  });
+
+  testWidgets('health: water, mood, habits, food, groceries and the planner', (tester) async {
+    await phoneSize(tester);
+    final s = await board(tester);
+    String health() => s.healthLogs.where((l) => l.kind == 'water').map((l) => l.value).join(' ');
+    await openMenu(tester, 'Health');
+    // Generic at first; then the owner's own bottle.
+    await scrollTo(tester, find.text('+250 ml'));
+    expect(find.textContaining('of 2 L', findRichText: true), findsOneWidget);
+    await tapIt(tester, find.text('+250 ml'));
+    await tapIt(tester, find.text('+500 ml'));
+    await tapIt(tester, find.text('Undo 500 ml'));
+    expect(health(), '250');
+    await tapIt(tester, find.text('Customise').first);
+    await tester.enterText(find.widgetWithText(TextField, 'Name, like Green tin bottle'), 'Green tin bottle');
+    await tester.enterText(find.widgetWithText(TextField, 'Holds (ml)'), 'abc');
+    await tapIt(tester, find.text('Add it'));
+    expect(find.text('How much is it? Enter a number.'), findsOneWidget);
+    await tester.enterText(find.widgetWithText(TextField, 'Holds (ml)'), '750');
+    await tapIt(tester, find.text('🟢'));
+    await tapIt(tester, find.text('Add it'));
+    await sheetTop(tester);
+    await check(tester, '40-life-portions');
+    await tester.tapAt(const Offset(180, 30)); // outside the sheet
+    await settle(tester);
+    await tapIt(tester, find.text('🟢 Green tin bottle · 750 ml'));
+    expect(find.textContaining('1 L ', findRichText: true), findsOneWidget);
+    await scrollTo(tester, find.bySemanticsLabel('Good'));
+    await tapIt(tester, find.bySemanticsLabel('Good'));
+    await tester.enterText(find.widgetWithText(TextField, 'A word about it (optional)'), 'Calm');
+    await tapIt(tester, find.text('Save'));
+    expect(find.text('Last today: Good, Calm'), findsOneWidget);
+    await check(tester, '41-life-health');
+
+    await scrollTo(tester, find.text('✓ Habits'));
+    await tapIt(tester, find.text('✓ Habits'));
+    for (final idea in ['Make the bed', 'Early to bed', 'No sugar']) {
+      await tapIt(tester, find.text('New habit'));
+      await tapIt(tester, find.text(idea).last);
+      if (idea == 'Early to bed') {
+        await sheetTop(tester);
+        await check(tester, '42-life-new-habit');
+      }
+      await tapIt(tester, find.text('Add habit'));
+    }
+    await tapIt(tester, find.byWidgetPredicate((w) => w is Checkbox && w.semanticLabel == 'Make the bed'));
+    expect(find.text('1 day in a row · best 1 day'), findsOneWidget);
+    await tapIt(tester, find.byWidgetPredicate((w) => w is Checkbox && w.semanticLabel == 'Make the bed'));
+    expect(find.text('Not started'), findsOneWidget, reason: 'a tick can be taken back');
+    await tapIt(tester, find.text('I slipped'));
+    await tapIt(tester, find.text('Undo the slip'));
+    await check(tester, '43-life-habits');
+    await tester.pageBack();
+    await settle(tester);
+
+    await tapIt(tester, find.text('🍽 Food'));
+    await tapIt(tester, find.text('Add food'));
+    await tapIt(tester, find.text('Common foods (rough guides)'));
+    await tapIt(tester, find.text('Egg · 1 piece'));
+    final sheet = find.byType(MealSheet);
+    Finder box(String label) => find.descendant(of: sheet, matching: find.widgetWithText(TextField, label));
+    await tester.enterText(box('How much (optional)'), '3');
+    await settle(tester);
+    expect(tester.widget<TextField>(box('Protein, g')).controller!.text, '18');
+    await tester.enterText(box('Cost, ₹ (optional)'), '90');
+    await settle(tester);
+    final before = s.latest.length;
+    await tapIt(tester, find.descendant(of: sheet, matching: find.text('Add food')));
+    expect(find.text('Was the spend needed? Pick one.'), findsOneWidget);
+    expect(s.latest, hasLength(before), reason: 'nothing half-saved');
+    await tapIt(tester, find.descendant(of: sheet, matching: find.text('Needed')));
+    await sheetTop(tester);
+    await check(tester, '44-life-add-food');
+    await tapIt(tester, find.descendant(of: sheet, matching: find.text('Add food')));
+    final meal = s.meals.single;
+    final spend = s.latest.singleWhere((e) => e.id == meal.spendId);
+    expect((spend.kind, spend.amount, spend.category, spend.text, meal.amount, meal.protein), ('spend', 9000, 'food', 'Egg', 3, 18));
+    expect(find.textContaining('₹90'), findsOneWidget);
+    await check(tester, '45-life-food');
+    await tapIt(tester, find.byTooltip('Remove Egg'));
+    await tapIt(tester, find.text('Remove the food'));
+    expect(find.text('Nothing written for this day.'), findsOneWidget);
+    expect(s.latest.any((e) => e.id == spend.id), isTrue, reason: 'the money stays');
+    await tester.pageBack();
+    await settle(tester);
+
+    await tapIt(tester, find.text('🛒 Groceries & meals'));
+    await tester.enterText(find.widgetWithText(TextField, 'What to buy'), 'Milk');
+    await tester.enterText(find.widgetWithText(TextField, 'How much (optional)'), '2 L');
+    await scrollTo(tester, find.text('What to buy'));
+    await tester.tap(find.widgetWithText(QuickButton, 'Add'));
+    await settle(tester);
+    expect(find.text('1 to buy'), findsOneWidget);
+    await tester.tap(find.widgetWithText(CheckboxListTile, 'Milk'));
+    await settle(tester);
+    expect((s.groceries.single.text, s.groceries.single.qty, s.groceries.single.got), ('Milk', '2 L', true));
+    expect(find.text('0 to buy'), findsOneWidget);
+    await scrollTo(tester, find.text('Tap to plan'));
+    await tapIt(tester, find.text('Tap to plan').first);
+    await tester.enterText(find.widgetWithText(TextField, 'What to eat'), 'Poha');
+    await tapIt(tester, find.text('Save'));
+    expect(s.mealPlans.single.text, 'Poha');
+    await scrollTo(tester, find.text('What to buy'));
+    await check(tester, '46-life-groceries');
+    await tester.pageBack();
+    await settle(tester);
+
+    await tapIt(tester, find.text('Customise your planner'));
+    await tapIt(tester, find.text('Mood'));
+    await tester.enterText(find.widgetWithText(TextField, 'A new part, like Gym log'), 'Gym log');
+    await tapIt(tester, find.text('Add part'));
+    await sheetTop(tester);
+    await check(tester, '47-life-planner');
+    await tapIt(tester, find.text('Save'));
+    expect(find.text('Mood now'), findsNothing);
+    expect(s.planner.own, ['Gym log']);
+  });
+
+  testWidgets('health parts in the dark theme at 411 px; a found habit opens its page', (tester) async {
+    await phoneSize(tester, width: 411);
+    final s = await board(tester, theme: 'dark');
+    final t = now.subtract(const Duration(days: 12));
+    await tester.runAsync(() async {
+      await s.save(Habit.fresh(name: 'No sugar', mode: 'without', start: localDay(t), area: 'personal', now: t, id: 'hb1'));
+      final won = Habit.fresh(name: 'Early to bed', mode: 'challenge', days: 7, start: localDay(t), area: 'personal', now: t, id: 'hb2');
+      await s.save(won);
+      for (var i = 0; i < 7; i++) {
+        await s.save(HabitTick.fresh('hb2', localDay(t.add(Duration(days: i))), true, t, 'tick$i'));
+      }
+      await s.save(Meal.fresh(day: localDay(now), meal: 'lunch', text: 'Rajma, rice and a long list of salad, papad and pickle', place: 'outside', area: 'both', amount: 400, unit: 'g', protein: 18.5, kcal: 520, now: now, id: 'm1'));
+    });
+    await openMenu(tester, 'Health');
+    await check(tester, '48-life-health-dark-411');
+    await tapIt(tester, find.text('🍽 Food'));
+    await check(tester, '49-life-food-dark-411');
+    openDoc(tester.element(find.text('Eaten')), s, searchDocs(s.entries, s.limits, s.others, now).singleWhere((d) => d.title == 'Early to bed'));
+    await settle(tester);
+    expect(find.text('Level 1 done: all 7 days'), findsOneWidget);
+    expect(find.textContaining('12 days without'), findsOneWidget);
+    await check(tester, '50-life-habits-dark-411');
+    await tapIt(tester, find.text('Start the 14-day challenge'));
+    expect(find.text('Level 2 · day 1 of 14 · 0 done'), findsOneWidget);
+    expect(find.text('Put away'), findsOneWidget);
+  });
+
+  testWidgets('screen time: off until allowed, finished days kept once, limits, and off again', (tester) async {
+    await phoneSize(tester);
+    final m = FakeMeter();
+    final s = await board(tester, meter: m);
+    await openMenu(tester, 'Health');
+    await tapIt(tester, find.text('📱 Screen time'));
+    expect(m.reads, 0, reason: 'nothing is read before it is turned on');
+    await check(tester, '58-screen-off');
+    await tapIt(tester, find.text('Turn it on'));
+    await check(tester, '59-screen-why');
+    await tapIt(tester, find.text('Not now'));
+    expect((s.phoneSetup, m.settingsOpened), (null, 0));
+    await tapIt(tester, find.text('Turn it on'));
+    await tapIt(tester, find.text('Continue'));
+    expect((s.screenTimeOn, m.settingsOpened, m.reads), (true, 1, 0));
+    expect(find.text('One step is left'), findsOneWidget);
+    m.allowed = true;
+    await tester.runAsync(s.readPhone); // as on coming back to the app
+    await settle(tester);
+    expect(find.text('Today so far'), findsOneWidget);
+    expect(find.text('1 h 15 min'), findsOneWidget);
+    expect([for (final d in s.usage) d.day], ['2026-12-09', '2026-12-10', '2026-12-11', '2026-12-12', '2026-12-13', '2026-12-14', '2026-12-15']);
+    expect((s.usage.last.minutes, s.usage.last.pickups), (75, 1));
+    final kept = s.others.length;
+    await tester.runAsync(s.readPhone);
+    expect(s.others.length, kept, reason: 'a day is kept once');
+
+    await scrollTo(tester, find.text('Add a limit'));
+    await tapIt(tester, find.text('Add a limit'));
+    await tapIt(tester, find.text('Set the limit'));
+    expect(find.text('Name the limit, like Social media.'), findsOneWidget);
+    await tester.enterText(find.widgetWithText(TextField, 'Name, like Social media'), 'Social media');
+    await tester.enterText(find.widgetWithText(TextField, 'Minutes a day'), '45');
+    await tapIt(tester, find.widgetWithText(CheckboxListTile, 'Instagram'));
+    await sheetTop(tester);
+    await check(tester, '60-screen-limit');
+    await tapIt(tester, find.text('Set the limit'));
+    expect((s.usageLimits.single.minutes, s.usageLimits.single.apps.single), (45, (app: 'insta', name: 'Instagram')));
+    expect(find.text('Today: 15 min over'), findsOneWidget);
+    expect(find.text('Over on 7 of the last 7 days'), findsOneWidget);
+    await check(tester, '61-screen-limits');
+    await scrollTo(tester, find.text('Today so far'));
+    await check(tester, '62-screen-time');
+
+    await tester.pageBack();
+    await settle(tester);
+    await tester.pageBack();
+    await settle(tester);
+    await tapIt(tester, find.bySemanticsLabel('Your profile'));
+    await scrollTo(tester, find.text('Never read'));
+    await check(tester, '63-profile-reads');
+    await tapIt(tester, find.byWidgetPredicate((w) => w is Switch && w.value && w.onChanged != null).first);
+    expect((s.screenTimeOn, s.usageToday, s.usage.length), (false, null, 7));
+    final before = m.reads;
+    await tester.runAsync(s.readPhone);
+    expect(m.reads, before);
+  });
+
+  testWidgets('steps, sleep and heart rate: each asked on its own, a no keeps it off, taken back in Health Connect is said', (tester) async {
+    await phoneSize(tester);
+    final m = FakeMeter();
+    final s = await board(tester, meter: m);
+    Finder sw(String label) => find.descendant(of: find.bySemanticsLabel(label), matching: find.byType(Switch));
+    List<String> read() => [for (final l in s.healthLogs) if (l.fromPhone) '${l.kind} ${l.day} ${l.value}'];
+    await tapIt(tester, find.bySemanticsLabel('Your profile'));
+    await scrollTo(tester, find.text('Never read'));
+    m.sayYes = false;
+    await tapIt(tester, sw('Read steps'));
+    expect(find.text('Read steps'), findsOneWidget);
+    await check(tester, '64-health-why');
+    await tapIt(tester, find.text('Continue'));
+    expect(find.text('Health Connect did not allow steps. Nothing is read.'), findsOneWidget);
+    expect((s.healthOn.length, m.readKinds.length), (0, 0));
+
+    m.sayYes = true;
+    await tapIt(tester, sw('Read steps'));
+    await tapIt(tester, find.text('Continue'));
+    expect((m.asked.join(' '), m.readKinds.join(' '), read().join()), ('steps steps', 'steps', 'walk 2026-12-15 8123'));
+    await tapIt(tester, sw('Read heart rate'));
+    await tapIt(tester, find.text('Continue'));
+    expect(read(), ['walk 2026-12-15 8123', 'heart 2026-12-15 71']);
+    await settle(tester, 5000);
+    await check(tester, '65-profile-health');
+
+    m.granted = {'steps'};
+    await tester.runAsync(s.readPhone);
+    await settle(tester);
+    expect(find.text('Health Connect does not allow it now'), findsOneWidget);
+    expect(m.readKinds.last, 'steps');
+    await tapIt(tester, sw('Read steps'));
+    expect(s.healthOn, {'heart'});
+    expect(read(), hasLength(2), reason: 'days already kept stay, once each');
+
+    m.healthHere = 'none';
+    await tapIt(tester, sw('Read sleep'));
+    await tapIt(tester, find.text('Continue'));
+    expect(find.textContaining('This phone has no Health Connect.'), findsOneWidget);
+    await tester.pageBack();
+    await settle(tester);
+    await openMenu(tester, 'Health');
+    await scrollTo(tester, find.textContaining('counted by the phone'));
+    expect(find.text('Yesterday · 52 to 128 · counted by the phone'), findsOneWidget);
+    await check(tester, '66-health-counted');
+  });
+
+  testWidgets('weekly sit-down: the week against its plan, and a summary only the owner copies or shares', (tester) async {
+    final door = FakeDoor(), copied = <String>[];
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') copied.add((call.arguments as Map)['text'] as String);
+      return null;
+    });
+    addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, null));
+    final s = await board(tester, door: door);
+    await tester.runAsync(() async {
+      await s.save(UsageLimit.fresh(name: 'Calls with Ravi', apps: const [], minutes: 60, now: now, id: 'lim'));
+      await s.save(Usage({'type': 'usage', 'id': 'u', 'version': 1, 'created': '2026-12-16T00:00:00.000Z', 'phone': 'a', 'day': '2026-12-15', 'minutes': 150, 'apps': <Json>[]}));
+    });
+    await settle(tester);
+    await tapIt(tester, find.text('Reviews').last);
+    await scrollTo(tester, find.text('Weekly sit-down'));
+    await check(tester, '67-reviews-sitdown');
+    await tapIt(tester, find.text('Weekly sit-down'));
+    expect(find.textContaining('Mon 14 Dec to Wed 16 Dec 2026, 3 of 7 days so far'), findsOneWidget);
+    await check(tester, '68-sitdown');
+    await scrollTo(tester, find.text('Limits to stay under'));
+    await scrollTo(tester, find.text('Over · 250%'));
+    expect(find.text('Calls with Ravi'), findsOneWidget);
+    await check(tester, '69-sitdown-limits');
+    await scrollTo(tester, find.text('Nothing is waiting.'));
+    await check(tester, '70-sitdown-words');
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, 6000));
+    await settle(tester);
+
+    await tapIt(tester, find.text('Summary for an AI'));
+    await check(tester, '71-sitdown-summary');
+    String shown() => tester.widget<TextField>(find.byType(TextField).last).controller!.text;
+    expect(shown(), contains('Calls with Person A'));
+    expect(shown(), isNot(matches(RegExp('Ravi|Anita|Sunil|Mehta|bank', caseSensitive: false))));
+    await tester.ensureVisible(find.text('Include names of people'));
+    await settle(tester);
+    await tapIt(tester, find.text('Include names of people'));
+    expect(shown(), contains('Calls with Ravi'));
+    await tapIt(tester, find.text('Include names of people'));
+    expect([door.sent, copied], [isEmpty, isEmpty]);
+    await tester.ensureVisible(find.text('Copy summary'));
+    await settle(tester);
+    await check(tester, '72-sitdown-summary-end');
+    await tapIt(tester, find.text('Copy summary'));
+    expect(copied.single, shown());
+    await tapIt(tester, find.text('Share summary'));
+    expect(door.sent.single, shown());
+    door.works = false;
+    await tapIt(tester, find.text('Share summary'));
+    expect(find.text('Sharing did not open. Use Copy summary.'), findsOneWidget);
+  });
+
+  testWidgets('screen time: a board locked while the phone is read gets nothing written', (tester) async {
+    await phoneSize(tester);
+    final m = FakeMeter()..allowed = true;
+    final s = await board(tester, meter: m);
+    await tester.runAsync(() async {
+      final gate = Completer<void>();
+      m.wait = gate.future;
+      final on = s.setScreenTime(true);
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(m.reads, 1);
+      s.lock();
+      gate.complete();
+      await on;
+      m.wait = null;
+      m.allowed = false;
+      await s.unlock(password);
+    });
+    await settle(tester);
+    expect((s.screenTimeOn, s.usage.length, s.usageToday), (true, 0, null));
+  });
+
+  testWidgets('inbox: shared while locked, kept after unlocking, opened, used, and filed under a project', (tester) async {
+    await phoneSize(tester);
+    final door = FakeDoor();
+    final s = await board(tester, door: door);
+    List<(String, String)> kept() => [for (final x in s.inbox) (x.item.title, x.item.status)];
+    s.lock();
+    await settle(tester);
+    expect(find.textContaining('Something you shared is waiting'), findsNothing);
+    door.share('Garden on a small balcony\nhttps://www.instagram.com/reel/DAbc123/?igsh=MTc4');
+    await settle(tester);
+    expect(find.textContaining('Something you shared is waiting'), findsOneWidget);
+    expect(find.textContaining('Garden'), findsNothing, reason: 'nothing of it is shown while locked');
+    await check(tester, '51-share-locked');
+    await tester.runAsync(() => s.unlock(password));
+    await settle(tester);
+    expect(find.text('Keep it in the Inbox'), findsOneWidget);
+    expect(find.text('Instagram'), findsOneWidget);
+    await check(tester, '52-share-sheet');
+    await tapIt(tester, find.widgetWithText(ChoiceChip, 'Plan'));
+    await tester.enterText(find.widgetWithText(TextField, 'Tags, like garden, diy (optional)'), '#Garden diy');
+    await tapIt(tester, find.text('Keep it'));
+    expect(kept(), [('Garden on a small balcony', 'new')]);
+    expect(s.inbox.single.item.m, containsPair('url', 'https://www.instagram.com/reel/DAbc123/'));
+    expect((s.inbox.single.item.idea, s.inbox.single.item.tags.join(' ')), ('plan', 'garden diy'));
+
+    // The same link again is said, and closing it keeps nothing.
+    door.share('https://www.instagram.com/reel/DAbc123/?igsh=other');
+    await settle(tester);
+    expect(find.text('Already in the Inbox (New)'), findsOneWidget);
+    await tapIt(tester, find.text('Cancel'));
+    expect(s.inbox, hasLength(1));
+    expect(s.shared, isNull);
+
+    await openMenu(tester, 'Inbox');
+    for (final words in ['Meal prep https://youtu.be/xYz?si=abc', 'Ask Ravi about the plumber', 'A very long title that somebody wrote without stopping about curtains, colours and plants https://example.com/a']) {
+      await tapIt(tester, find.text('Keep something'));
+      await tester.enterText(find.widgetWithText(TextField, 'Paste a link, or write anything'), words);
+      await settle(tester);
+      if (words.startsWith('Meal')) {
+        expect(find.text('YouTube · Meal prep'), findsOneWidget);
+        await check(tester, '53-inbox-add');
+      }
+      await tapIt(tester, find.text('Keep it'));
+    }
+    expect(find.text('New 4'), findsOneWidget);
+    await check(tester, '54-inbox');
+    Finder inCard(String id, String words) => find.descendant(of: find.byKey(ValueKey(id)), matching: find.text(words));
+    String idOf(String title) => s.inbox.firstWhere((x) => x.item.title == title).item.id;
+    final meal = idOf('Meal prep'), plumber = idOf('Ask Ravi about the plumber'), garden = idOf('Garden on a small balcony');
+
+    await scrollTo(tester, inCard(meal, 'Meal prep'));
+    await tester.tap(inCard(meal, 'Meal prep'));
+    await settle(tester);
+    expect(door.opened, ['https://youtu.be/xYz']);
+    door.works = false;
+    await tester.tap(inCard(meal, 'Meal prep'));
+    await settle(tester);
+    expect(find.text('The link could not be opened on this phone.'), findsOneWidget);
+
+    await tapIt(tester, inCard(meal, 'Make a task'));
+    expect(s.latest.where((e) => e.kind == 'task' && e.text == 'Meal prep https://youtu.be/xYz'), hasLength(1));
+    await scrollTo(tester, inCard(plumber, 'Plan a time'));
+    await tapIt(tester, inCard(plumber, 'Plan a time'));
+    await tapIt(tester, find.text('OK'));
+    await tapIt(tester, find.text('OK'));
+    final plan = s.latest.singleWhere((e) => e.text == 'Ask Ravi about the plumber');
+    expect((plan.kind, plan.day, plan.time), ('schedule', localDay(now), '18:00'));
+    await scrollTo(tester, inCard(garden, 'File under a project'));
+    await tapIt(tester, inCard(garden, 'File under a project'));
+    await tapIt(tester, find.text('Flat interiors'));
+    expect(s.inbox.where((x) => x.item.status == 'used'), hasLength(3));
+    await scrollTo(tester, find.text('Used 3'));
+    await tapIt(tester, find.text('Used 3'));
+    await scrollTo(tester, inCard(garden, '#garden  #diy  Project: Flat interiors'));
+    await tapIt(tester, inCard(garden, 'Edit'));
+    await tester.enterText(find.widgetWithText(TextField, 'Note (optional)'), 'Try in February');
+    await tapIt(tester, find.text('Save the change'));
+    expect(s.inbox.firstWhere((x) => x.item.id == garden).item.note, 'Try in February');
+    await tester.pageBack();
+    await settle(tester);
+    await openMenu(tester, 'Projects');
+    await scrollTo(tester, find.text('FROM THE INBOX'));
+    expect(find.text('Garden on a small balcony'), findsOneWidget);
+    await check(tester, '55-project-links');
+  });
+
+  testWidgets('inbox in the dark theme at 411 px; an empty box says what to do; a found item opens its list', (tester) async {
+    await phoneSize(tester, width: 411);
+    final s = await board(tester, theme: 'dark');
+    await openMenu(tester, 'Inbox');
+    expect(find.textContaining('Nothing waiting.'), findsOneWidget);
+    await tapIt(tester, find.text('Keep something'));
+    await tapIt(tester, find.text('Keep it'));
+    expect(find.text('Paste a link or write something first.'), findsOneWidget);
+    await check(tester, '56-inbox-add-dark-411');
+    await tapIt(tester, find.text('Cancel'));
+    await tester.runAsync(() async {
+      final i = InboxItem.fresh(title: 'Curtains', url: 'https://example.com/c', note: 'Green ones', idea: 'money', area: 'both', now: now, id: 'in1');
+      await s.save(i);
+      await s.save(i.changed(now, {'status': 'away'}));
+      await s.save(InboxItem.fresh(title: 'Lamp', idea: 'plan', area: 'both', now: now, id: 'in2'));
+    });
+    openDoc(tester.element(find.text('Inbox').first), s, searchDocs(s.entries, s.limits, s.others, now).singleWhere((d) => d.title == 'Curtains'));
+    await settle(tester);
+    expect(find.text('Green ones'), findsOneWidget);
+    await check(tester, '57-inbox-dark-411');
+    await tapIt(tester, find.text('Back to New'));
+    expect(find.text('New 2'), findsOneWidget);
+    await tapIt(tester, find.text('New 2'));
+    await tapIt(tester, find.text('Idea for: Anything'));
+    await tapIt(tester, find.text('Plan').last);
+    expect((find.text('Lamp').evaluate().length, find.text('Curtains').evaluate().length), (1, 0));
+  });
+
+  testWidgets('every list has its search box', (tester) async {
+    await phoneSize(tester);
+    await board(tester);
+    for (final tab in ['Money', 'People', 'Reviews']) {
+      await tapIt(tester, find.text(tab).last);
+      expect(find.text('Search $tab'), findsOneWidget);
+      await check(tester, '38-box-${tab.toLowerCase()}');
+    }
+    for (final (item, tab) in [('Tasks board', 'Tasks'), ('Inbox', 'Inbox'), ('Decisions', 'Decisions'), ('Projects', 'Projects'), ('Health', 'Health'), ('Bylaws', 'Bylaws')]) {
+      await openMenu(tester, item);
+      expect(find.text('Search $tab'), findsOneWidget);
+      await check(tester, '39-box-${tab.toLowerCase()}');
+      await tester.pageBack();
+      await settle(tester);
+    }
   });
 }

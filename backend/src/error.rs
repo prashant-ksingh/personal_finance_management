@@ -14,6 +14,8 @@ pub enum ApiError {
     Conflict(&'static str),
     TooManyRequests,
     NoDatabase,
+    /// Every board connection is in use.
+    Busy,
     Internal,
 }
 
@@ -30,6 +32,10 @@ impl IntoResponse for ApiError {
                 "too many attempts, wait a minute",
             ),
             ApiError::NoDatabase => (StatusCode::SERVICE_UNAVAILABLE, "database not configured"),
+            ApiError::Busy => (
+                StatusCode::SERVICE_UNAVAILABLE,
+                "busy, try again in a moment",
+            ),
             ApiError::Internal => (StatusCode::INTERNAL_SERVER_ERROR, "server error"),
         };
         (status, Json(json!({ "error": msg }))).into_response()

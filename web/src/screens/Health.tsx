@@ -1,6 +1,8 @@
 import { useState, type FormEvent } from 'react'
 import type { BoardRecord } from '../decisions'
+import type { BoardDoc } from '../search-docs'
 import {
+  currentLogs,
   currentTargets,
   HEALTH_KINDS,
   HEALTH_LABEL,
@@ -18,26 +20,69 @@ import {
   type TargetKind,
 } from '../health'
 import { localDay, MAX_TEXT } from '../records'
+import { FoodPart, GroceriesPart, HabitsPart, MoodCard, PlannerButton, WaterCard, type LifeData, type LifeProps } from './Life'
+import { UsagePart, type UsageProps } from './Usage'
 
 interface Props {
   logs: HealthLog[]
   targets: HealthTarget[]
   now: Date
   onSave: (r: BoardRecord) => Promise<void>
+  life: LifeData
+  usage: Pick<UsageProps, 'usage' | 'limits'>
+  onStore: LifeProps['onStore']
+  onShow: LifeProps['onShow']
+  /** A search result that was opened: its part is shown. */
+  find?: BoardDoc | null
 }
+
+const PARTS = ['health', 'habits', 'food', 'groceries', 'screen'] as const
+type Part = (typeof PARTS)[number]
+const PART_LABEL: Record<Part, string> = { health: 'Health', habits: 'Habits', food: 'Food', groceries: 'Groceries & meals', screen: 'Screen time' }
+const PART_OF: Record<string, Part> = { Habit: 'habits', Food: 'food', Grocery: 'groceries', 'Meal plan': 'groceries', 'Screen-time limit': 'screen' }
+const partOf = (d: BoardDoc | null | undefined): Part => (d?.tab === 'health' && PART_OF[d.type]) || 'health'
 
 const n = (v: number) => v.toLocaleString('en-IN')
 const niceDay = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })
 
-export function Health({ logs, targets, now, onSave }: Props) {
+export function Health(props: Props) {
+  const { life, find, now, onSave } = props
+  const [part, setPart] = useState<Part>(partOf(find))
+  const [seen, setSeen] = useState(find)
+  if (find !== seen) {
+    setSeen(find)
+    if (find?.tab === 'health') setPart(partOf(find))
+  }
+  const off = life.planner.off
+  const shown = PARTS.filter((p) => !(p === 'food' && off.includes('food')) && !(p === 'groceries' && off.includes('groceries') && off.includes('mealPlan')))
+  const at = shown.includes(part) ? part : 'health'
+  const rest: LifeProps = { data: life, now, onSave, onStore: props.onStore, onShow: props.onShow }
+  return (
+    <main className="home">
+      <div className="life-head">
+        <nav className="chips" aria-label="Parts of Health">
+          {shown.map((p) => <button key={p} className={p === at ? 'chip primary' : 'chip'} aria-current={p === at ? 'page' : undefined} onClick={() => setPart(p)}>{PART_LABEL[p]}</button>)}
+        </nav>
+        <PlannerButton planner={life.planner} onSave={onSave} />
+      </div>
+      {at === 'health' && <Body {...props} />}
+      {at === 'habits' && <HabitsPart {...rest} />}
+      {at === 'food' && <FoodPart {...rest} targets={props.targets} />}
+      {at === 'groceries' && <GroceriesPart {...rest} />}
+      {at === 'screen' && <UsagePart {...props.usage} now={now} onSave={onSave} />}
+    </main>
+  )
+}
+
+function Body({ logs, targets, now, onSave, life }: Props) {
   const week = weekSummary(logs, now)
   const target = currentTargets(targets)
   const short = shortfalls(logs, targets, now)
   const weight = weightTrend(logs, now)
-  const recent = [...logs].sort((a, b) => b.day.localeCompare(a.day) || b.created.localeCompare(a.created)).slice(0, 20)
+  const recent = [...currentLogs(logs)].sort((a, b) => b.day.localeCompare(a.day) || b.created.localeCompare(a.created)).slice(0, 20)
 
   return (
-    <main className="home">
+    <>
       {short.length > 0 && (
         <p className="card pushback" role="status">
           <strong>Behind this week.</strong> {short.join(' ')}
@@ -53,17 +98,21 @@ export function Health({ logs, targets, now, onSave }: Props) {
           sub={weight ? `${niceDay(weight.day)}${weight.change30 !== null ? ` · ${weight.change30 > 0 ? '+' : ''}${weight.change30} kg in 30 days` : ''}` : 'Not logged yet'}
         />
       </section>
+      <div className="life-two">
+        {!life.planner.off.includes('water') && <WaterCard logs={logs} targets={targets} data={life} now={now} onSave={onSave} />}
+        {!life.planner.off.includes('mood') && <MoodCard logs={logs} now={now} onSave={onSave} />}
+      </div>
       <LogForm now={now} onSave={onSave} />
       <section className="card stack" aria-labelledby="recent-title">
         <h2 id="recent-title">Recent</h2>
         {recent.length ? (
           <ul className="spends">
             {recent.map((l) => (
-              <li key={l.id}>
+              <li key={l.id} id={`rec-${l.id}`}>
                 <time>{niceDay(l.day)}</time>
                 <span className="tag">{HEALTH_LABEL[l.kind]}</span>
                 <span className="text">{n(l.value)} {HEALTH_UNIT[l.kind]}</span>
-                {l.note && <span className="muted">{l.note}</span>}
+                {(l.note || l.from) && <span className="muted">{[l.note, l.from && 'counted by the phone'].filter(Boolean).join(' · ')}</span>}
               </li>
             ))}
           </ul>
@@ -72,7 +121,7 @@ export function Health({ logs, targets, now, onSave }: Props) {
         )}
       </section>
       <TargetForm onSave={onSave} />
-    </main>
+    </>
   )
 }
 

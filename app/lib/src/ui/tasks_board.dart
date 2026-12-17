@@ -8,6 +8,7 @@ import '../app_state.dart';
 import '../board.dart';
 import '../tasks.dart';
 import 'common.dart';
+import 'search.dart';
 import 'theme.dart';
 
 const statusIcon = {'backlog': '◌', 'todo': '○', 'progress': '◐', 'done': '●', 'cancelled': '⊘'};
@@ -83,6 +84,7 @@ class _TasksBoardPageState extends State<TasksBoardPage> {
         label: Text('New task in ${statusLabel[taskStatuses[column]]}'),
       ),
       body: Column(children: [
+        Padding(padding: const EdgeInsets.symmetric(horizontal: 14), child: SearchField(state: s, tab: 'tasks')),
         Padding(
           padding: const EdgeInsets.fromLTRB(14, 0, 14, 6),
           child: Wrap(spacing: 6, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [

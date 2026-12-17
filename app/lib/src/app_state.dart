@@ -2,15 +2,23 @@
 // vault handle; Dart only sees the records it decrypted for the screen, and drops them on lock.
 
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:uuid/uuid.dart';
 
 import 'autolock.dart';
 import 'board.dart';
+import 'inbox.dart';
+import 'life.dart';
 import 'model.dart';
+import 'phone_health.dart';
+import 'phone_meter.dart';
 import 'rust/api/crypto.dart';
+import 'share_door.dart';
 import 'sync.dart';
+import 'usage.dart';
+import 'weekly.dart';
 
 /// What the app needs from the phone's store (DbStore on the phone, a memory store in tests).
 abstract class PhoneStore implements RecordStore {
@@ -70,6 +78,8 @@ class AppState extends ChangeNotifier {
     Pairer? pair,
     DateTime Function()? clock,
     this.fingerprint,
+    this.door,
+    this.meter,
     DeviceSettings? settings,
   })  : _open = openVault ?? ((h, p) => Vault.unlock(header: h, password: p)),
         _api = api ?? ((l) => Api(l.base, l.token)),
@@ -84,6 +94,128 @@ class AppState extends ChangeNotifier {
   final Pairer _pair;
   final DateTime Function() clock;
   final FingerprintKey? fingerprint;
+  final ShareDoor? door;
+
+  /// Shared from another app and not kept yet. In memory only; it waits while the board is locked.
+  Shared? shared;
+  Future<void> _takeShared() async {
+    final s = await door?.take();
+    if (s == null) return;
+    shared = s;
+    notifyListeners();
+  }
+
+  final PhoneMeter? meter;
+
+  /// This phone in the board's own records. Random, and of no use outside the board.
+  String _phoneId = '';
+
+  /// Android gives PRFC "Usage access" now.
+  bool usageAllowed = false;
+
+  /// Today so far: shown, never kept. Null until it is read.
+  UsageDay? usageToday;
+
+  /// What this phone may read; null means nothing was ever turned on.
+  PhoneSetup? get phoneSetup {
+    PhoneSetup? best;
+    for (final p in latestOf(_of<PhoneSetup>())) {
+      if (p.phone == _phoneId && (best == null || p.created.compareTo(best.created) > 0)) best = p;
+    }
+    return best;
+  }
+
+  bool get screenTimeOn => phoneSetup?.screenTime ?? false;
+
+  Future<void> setScreenTime(bool on) async {
+    await _setUp((p, now) => p.changed(now, screenTime: on));
+    if (!on) usageToday = null;
+    await _reading; // one that began before the change
+    await readPhone();
+  }
+
+  Future<void> _setUp(PhoneSetup Function(PhoneSetup p, DateTime now) change) async {
+    if (_phoneId.isEmpty) {
+      _phoneId = newId();
+      await settings.write('phone_id', _phoneId);
+    }
+    final now = clock();
+    await save(change(phoneSetup ?? PhoneSetup.fresh(_phoneId, now, newId()), now));
+  }
+
+  /// Which of steps, sleep and heart Health Connect lets PRFC read now.
+  Set<String> healthGranted = {};
+
+  /// Turned on here; Health Connect is asked separately ([PhoneMeter.askHealth]).
+  Set<String> get healthOn => {...?phoneSetup?.health};
+
+  Future<void> setHealthRead(String kind, bool on) async {
+    await _setUp((p, now) => p.changed(now, health: on ? {...p.health, kind} : ({...p.health}..remove(kind))));
+    await _reading; // one that began before the change
+    await readPhone();
+  }
+
+  Future<void>? _reading;
+
+  /// Reads what the owner turned on, and keeps each finished day once. Only while the board is
+  /// open; a day that could not be read is simply missing.
+  Future<void> readPhone() => _reading ??= _readPhone().whenComplete(() => _reading = null);
+
+  Future<void> _readPhone() async {
+    final m = meter, v = _vault;
+    if (m == null || v == null) return;
+    if (screenTimeOn) await _readUsage(m, v);
+    if (_vault == v && healthOn.isNotEmpty) await _readHealth(m, v);
+    if (_vault == v) notifyListeners();
+  }
+
+  Future<void> _readHealth(PhoneMeter m, Vault v) async {
+    try {
+      healthGranted = await m.healthState() == 'ready' ? await m.healthGranted() : {};
+      final now = clock(), kinds = healthOn.intersection(healthGranted);
+      if (kinds.isEmpty || _vault != v) return;
+      final first = DateTime(now.year, now.month, now.day - 7);
+      final read = await m.health(first, DateTime(now.year, now.month, now.day), kinds);
+      for (final l in healthLogsFrom(read, _of<HealthLog>(), first: localDay(first), now: now, id: newId)) {
+        if (_vault != v || !healthOn.any((k) => healthKindOf[k] == l.kind)) return;
+        await save(l);
+      }
+    } catch (_) {
+      healthGranted = {};
+    }
+  }
+
+  Future<void> _readUsage(PhoneMeter m, Vault v) async {
+    try {
+      usageAllowed = await m.usageAllowed();
+      if (usageAllowed) {
+        final now = clock();
+        final first = DateTime(now.year, now.month, now.day - 7);
+        // One day more is asked for, to see whether Android still has the first one in full.
+        final read = await m.usage(DateTime(now.year, now.month, now.day - 8), now);
+        final days = usageFromEvents(read.events, from: first, until: now, names: read.names, skip: read.skip);
+        final today = localDay(now), have = {for (final u in _of<Usage>()) if (u.phone == _phoneId) u.day};
+        for (final d in days) {
+          // Locked meanwhile, or another board opened: nothing is written there.
+          if (_vault != v || !screenTimeOn) return;
+          if (d.day == today) {
+            usageToday = d;
+          } else if (!have.contains(d.day)) {
+            await save(Usage.fresh(d, _phoneId, now, newId()));
+          }
+        }
+      }
+    } catch (_) {
+      usageAllowed = false;
+    }
+  }
+
+  /// Hands it over, once.
+  Shared? sharedNow() {
+    final s = shared;
+    shared = null;
+    return s;
+  }
   final DeviceSettings settings;
 
   /// Minutes without a touch before the board locks; null = never. A setting of this phone.
@@ -150,14 +282,30 @@ class AppState extends ChangeNotifier {
   SyncState sync = SyncState.off;
   String syncError = '';
 
+  /// Records the server did not accept at the last sync; they stay on the phone.
+  int refused = 0;
+
+  /// A record was changed here and on another device; said until the owner closes it.
+  String clash = '';
+  void clashSeen() {
+    clash = '';
+    notifyListeners();
+  }
+
+  /// What is wrong with sync, in words; empty when nothing is.
+  String get syncNote => sync == SyncState.failed ? syncError : refusedNote(refused);
+
   bool get unlocked => _vault != null;
 
   Future<void> start() async {
     lockMinutes = parseLockMinutes(await settings.read('lock_minutes'));
+    _phoneId = await settings.read('phone_id') ?? '';
     _link = await store.link();
     paired = (await store.header()) != null && _link != null;
     ready = true;
     notifyListeners();
+    door?.listen(_takeShared);
+    unawaited(_takeShared());
   }
 
   /// QR from the website: the server, a one-time code and the locked header.
@@ -207,6 +355,7 @@ class AppState extends ChangeNotifier {
     await _load();
     notifyListeners();
     unawaited(syncNow());
+    unawaited(readPhone());
   }
 
   void lock() {
@@ -215,6 +364,8 @@ class AppState extends ChangeNotifier {
     entries = [];
     limits = [];
     others = [];
+    clash = '';
+    usageToday = null;
     notifyListeners();
   }
 
@@ -225,11 +376,25 @@ class AppState extends ChangeNotifier {
   List<Point> get points => _of<Point>().toList();
   List<Bylaw> get bylaws => inForce(_of<Bylaw>());
   List<Project> get projects => latestOf(_of<Project>());
-  List<HealthLog> get healthLogs => _of<HealthLog>().toList();
+  List<HealthLog> get healthLogs => currentLogs(_of<HealthLog>());
+  List<Habit> get habits => latestOf(_of<Habit>());
+  List<HabitTick> get habitTicks => _of<HabitTick>().toList();
+  List<Portion> get portions => _of<Portion>().toList();
+  List<Meal> get meals => _of<Meal>().toList();
+  List<Grocery> get groceries => groceryList(_of<Grocery>());
+  List<MealPlan> get mealPlans => _of<MealPlan>().toList();
+  List<({InboxItem item, String since})> get inbox => inboxList(_of<InboxItem>());
+  List<UsageDay> get usage => usageDays(_of<Usage>());
+  List<UsageLimit> get usageLimits => activeLimits(_of<UsageLimit>());
+  Planner get planner => currentPlanner(_of<Planner>());
   Map<String, num> get targets => currentTargets(_of<HealthTarget>());
   List<Review> get reviews => _of<Review>().toList();
   Profile get profile => currentProfile(_of<Profile>());
   List<Entry> get latest => latestVersions(entries);
+  WeeklyData get weekly => WeeklyData(
+        entries: entries, limits: limits, people: _of<Person>(), health: _of<HealthLog>(), targets: targets, meals: meals,
+        habits: _of<Habit>(), ticks: habitTicks, usage: usage, usageLimits: usageLimits, inbox: inbox,
+      );
 
   Future<void> _load() async {
     final v = _vault;
@@ -267,11 +432,17 @@ class AppState extends ChangeNotifier {
   Future<void> save(Object r) async {
     final v = _vault;
     if (v == null) throw StateError('The board is locked.');
-    final (id, version) = switch (r) {
+    var (id, version) = switch (r) {
       Entry e => (e.id, e.version),
       Limit l => (l.id, l.version),
       _ => ((r as Rec).id, r.version),
     };
+    final free = await freeVersion(store, id, version);
+    if (_vault != v) throw StateError('The board is locked.');
+    if (free != version) {
+      version = free;
+      r = _atVersion(r, id, free);
+    }
     final env = v.sealRecord(recordId: id, version: BigInt.from(version), plaintext: encodeAny(r));
     await store.add(StoredRecord(id, version, env));
     if (r is Entry) {
@@ -286,6 +457,13 @@ class AppState extends ChangeNotifier {
     unawaited(syncNow());
   }
 
+  Object _atVersion(Object r, String id, int version) => switch (decode(utf8.encode(jsonEncode({...jsonDecode(utf8.decode(encodeAny(r))) as Map<String, Object?>, 'version': version})), id, version)) {
+        EntryRecord(:final entry) => entry,
+        LimitRecord(:final limit) => limit,
+        OtherRecord(:final rec) => rec,
+        null => throw StateError('That could not be saved.'),
+      };
+
   String newId() => const Uuid().v4();
 
   Future<void>? _running;
@@ -295,17 +473,32 @@ class AppState extends ChangeNotifier {
 
   Future<void> _sync() async {
     final link = _link;
-    if (link == null) return;
+    final v = _vault;
+    if (link == null || v == null) return;
     sync = SyncState.syncing;
     notifyListeners();
     try {
-      final res = await syncOnce(store, _api(link));
+      Vault open() => identical(_vault, v) ? v : throw StateError('The board is locked.');
+      final keys = Keys(open: (r) {
+        final vault = open();
+        try {
+          return jsonDecode(utf8.decode(vault.openRecord(recordId: r.id, version: BigInt.from(r.version), envelope: r.envelope))) as Map<String, Object?>;
+        } catch (_) {
+          return null; // the other board's
+        }
+      }, seal: (m) {
+        final (id, version) = (m['id'] as String, m['version'] as int);
+        return StoredRecord(id, version, open().sealRecord(recordId: id, version: BigInt.from(version), plaintext: utf8.encode(jsonEncode(m))));
+      });
+      final res = await syncOnce(store, _api(link), keys: keys);
+      if (res.clashes.isNotEmpty && identical(_vault, v)) clash = clashNote(res.clashes);
       sync = SyncState.idle;
       syncError = '';
-      if (res.pulled.isNotEmpty && unlocked) await _load();
+      refused = res.refused;
+      if ((res.pulled.isNotEmpty || res.resaved > 0) && unlocked) await _load();
     } catch (e) {
       sync = SyncState.failed;
-      syncError = e is ApiError && e.status == 401 ? 'This phone was removed from the board.' : 'Could not reach the server. Saved on the phone; it will sync later.';
+      syncError = syncProblem(e);
     }
     notifyListeners();
   }

@@ -6,7 +6,9 @@ import { dueForContact, type Contact, type Person } from '../people'
 import { explainBehind, isBehind, type Project } from '../projects'
 import { AREA_LABEL, AREAS, CATEGORY_LABEL, formatRupees, latestVersions, localDay, MAX_TEXT, moneyLeft, scheduleFor, type Area, type Entry, type NewEntry } from '../records'
 import { current, finish, markAbsent, newReview, overdue, PERIOD_LABEL, PERIODS, periodBounds, reschedule, start, latestReviews, type Period, type Review } from '../reviews'
+import type { WeeklyData } from '../weekly'
 import type { View } from './Shell'
+import { SitdownPart } from './Sitdown'
 
 export interface ReviewData {
   entries: Entry[]
@@ -22,6 +24,7 @@ export interface ReviewData {
 interface Props {
   reviews: Review[]
   data: ReviewData
+  weekly: WeeklyData
   now: Date
   onSave: (r: BoardRecord) => Promise<void>
   onAdd: (e: NewEntry) => Promise<void>
@@ -37,12 +40,20 @@ const toLocalInput = (iso: string) => {
 }
 const tomorrowOf = (now: Date) => localDay(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 12))
 
-export function Reviews({ reviews, data, now, onSave, onAdd, onGo }: Props) {
+export function Reviews({ reviews, data, weekly, now, onSave, onAdd, onGo }: Props) {
+  const [sitting, setSitting] = useState(false)
   const missed = latestReviews(reviews).filter((r) => overdue(r, now)).sort((a, b) => b.scheduledAt.localeCompare(a.scheduledAt))
   const absent = latestReviews(reviews).filter((r) => r.status === 'absent').sort((a, b) => b.scheduledAt.localeCompare(a.scheduledAt))
 
   return (
     <main className="home">
+      <nav className="chips" aria-label="Parts of Reviews">
+        <button className={sitting ? 'chip' : 'chip primary'} aria-current={sitting ? undefined : 'page'} onClick={() => setSitting(false)}>Reviews</button>
+        <button className={sitting ? 'chip primary' : 'chip'} aria-current={sitting ? 'page' : undefined} onClick={() => setSitting(true)}>Weekly sit-down</button>
+      </nav>
+      {sitting && <SitdownPart data={weekly} now={now} />}
+      {/* Kept while the sit-down is open, so words typed in a review are still there afterwards. */}
+      <div style={{ display: sitting ? 'none' : 'contents' }}>
       {missed.map((r) => <Missed key={r.id} r={r} onSave={onSave} />)}
       {PERIODS.map((p) => (
         <ReviewCard key={p} period={p} r={current(reviews, p, now)} data={data} now={now} onSave={onSave} onAdd={onAdd} onGo={onGo} />
@@ -61,6 +72,7 @@ export function Reviews({ reviews, data, now, onSave, onAdd, onGo }: Props) {
           </ul>
         </details>
       )}
+      </div>
     </main>
   )
 }
@@ -93,7 +105,7 @@ function Missed({ r, onSave }: { r: Review; onSave: Props['onSave'] }) {
   )
 }
 
-function ReviewCard({ period, r: saved, data, now, onSave, onAdd, onGo }: { period: Period; r: Review | undefined } & Omit<Props, 'reviews'>) {
+function ReviewCard({ period, r: saved, data, now, onSave, onAdd, onGo }: { period: Period; r: Review | undefined } & Omit<Props, 'reviews' | 'weekly'>) {
   // Until it is acted on, the review is only shown at its default time.
   const [draftId] = useState(() => crypto.randomUUID())
   const r = saved ?? newReview(period, now, draftId)

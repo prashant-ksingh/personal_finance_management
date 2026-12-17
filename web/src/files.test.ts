@@ -46,7 +46,7 @@ describe('files are split into locked pieces small enough to sync', () => {
     const { meta, chunks } = await newFile({ kind: 'statement', name: 's.csv', mime: 'text/csv', bytes: new Uint8Array(4), day: '2026-12-15', account: 'HDFC ··4521' }, T, id)
     expect(decodeAny(enc(meta), meta.id, 1)).toEqual(meta)
     expect(decodeAny(enc(chunks[0]), chunks[0].id, 1)).toEqual(chunks[0])
-    expect(decodeAny(enc({ ...meta, kind: 'photo' }), meta.id, 1)).toBeNull()
+    expect(decodeAny(enc({ ...meta, kind: 'video' }), meta.id, 1)).toBeNull()
     expect(decodeAny(enc({ ...meta, size: -1 }), meta.id, 1)).toBeNull()
     expect(decodeAny(enc({ ...meta, sha256: 'zz' }), meta.id, 1)).toBeNull()
     expect(decodeAny(enc({ ...chunks[0], index: -1 }), chunks[0].id, 1)).toBeNull()

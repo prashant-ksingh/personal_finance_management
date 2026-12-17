@@ -343,10 +343,10 @@ class _PasswordFieldState extends State<PasswordField> {
 
 /// A progress bar with an optional marker where it should be.
 class Bar extends StatelessWidget {
-  const Bar(this.value, {super.key, this.expected, this.bad = false});
+  const Bar(this.value, {super.key, this.expected, this.bad = false, this.near = false});
   final double value;
   final double? expected;
-  final bool bad;
+  final bool bad, near;
   @override
   Widget build(BuildContext context) {
     final p = Pal.of(context);
@@ -357,7 +357,7 @@ class Bar extends StatelessWidget {
           Container(decoration: BoxDecoration(color: p.soft, borderRadius: BorderRadius.circular(6))),
           Container(
             width: c.maxWidth * value.clamp(0, 1),
-            decoration: BoxDecoration(color: bad ? p.red : p.blue, borderRadius: BorderRadius.circular(6)),
+            decoration: BoxDecoration(color: bad ? p.red : (near ? p.gold : p.blue), borderRadius: BorderRadius.circular(6)),
           ),
           if (expected != null)
             Positioned(left: (c.maxWidth * expected!.clamp(0, 1) - 1).clamp(0, c.maxWidth - 2), top: 0, bottom: 0, child: Container(width: 2, color: p.text)),
@@ -398,3 +398,64 @@ class PersonDot extends StatelessWidget {
     );
   }
 }
+
+/// Saves, and says in words what went wrong.
+Future<bool> keepIt(BuildContext context, Future<void> Function() work, [String? done]) async {
+  try {
+    await work();
+    doneFeel();
+    if (done != null && context.mounted) toast(context, done);
+    return true;
+  } catch (e) {
+    if (context.mounted) toast(context, whyNot(e));
+    return false;
+  }
+}
+
+String whyNot(Object e) => switch (e) {
+      ArgumentError e => '${e.message}',
+      StateError e => e.message,
+      _ => 'It was not saved. Try again.',
+    };
+
+Future<void> openSheet(BuildContext context, Widget sheet) =>
+    showModalBottomSheet<void>(context: context, isScrollControlled: true, useSafeArea: true, builder: (_) => sheet);
+
+/// A bottom sheet's title and what is in it, above the keyboard.
+class SheetBody extends StatelessWidget {
+  const SheetBody(this.title, this.children, {super.key});
+  final String title;
+  final List<Widget> children;
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: EdgeInsets.fromLTRB(18, 0, 18, 18 + MediaQuery.viewInsetsOf(context).bottom),
+        child: SingleChildScrollView(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
+            Semantics(header: true, child: Text(title, style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: Pal.of(context).text))),
+            const SizedBox(height: 10),
+            ...children,
+          ]),
+        ),
+      );
+}
+
+/// A small heading inside a sheet.
+Widget sheetLabel(BuildContext context, String t) => Padding(
+      padding: const EdgeInsets.only(top: 14, bottom: 6),
+      child: Text(t, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: Pal.of(context).muted)),
+    );
+
+/// One choice of a few.
+Widget chipRow<T>(List<(T, String)> items, T selected, void Function(T) pick) => Wrap(spacing: 8, runSpacing: 8, children: [
+      for (final (v, l) in items)
+        ChoiceChip(
+          label: Text(l),
+          selected: v == selected,
+          showCheckmark: false,
+          materialTapTargetSize: MaterialTapTargetSize.padded,
+          onSelected: (_) {
+            tapFeel();
+            pick(v);
+          },
+        ),
+    ]);

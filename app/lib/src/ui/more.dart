@@ -8,7 +8,10 @@ import '../board.dart';
 import '../model.dart';
 import 'common.dart';
 import 'home.dart';
+import 'inbox.dart';
+import 'life.dart';
 import 'money.dart';
+import 'search.dart';
 import 'theme.dart';
 
 // ------------------------------------------------------------------ decisions
@@ -36,6 +39,7 @@ class DecisionsPage extends StatelessWidget {
     final closed = all.where((d) => d.closedAt(now)).toList();
     return SubPage(
       title: 'Decisions',
+      search: SearchField(state: s, tab: 'decisions'),
       kicker: '${live.length} in force or cooling',
       fab: FloatingActionButton.extended(heroTag: 'newdecision', onPressed: () => _newDecision(context, s), icon: const Icon(Icons.add), label: const Text('New decision')),
       children: [
@@ -245,6 +249,7 @@ class ProjectsPage extends StatelessWidget {
     final active = list.where((x) => x.status != 'done').toList();
     return SubPage(
       title: 'Projects',
+      search: SearchField(state: s, tab: 'projects'),
       kicker: '${active.length} running',
       fab: FloatingActionButton.extended(heroTag: 'newproject', onPressed: () => _newProject(context, s), icon: const Icon(Icons.add), label: const Text('New project')),
       children: [
@@ -309,6 +314,7 @@ class _ProjectCard extends StatelessWidget {
           }),
         ]),
       ],
+      FiledLinks(state: state, projectId: x.id),
     ]);
   }
 }
@@ -409,8 +415,10 @@ class HealthPage extends StatelessWidget {
         );
     return SubPage(
       title: 'Health',
+      search: SearchField(state: s, tab: 'health'),
       kicker: 'This week, ${(now.weekday + 6) % 7 + 1} days in',
       children: [
+        LifeLinks(state: s),
         Panel(children: [
           Row(children: [
             stat('Workouts', '${w.workouts}', t['workouts'] == null ? null : 'of ${t['workouts']}'),
@@ -450,10 +458,12 @@ class HealthPage extends StatelessWidget {
           Panel(color: p.goldSoft, children: [
             for (final x in short) Text('• $x', style: TextStyle(fontSize: 15, color: p.gold, fontWeight: FontWeight.w700)),
           ]),
+        if (s.planner.on('water')) WaterPanel(state: s),
+        if (s.planner.on('mood')) MoodPanel(state: s),
         Panel(children: [
           const PanelHead('Log', sub: 'One tap, then the number'),
           Wrap(spacing: 8, runSpacing: 8, children: [
-            for (final k in healthLabel.keys) QuickButton('${_healthIcon[k]} ${healthLabel[k]}', onPressed: () => _log(context, s, k)),
+            for (final k in healthLabel.keys.where((k) => k != 'water' && k != 'mood')) QuickButton('${_healthIcon[k]} ${healthLabel[k]}', onPressed: () => _log(context, s, k)),
           ]),
         ]),
         Panel(children: [
@@ -464,14 +474,14 @@ class HealthPage extends StatelessWidget {
           const PanelHead('Recent'),
           if (recent.isEmpty) Text('Nothing logged yet.', style: TextStyle(color: p.muted, fontSize: 15)),
           for (final l in recent.take(15))
-            Line(lead: Disc(_healthIcon[l.kind]!, bg: p.soft, fg: p.text), title: '${healthLabel[l.kind]}: ${l.value} ${healthUnit[l.kind]}', sub: [dayWords(l.day, today), if (l.note.isNotEmpty) l.note].join(' · '), divider: l != recent.take(15).last),
+            Line(lead: Disc(_healthIcon[l.kind]!, bg: p.soft, fg: p.text), title: '${healthLabel[l.kind]}: ${l.value} ${healthUnit[l.kind]}', sub: [dayWords(l.day, today), if (l.note.isNotEmpty) l.note, if (l.fromPhone) 'counted by the phone'].join(' · '), divider: l != recent.take(15).last),
         ]),
       ],
     );
   }
 }
 
-const _healthIcon = {'workout': '🏋', 'walk': '🚶', 'weight': '⚖', 'sleep': '🌙'};
+const _healthIcon = {'workout': '🏋', 'walk': '🚶', 'weight': '⚖', 'sleep': '🌙', 'water': '💧', 'mood': '🙂', 'heart': '♥'};
 
 Future<void> _log(BuildContext context, AppState s, String kind) async {
   final t = await _ask(context, '${healthLabel[kind]} today', 'How many ${healthUnit[kind]}?');
@@ -512,6 +522,7 @@ class BylawsPage extends StatelessWidget {
     final laws = state.bylaws;
     return SubPage(
       title: 'Bylaws',
+      search: SearchField(state: state, tab: 'bylaws'),
       kicker: '${laws.length} in force',
       children: [
         Panel(children: [Text('The board’s standing rules. They change only in the monthly review, on the website.', style: TextStyle(fontSize: 15, color: p.muted))]),

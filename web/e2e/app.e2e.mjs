@@ -11,6 +11,7 @@ import { mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { build } from 'esbuild';
 import { chromium } from 'playwright';
 
 const PORT = Number(process.env.PRFC_E2E_WEB_PORT ?? 4317);
@@ -737,6 +738,306 @@ test('health: logs, weekly summary, targets and where the week falls short', asy
   assert.deepEqual(problems, []);
 });
 
+test('life: water, habits, food with a photo and its cost, groceries, the planner', async () => {
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  await ctx.clock.install({ time: new Date('2026-12-17T13:00:00') }); // a Thursday, lunch time
+  const p = await freshBoard(ctx);
+  const section = (name) => p.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name, exact: true }).click();
+  const part = (name) => p.getByRole('navigation', { name: 'Parts of Health' }).getByRole('button', { name }).click();
+  const threeSizes = async (what) => {
+    for (const [name, [width, height]] of Object.entries(VIEWPORTS)) {
+      await p.setViewportSize({ width, height });
+      await p.evaluate(() => window.scrollTo(0, 0));
+      assert.deepEqual(await check(`${name} ${what}`, p), []);
+      await p.screenshot({ path: `${SHOTS}/${name}-${what}.png`, fullPage: true });
+    }
+    await p.setViewportSize({ width: 1440, height: 900 });
+  };
+  await section('Health');
+  // Generic at first; then the owner's own bottle.
+  const water = p.getByRole('region', { name: 'Water today' });
+  await water.getByRole('button', { name: '+250 ml' }).click();
+  await water.getByText('250 ml of 2 L').waitFor();
+  await water.getByRole('button', { name: 'Customise water' }).click();
+  const mine = p.getByRole('dialog', { name: 'My bottles and mugs' });
+  await mine.getByLabel('Name').fill('Green tin bottle');
+  await mine.getByLabel('Holds (ml)').fill('750');
+  await mine.getByLabel('Icon').selectOption('🟢');
+  await mine.getByRole('button', { name: 'Add it' }).click();
+  await mine.getByRole('button', { name: 'Edit Green tin bottle' }).waitFor();
+  await threeSizes('life-portions');
+  await mine.getByRole('button', { name: 'Close' }).click();
+  await water.getByRole('button', { name: 'Green tin bottle · 750 ml' }).click();
+  await water.getByText('1 L of 2 L').waitFor();
+  await p.getByRole('button', { name: 'Good', exact: true }).click();
+  await p.getByText('Last today: Good').waitFor();
+  await threeSizes('life-health');
+
+  await part('Habits');
+  for (const idea of ['Make the bed', 'Read 10 pages', 'Early to bed', 'No sugar']) {
+    await p.getByRole('button', { name: idea, exact: true }).click();
+    if (idea === 'No sugar') await p.getByLabel('Since').fill('2026-12-05');
+    await p.getByRole('button', { name: 'Add habit' }).click();
+    await p.locator('.habit-name', { hasText: idea }).waitFor();
+  }
+  await p.getByRole('checkbox', { name: 'Make the bed' }).click();
+  await p.getByRole('checkbox', { name: 'Early to bed' }).click();
+  await p.getByText('Level 1 · day 1 of 7 · 1 done').waitFor();
+  await p.getByText('12 days without · next goal 14 days').waitFor();
+  await threeSizes('life-habits');
+
+  await part('Food');
+  await p.getByText('Common foods (rough guides)').click();
+  await p.locator('.life-foods .chip').first().click();
+  await p.getByLabel('What', { exact: true }).fill('Thali at the corner');
+  await p.getByLabel('Where').selectOption('outside');
+  await p.getByLabel('Cost, ₹ (optional)').fill('250');
+  await p.getByLabel('Necessary?').selectOption('yes');
+  // A picture from a camera, 3000 px wide.
+  const picture = await p.evaluate(() => {
+    const c = document.createElement('canvas');
+    c.width = 3000;
+    c.height = 2000;
+    const g = c.getContext('2d');
+    g.fillStyle = '#c96';
+    g.fillRect(0, 0, 3000, 2000);
+    g.fillStyle = '#4a4';
+    g.fillRect(900, 600, 1200, 800);
+    return c.toDataURL('image/png').split(',')[1];
+  });
+  await p.getByLabel('Photo (optional)').setInputFiles({ name: 'IMG_1.png', mimeType: 'image/png', buffer: Buffer.from(picture, 'base64') });
+  await p.getByRole('button', { name: 'Add food' }).click();
+  const today = p.getByRole('region', { name: 'Food today' });
+  await today.getByText('Thali at the corner').waitFor();
+  await today.getByText(/₹250/).waitFor();
+  await today.getByRole('button', { name: 'See the photo of Thali at the corner' }).click();
+  const big = p.getByRole('dialog', { name: 'Thali at the corner.jpg' }).locator('img');
+  await big.waitFor();
+  await p.waitForFunction((el) => el.naturalWidth > 0, await big.elementHandle());
+  assert.deepEqual(await big.evaluate((el) => [el.naturalWidth, el.naturalHeight]), [1280, 853], 'the photo was made smaller');
+  await p.keyboard.press('Escape');
+  await threeSizes('life-food');
+
+  await part('Groceries & meals');
+  for (const [what, much] of [['Milk', '2 L'], ['Rice', '5 kg']]) {
+    await p.getByLabel('What to buy').fill(what);
+    await p.getByLabel('How much (optional)').fill(much);
+    await p.getByRole('button', { name: 'Add', exact: true }).click();
+    await p.getByRole('checkbox', { name: new RegExp(what) }).waitFor();
+  }
+  await p.getByRole('checkbox', { name: /Milk/ }).click();
+  await p.getByText('1 to buy').waitFor();
+  await p.getByLabel(/^Dinner, Fri/).fill('Khichdi');
+  await p.getByLabel(/^Dinner, Fri/).press('Enter');
+  await threeSizes('life-groceries');
+
+  await p.getByRole('button', { name: 'Customise your planner' }).click();
+  const planner = p.getByRole('dialog', { name: 'Customise your planner' });
+  await planner.getByRole('checkbox', { name: 'Groceries' }).uncheck();
+  await planner.getByLabel('A new part').fill('Gym log');
+  await planner.getByRole('button', { name: 'Add part' }).click();
+  await planner.getByRole('button', { name: 'Remove the part Gym log' }).waitFor();
+  await threeSizes('life-planner');
+  await planner.getByRole('button', { name: 'Save' }).click();
+  await p.getByRole('region', { name: 'Groceries' }).waitFor({ state: 'detached' });
+  await p.getByRole('region', { name: 'Meals for the week' }).waitFor();
+
+  // One entry, both views; and everything is still there after a reload.
+  await section('Money');
+  await p.locator('.spends').getByText('Thali at the corner').waitFor();
+  await p.reload();
+  await unlock(p);
+  await p.keyboard.press('Control+k');
+  await p.getByRole('dialog', { name: 'Search the board' }).getByRole('textbox').fill('khichdi');
+  await p.getByRole('dialog', { name: 'Search the board' }).getByRole('button', { name: /Khichdi/ }).click();
+  await p.getByRole('button', { name: 'Open Health', exact: true }).click();
+  assert.equal(await p.getByLabel(/^Dinner, Fri/).inputValue(), 'Khichdi');
+  await ctx.close();
+  assert.deepEqual(problems, []);
+});
+
+test('screen time: says where to turn it on, a limit is set, and the week draws at all three sizes', async () => {
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  await ctx.clock.install({ time: new Date('2026-12-17T13:00:00') });
+  const p = await freshBoard(ctx);
+  const threeSizes = async (what) => {
+    for (const [name, [width, height]] of Object.entries(VIEWPORTS)) {
+      await p.setViewportSize({ width, height });
+      await p.evaluate(() => window.scrollTo(0, 0));
+      assert.deepEqual(await check(`${name} ${what}`, p), []);
+      await p.screenshot({ path: `${SHOTS}/${name}-${what}.png`, fullPage: true });
+    }
+    await p.setViewportSize({ width: 1440, height: 900 });
+  };
+  await p.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Health', exact: true }).click();
+  await p.getByRole('navigation', { name: 'Parts of Health' }).getByRole('button', { name: 'Screen time' }).click();
+  await p.getByText('Profile › What PRFC may read › Screen time').waitFor();
+  await p.getByRole('button', { name: 'Add a limit' }).click();
+  const box = p.getByRole('dialog', { name: 'A screen-time limit' });
+  await box.getByLabel('Name').fill('Whole phone');
+  await box.getByLabel('Minutes a day').fill('180');
+  await box.getByRole('button', { name: 'Save' }).click();
+  await p.getByText('3 h a day').waitFor();
+  await threeSizes('screen-none');
+
+  // Only a phone can count, so the same part is drawn here with made-up days beside the real one.
+  const { outputFiles } = await build({
+    stdin: { resolveDir: fileURLToPath(new URL('..', import.meta.url)), loader: 'tsx', contents: `
+      import { createRoot } from 'react-dom/client'
+      import { useState } from 'react'
+      import { UsagePart } from './src/screens/Usage'
+      const apps = (k) => [['Instagram', 70], ['YouTube', 45], ['A very long app name that somebody chose: maps, trains and offline guides', 25], ['WhatsApp', 20], ['Chrome', 9]].map(([name, m]) => ({ app: name, name, minutes: m * k }))
+      const days = [3, 1, 2, 0, 4, 2, 1, 3, 2, 1, 0, 2, 3, 2].map((k, i) => ({ type: 'usage', id: 'u' + i, version: 1, created: '2026-12-17T00:00:00Z', phone: 'a', day: '2026-12-' + String(16 - i).padStart(2, '0'), minutes: 169 * k + 6, pickups: 30 + i, apps: k ? apps(k) : [] }))
+      const limit = (id, name, minutes, list) => ({ type: 'usageLimit', id, version: 1, created: '2026-12-01T00:00:00Z', name, minutes, status: 'active', apps: list.map((n) => ({ app: n, name: n })) })
+      function Fake() {
+        const [limits, set] = useState([limit('a', 'Social media', 60, ['Instagram', 'WhatsApp']), limit('b', 'Videos', 160, ['YouTube']), limit('c', 'Whole phone', 900, [])])
+        return <UsagePart usage={days} limits={limits} now={new Date()} onSave={async (r) => set((xs) => [...xs, r])} />
+      }
+      document.querySelectorAll('main.home > *:not(.life-head)').forEach((e) => { e.style.display = 'none' })
+      const at = document.createElement('div')
+      at.style.display = 'contents'
+      document.querySelector('main.home').append(at)
+      createRoot(at).render(<Fake />)` },
+    bundle: true, write: false, format: 'iife', jsx: 'automatic', define: { 'process.env.NODE_ENV': '"production"' },
+  });
+  await p.evaluate(outputFiles[0].text);
+  await p.getByRole('heading', { name: 'Most used, 7 days' }).waitFor();
+  await p.getByText('3 h 30 min over').waitFor();
+  await threeSizes('screen-time');
+  await p.getByRole('button', { name: 'Change Social media' }).click();
+  await p.getByRole('dialog', { name: 'Change the limit' }).waitFor();
+  await threeSizes('screen-limit');
+  await ctx.close();
+  assert.deepEqual(problems, []);
+});
+
+test('weekly sit-down: the week against its plan, and a summary that only the owner copies', async () => {
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, permissions: ['clipboard-read', 'clipboard-write'] });
+  await ctx.clock.install({ time: new Date('2026-12-17T13:00:00') });
+  const p = await freshBoard(ctx);
+  const asked = [];
+  const threeSizes = async (what) => {
+    for (const [name, [width, height]] of Object.entries(VIEWPORTS)) {
+      await p.setViewportSize({ width, height });
+      await p.evaluate(() => window.scrollTo(0, 0));
+      assert.deepEqual(await check(`${name} ${what}`, p), []);
+      await p.screenshot({ path: `${SHOTS}/${name}-${what}.png`, fullPage: true });
+    }
+    await p.setViewportSize({ width: 1440, height: 900 });
+  };
+  await p.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Reviews' }).click();
+  await p.getByRole('button', { name: 'Start weekly review' }).waitFor();
+  await threeSizes('reviews-parts');
+  await p.getByRole('button', { name: 'Weekly sit-down' }).click();
+  await p.getByText('Mon 14 Dec to Thu 17 Dec 2026, 4 of 7 days so far').waitFor();
+  await threeSizes('sitdown-empty');
+  p.on('request', (r) => { if (!/^(data|blob):/.test(r.url())) asked.push(r.url()); });
+  await p.getByRole('button', { name: 'Summary for an AI' }).click();
+  await p.getByRole('button', { name: 'Copy summary' }).click();
+  await p.getByText('Copied. Paste it where you want it.').waitFor();
+  const text = await p.evaluate(() => navigator.clipboard.readText());
+  assert.match(text.replace(/\r/g, ''), /^This week: Mon 14 Dec to Thu 17 Dec 2026, 4 days of 7 so far\n\nMoney\n- Nothing spent\./);
+  assert.deepEqual(asked, []);
+  await p.getByRole('button', { name: 'Close', exact: true }).click();
+
+  // A full week needs a phone for the screen time, so the same part is drawn here with the shared made-up week.
+  const { outputFiles } = await build({
+    stdin: { resolveDir: fileURLToPath(new URL('..', import.meta.url)), loader: 'tsx', contents: `
+      import { createRoot } from 'react-dom/client'
+      import { SitdownPart } from './src/screens/Sitdown'
+      import cases from './src/weekly-cases.json'
+      const long = { type: 'usageLimit', id: 'x9', version: 1, created: '2026-12-01T10:00:00', name: 'Every video app on this phone and on the old one', apps: [], minutes: 60, status: 'active' }
+      document.querySelectorAll('main.home > *:not(nav)').forEach((e) => { e.style.display = 'none' })
+      const at = document.createElement('div')
+      at.style.display = 'contents'
+      document.querySelector('main.home').append(at)
+      createRoot(at).render(<SitdownPart data={{ ...cases.data, usageLimits: [...cases.data.usageLimits, long] }} now={new Date(cases.now)} />)` },
+    bundle: true, write: false, format: 'iife', jsx: 'automatic', define: { 'process.env.NODE_ENV': '"production"' },
+  });
+  await p.evaluate(outputFiles[0].text);
+  await p.getByRole('heading', { name: 'Limits to stay under, % of the limit' }).waitFor();
+  await p.getByText('Not used yet: 2, the oldest from 3 Dec.').waitFor();
+  await threeSizes('sitdown');
+  await p.getByRole('button', { name: 'Summary for an AI' }).last().click();
+  assert.doesNotMatch(await p.getByLabel('The summary (you can change it)').inputValue(), /Ravi|Meera|secret/);
+  await threeSizes('sitdown-summary');
+  await ctx.close();
+  assert.deepEqual(problems, []);
+});
+
+test('inbox: a link is pasted, cleaned, never fetched, and becomes a task, a plan, a note or part of a project', async () => {
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  await ctx.clock.install({ time: new Date('2026-12-17T20:00:00') });
+  const p = await freshBoard(ctx);
+  const outside = [];
+  p.on('request', (r) => { if (!r.url().startsWith(BASE) && !/^(data|blob):/.test(r.url())) outside.push(r.url()); });
+  const section = (name) => p.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name, exact: true }).click();
+  await section('Projects');
+  await p.getByLabel('Name', { exact: true }).fill('Balcony');
+  await p.getByLabel('Due', { exact: true }).fill('2027-01-20');
+  await p.getByRole('button', { name: /Add project/ }).click();
+  await p.getByRole('article', { name: 'Balcony' }).waitFor();
+
+  await section('Inbox');
+  const box = p.getByLabel('Paste a link, or write anything');
+  const keep = async (text) => { await box.fill(text); await p.getByRole('button', { name: 'Keep it' }).click(); };
+  await keep('');
+  await p.getByText('Paste a link or write something first.').waitFor();
+  await box.fill('Garden on a small balcony\nhttps://www.instagram.com/reel/DAbc123/?igsh=MTc4\nTry before March');
+  await p.getByText('Instagram · Garden on a small balcony').waitFor();
+  await p.getByRole('group', { name: 'Idea for' }).getByRole('button', { name: 'Plan' }).click();
+  await p.getByLabel('Tags (optional)').fill('#garden diy');
+  await p.getByRole('button', { name: 'Keep it' }).click();
+  const garden = p.getByRole('article', { name: 'Garden on a small balcony' });
+  assert.equal(await garden.getByRole('link').getAttribute('href'), 'https://www.instagram.com/reel/DAbc123/');
+  assert.equal(await garden.getByRole('link').getAttribute('rel'), 'noopener noreferrer');
+  await garden.getByText('#garden #diy').waitFor();
+  await box.fill('https://www.instagram.com/reel/DAbc123/?igsh=other');
+  await p.getByText('Already in the Inbox (New)').waitFor();
+  await keep('Meal prep https://youtu.be/xYz?si=abc');
+  await keep('Read about SIP https://example.com/sip');
+  await keep('A very long title that somebody wrote without stopping about curtains, colours, plants and where to buy them at a fair price https://example.com/' + 'long-address-'.repeat(12));
+  await p.getByRole('button', { name: 'New 4' }).waitFor();
+  for (const [name, [width, height]] of Object.entries(VIEWPORTS)) {
+    await p.setViewportSize({ width, height });
+    await p.evaluate(() => window.scrollTo(0, 0));
+    assert.deepEqual(await check(`${name} inbox`, p), []);
+    await p.screenshot({ path: `${SHOTS}/${name}-inbox.png`, fullPage: true });
+  }
+  await p.setViewportSize({ width: 1440, height: 900 });
+
+  await p.getByRole('article', { name: 'Meal prep' }).getByRole('button', { name: 'Make a task' }).click();
+  await p.getByRole('button', { name: 'New 3' }).waitFor();
+  const sip = p.getByRole('article', { name: 'Read about SIP' });
+  await sip.getByRole('button', { name: 'Plan a time' }).click();
+  await sip.getByLabel('Time').fill('21:30');
+  await sip.getByRole('button', { name: 'Plan it' }).click();
+  await garden.getByRole('button', { name: 'File under a project' }).click();
+  await garden.getByLabel('Project').selectOption('Balcony');
+  await garden.getByRole('button', { name: 'File it' }).click();
+  await p.getByRole('button', { name: 'Used 3' }).click();
+  await garden.getByText('Project: Balcony').waitFor();
+  await garden.getByRole('button', { name: 'Edit' }).click();
+  await p.getByRole('dialog').getByLabel('Note').fill('Try in February');
+  await p.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
+  await garden.getByText('Try in February').waitFor();
+
+  await section('Tasks');
+  await p.getByRole('article', { name: /Meal prep https:\/\/youtu.be\/xYz/ }).waitFor();
+  await section('Today');
+  await p.getByText('Read about SIP https://example.com/sip').first().waitFor();
+  await section('Projects');
+  await p.getByRole('article', { name: 'Balcony' }).getByRole('link', { name: /Garden on a small balcony/ }).waitFor();
+  await p.keyboard.press('Control+k');
+  await p.getByRole('dialog', { name: 'Search the board' }).getByRole('textbox').fill('february');
+  await p.getByRole('dialog', { name: 'Search the board' }).getByRole('button', { name: /Garden on a small/ }).click();
+  await p.getByRole('button', { name: 'Open Inbox', exact: true }).click();
+  await garden.getByText('Try in February').waitFor();
+  assert.deepEqual(outside, [], 'nothing is asked from the links');
+  await ctx.close();
+  assert.deepEqual(problems, []);
+});
+
 test('reviews: periods hold, absent needs a reason, overturn and bylaw edits only inside their review', async () => {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   await ctx.clock.install({ time: new Date('2026-12-17T20:00:00') }); // Thursday evening
@@ -942,8 +1243,22 @@ test('export: every file is locked and the board asks first; CSV zip with names 
   opener.on('pageerror', (e) => problems.push(`locked file: ${e.message}`));
   await opener.goto(`file:///${lockedPath.replace(/\\/g, '/')}`);
   assert.equal(await opener.getByText('Called', { exact: false }).count(), 0, 'nothing readable before the password');
-  await opener.getByLabel('Password', { exact: true }).fill('wrong password here');
+  // The eye, as on every password box: inside the box at all three sizes, hidden again once sent.
+  const pw = opener.getByLabel('Password', { exact: true });
+  await pw.fill('wrong password here');
+  await pw.evaluate((el) => el.setSelectionRange(5, 5));
+  await opener.getByRole('button', { name: 'Show password' }).click();
+  assert.deepEqual(await pw.evaluate((el) => [el.type, el.selectionStart, el === document.activeElement]), ['text', 5, true]);
+  mkdirSync(`${SHOTS}/w3`, { recursive: true });
+  for (const [name, [width, height]] of Object.entries(VIEWPORTS)) {
+    await opener.setViewportSize({ width, height });
+    assert.deepEqual(await check(`${name} locked file`, opener), []);
+    const [box, eye] = await Promise.all([pw.boundingBox(), opener.getByRole('button', { name: 'Hide password' }).boundingBox()]);
+    assert.ok(eye.width >= 44 && eye.height >= 44 && eye.x >= box.x && eye.x + eye.width <= box.x + box.width + 0.5 && eye.y >= box.y - 0.5 && eye.y + eye.height <= box.y + box.height + 0.5, `${name}: the eye sits inside the box`);
+    await opener.screenshot({ path: `${SHOTS}/w3/${name}-locked-file.png` });
+  }
   await opener.getByRole('button', { name: 'Open' }).click();
+  assert.equal(await pw.getAttribute('type'), 'password', 'hidden again once sent');
   await opener.getByText('That password does not open this file.').waitFor({ timeout: 20_000 });
   await opener.getByLabel('Password', { exact: true }).fill('auditor-only-2026');
   await opener.getByRole('button', { name: 'Open' }).click();
@@ -1348,7 +1663,8 @@ test('ask the board: points from the records, AI not connected yet, adopt puts a
   await ask.getByText('People: nothing to raise today.').waitFor();
   await ask.getByRole('radio', { name: 'Finance' }).click();
   await ask.getByRole('button', { name: 'Adopt: Set a monthly budget' }).click();
-  await ask.getByText("On tomorrow's list").waitFor();
+  // exact: the line at the foot of the box also says "on tomorrow's list".
+  await ask.getByText("On tomorrow's list", { exact: true }).waitFor();
   await ask.getByRole('button', { name: 'Close' }).click();
   // Tomorrow, the task is on the list.
   await ctx.clock.setSystemTime(new Date('2026-12-16T09:00:00'));
@@ -1457,7 +1773,359 @@ test('greetings fit the hour; a long name wraps at all three sizes', async () =>
   assert.deepEqual(problems, []);
 });
 
+test('every kind of record syncs; a second browser reads it; trouble is said in words', { skip: !DB_URL && 'PRFC_E2E_DATABASE_URL not set' }, async () => {
+  const { token } = await page.evaluate(() => JSON.parse(localStorage.getItem('prfc.server.v1')));
+  const pairNew = async (name) => {
+    const { code } = await apiCall('/pair/start', token);
+    const d = await apiCall('/pair/complete', null, { code, name });
+    return JSON.stringify({ base: API, token: d.token, deviceId: d.device_id });
+  };
+  const section = (p, name) => p.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name, exact: true }).click();
+  const waiting = (p) => p.evaluate(() => new Promise((res, rej) => {
+    const r = indexedDB.open('prfc');
+    r.onerror = () => rej(r.error);
+    r.onsuccess = () => {
+      const q = r.result.transaction('pending').objectStore('pending').count();
+      q.onsuccess = () => { r.result.close(); res(q.result); };
+    };
+  }));
+  const rename = async (p, name) => {
+    await section(p, 'Today'); // the "Name saved." of an earlier change goes
+    await p.getByRole('button', { name: 'Your profile', exact: true }).click();
+    await p.getByLabel('Name on the board').fill(name);
+    await p.getByRole('button', { name: 'Save name' }).click();
+    await p.getByText('Name saved.').waitFor();
+  };
+  const threeSizes = async (p, what, note) => {
+    for (const [name, [width, height]] of Object.entries(VIEWPORTS)) {
+      await p.setViewportSize({ width, height });
+      await p.evaluate(() => window.scrollTo(0, 0));
+      assert.ok(await note.isVisible(), `${name}: ${what} shows`);
+      assert.deepEqual(await check(`${name} ${what}`, p), []);
+      await p.screenshot({ path: `${SHOTS}/w3/${name}-${what.replaceAll(' ', '-')}.png` });
+    }
+    await p.setViewportSize({ width: 1440, height: 900 });
+  };
+  mkdirSync(`${SHOTS}/w3`, { recursive: true });
+
+  // The first browser: one of every kind, through the screens.
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  await ctx.clock.install({ time: new Date('2026-12-17T20:00:00') });
+  const p = await freshBoard(ctx);
+  await p.evaluate((l) => localStorage.setItem('prfc.server.v1', l), await pairNew('First'));
+  await p.reload();
+  await unlock(p);
+  await p.getByLabel('Monthly budget (₹)').fill('20,000');
+  await p.getByRole('button', { name: 'Set budget' }).click();
+  await add({ text: 'A thought', area: 'both', kind: 'note' }, p);
+  await add({ text: 'Send the invoice', area: 'professional', kind: 'task' }, p);
+  await add({ text: 'Standup', area: 'professional', kind: 'schedule', time: '09:30' }, p);
+  await add({ text: 'Lunch', area: 'personal', kind: 'spend', amount: '250', category: 'food', necessary: 'yes' }, p);
+  await section(p, 'Money');
+  await p.getByLabel('Limit for').selectOption('food');
+  await p.getByLabel('Per month (₹)').fill('500');
+  await p.getByRole('button', { name: 'Set limit' }).click();
+  await p.getByRole('cell', { name: '₹500', exact: true }).waitFor();
+  await section(p, 'People');
+  await p.getByLabel('Name', { exact: true }).fill('Ravi');
+  await p.getByRole('button', { name: 'Add person' }).click();
+  const ravi = p.getByRole('article', { name: 'Ravi' });
+  await ravi.getByRole('button', { name: '📞 Called' }).click();
+  await ravi.getByText(/contacted today/).waitFor();
+  await ravi.getByRole('button', { name: '₹ History and limit ›' }).click();
+  await p.getByRole('button', { name: '＋ I got' }).click();
+  await p.getByLabel('Amount (₹)').fill('400');
+  await p.getByLabel('What for').fill('Paid back');
+  await p.getByRole('button', { name: 'Save', exact: true }).last().click();
+  await p.getByText('Got ₹400 · saved').waitFor();
+  await section(p, 'Decisions');
+  await p.getByLabel('What was decided').fill('No lending this month');
+  await p.getByRole('button', { name: 'Record decision' }).click();
+  const lending = p.getByRole('article', { name: 'No lending this month' });
+  await lending.getByLabel('Add a point for the evening discussion').fill('Asked again today');
+  await lending.getByRole('button', { name: 'Add point' }).click();
+  await lending.getByText('Asked again today').waitFor();
+  await section(p, 'Bylaws');
+  await p.getByLabel('Bylaw 1 — title').fill('Savings first');
+  await p.getByLabel('Text', { exact: true }).fill('Save 20% of income first.');
+  await p.getByRole('button', { name: 'Adopt bylaw 1' }).click();
+  await p.getByRole('heading', { name: 'Savings first' }).waitFor();
+  await section(p, 'Projects');
+  await p.getByLabel('Name', { exact: true }).fill('New kitchen');
+  await p.getByLabel('Start', { exact: true }).fill('2026-12-13');
+  await p.getByLabel('Due', { exact: true }).fill('2026-12-23');
+  await p.getByRole('button', { name: 'Add project' }).click();
+  await p.getByRole('article', { name: 'New kitchen' }).waitFor();
+  await section(p, 'Health');
+  await p.getByLabel(/^What/).selectOption('weight');
+  await p.getByLabel(/^Amount \(/).fill('78.4');
+  await p.getByRole('button', { name: 'Log it' }).click();
+  await p.locator('.spends').getByText('78.4 kg', { exact: true }).waitFor();
+  await p.getByLabel(/^Target/).selectOption('workouts');
+  await p.getByLabel('Amount', { exact: true }).fill('3');
+  await p.getByRole('button', { name: 'Set target' }).click();
+  await p.getByText('Workouts: 0 of 3 this week.').waitFor();
+  await p.getByRole('button', { name: '+500 ml' }).click();
+  await p.getByRole('region', { name: 'Water today' }).getByText('500 ml of 2 L').waitFor();
+  const lifePart = (q, name) => q.getByRole('navigation', { name: 'Parts of Health' }).getByRole('button', { name }).click();
+  await lifePart(p, 'Habits');
+  await p.getByRole('button', { name: 'Walk 30 minutes' }).click();
+  await p.getByRole('button', { name: 'Add habit' }).click();
+  await p.getByRole('checkbox', { name: 'Walk 30 minutes' }).click();
+  await p.getByText('1 day in a row').waitFor();
+  await lifePart(p, 'Food');
+  await p.getByLabel('What', { exact: true }).fill('Dal and rice');
+  await p.getByRole('button', { name: 'Add food' }).click();
+  await p.getByRole('region', { name: 'Food today' }).getByText('Dal and rice').waitFor();
+  await lifePart(p, 'Groceries & meals');
+  await p.getByLabel('What to buy').fill('Milk');
+  await p.getByRole('button', { name: 'Add', exact: true }).click();
+  await p.getByRole('checkbox', { name: 'Milk' }).waitFor();
+  await section(p, 'Inbox');
+  await p.getByLabel('Paste a link, or write anything').fill('Balcony garden https://www.instagram.com/reel/DAbc123/?igsh=x');
+  await p.getByRole('button', { name: 'Keep it' }).click();
+  await p.getByRole('article', { name: 'Balcony garden' }).waitFor();
+  await section(p, 'Reviews');
+  await p.getByRole('article', { name: 'Evening review' }).getByRole('button', { name: 'Start evening review' }).click();
+  await rename(p, 'Prashant');
+
+  // All of it went up; the server refused nothing.
+  await waitUntil(async () => (await waiting(p)) === 0);
+  await p.getByRole('button', { name: /^Synced \d\d:\d\d$/ }).waitFor();
+  assert.equal(await p.locator('.sync-note').count(), 0);
+
+  // The second browser reads each of them.
+  const header = await p.evaluate(() => localStorage.getItem('prfc.vault.header.v1'));
+  const ctx2 = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  await ctx2.clock.install({ time: new Date('2026-12-17T20:10:00') });
+  await ctx2.addInitScript(([h, l]) => {
+    if (!localStorage.getItem('prfc.vault.header.v1')) {
+      localStorage.setItem('prfc.vault.header.v1', h);
+      localStorage.setItem('prfc.server.v1', l);
+    }
+  }, [header, await pairNew('Second')]);
+  const p2 = await ctx2.newPage();
+  p2.on('pageerror', (e) => problems.push(`every kind: ${e.message}`));
+  await p2.goto(BASE);
+  await unlock(p2);
+  for (const t of ['A thought', 'Send the invoice', 'Standup', 'Lunch']) await p2.locator('.columns').getByText(t, { exact: true }).first().waitFor();
+  assert.equal(await p2.locator('.money .big').textContent(), '₹19,750');
+  await section(p2, 'Money');
+  await p2.getByRole('cell', { name: '₹500', exact: true }).waitFor();
+  await section(p2, 'People');
+  await p2.getByRole('article', { name: 'Ravi' }).getByText(/contacted today/).waitFor();
+  await p2.getByRole('article', { name: 'Ravi' }).getByRole('button', { name: '₹ History and limit ›' }).click();
+  await p2.getByText('Paid back').first().waitFor();
+  await section(p2, 'Decisions');
+  await p2.getByRole('article', { name: 'No lending this month' }).getByText('Asked again today').waitFor();
+  await section(p2, 'Bylaws');
+  await p2.getByRole('heading', { name: 'Savings first' }).waitFor();
+  await section(p2, 'Projects');
+  await p2.getByRole('article', { name: 'New kitchen' }).waitFor();
+  await section(p2, 'Health');
+  await p2.locator('.spends').getByText('78.4 kg', { exact: true }).waitFor();
+  await p2.getByText('Workouts: 0 of 3 this week.').waitFor();
+  await section(p2, 'Reviews');
+  await p2.getByRole('article', { name: 'Evening review' }).waitFor();
+  assert.equal(await p2.getByRole('button', { name: 'Start evening review' }).count(), 0, 'the review is already open');
+  await p2.getByRole('button', { name: 'Your profile', exact: true }).click();
+  assert.equal(await p2.getByLabel('Name on the board').inputValue(), 'Prashant');
+
+  // No connection: the reason stands under the bar, in words.
+  await ctx2.route(`${API}/**`, (r) => r.abort());
+  await rename(p2, 'Second name');
+  const note = p2.locator('.sync-note:not(.clash)');
+  await note.getByText('No connection to the server. Your changes are safe here and will go when it is back.').waitFor();
+  await threeSizes(p2, 'offline note', note);
+
+  // Meanwhile the first browser renamed too. The second keeps its own name, says so once, both end the same.
+  await rename(p, 'First name');
+  await waitUntil(async () => (await waiting(p)) === 0);
+  await ctx2.unroute(`${API}/**`);
+  await p2.getByRole('button', { name: 'Not synced — retry' }).click();
+  const clash = p2.locator('.sync-note.clash');
+  await clash.getByText("Your profile was also changed on another device. This device's version was kept.").waitFor();
+  assert.equal(await note.count(), 0, 'the offline note is gone');
+  await threeSizes(p2, 'two devices note', clash);
+  await clash.getByRole('button', { name: 'OK' }).click();
+  await p2.getByRole('button', { name: /^Synced/ }).click();
+  await waitUntil(async () => (await waiting(p2)) === 0);
+  assert.equal(await clash.count(), 0, 'said once');
+  await p.getByRole('button', { name: /^Synced/ }).click();
+  await waitUntil(async () => {
+    await section(p, 'Today');
+    await p.getByRole('button', { name: 'Your profile', exact: true }).click();
+    return (await p.getByLabel('Name on the board').inputValue()) === 'Second name';
+  });
+
+  // A record the server refuses: named as one item, and what comes after it still goes.
+  let bad = '';
+  await ctx2.route(`${API}/records`, async (r) => {
+    if (r.request().method() !== 'POST') return r.continue();
+    const ids = r.request().postDataJSON().records.map((x) => x.id);
+    bad ||= ids[0];
+    return ids.includes(bad) ? r.fulfill({ status: 422, headers: { 'access-control-allow-origin': BASE.slice(0, -1) }, json: { error: 'refused' } }) : r.continue();
+  });
+  await section(p2, 'Today');
+  await add({ text: 'The server refuses this', area: 'both', kind: 'note' }, p2);
+  await note.getByText('1 item could not be sent: the server did not accept it. It is safe here; everything else was sent.').waitFor();
+  await add({ text: 'This one goes', area: 'both', kind: 'note' }, p2);
+  await waitUntil(async () => (await waiting(p2)) === 1);
+  await threeSizes(p2, 'refused note', note);
+  await ctx2.unroute(`${API}/records`);
+  await p2.getByRole('button', { name: /^Synced/ }).click();
+  await waitUntil(async () => (await waiting(p2)) === 0);
+  await waitUntil(async () => (await note.count()) === 0);
+  await ctx.close();
+  await ctx2.close();
+  assert.deepEqual(problems, []);
+});
+
+test('two boards on one browser: a name saved in the decoy is kept, and neither board shows the other', async () => {
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const p = await freshBoard(ctx);
+  const openProfile = () => p.getByRole('button', { name: 'Your profile', exact: true }).click();
+  const named = async (name) => {
+    await p.getByLabel('Name on the board').fill(name);
+    await p.getByRole('button', { name: 'Save name' }).click();
+    await p.getByText('Name saved.').waitFor();
+  };
+  const reopen = async (password) => {
+    await p.getByRole('button', { name: 'Lock', exact: true }).click();
+    await p.getByLabel('Password', { exact: true }).fill(password);
+    await p.getByRole('button', { name: 'Open' }).click();
+    await p.getByRole('heading', { name: 'Today', exact: true }).waitFor();
+    await openProfile();
+  };
+  await openProfile();
+  await named('Prashant');
+  await p.getByRole('button', { name: 'Decoy password' }).click();
+  await p.getByLabel('Current password').fill(PASSWORD);
+  await p.getByLabel('New decoy password').fill(DECOY);
+  await p.getByLabel('Type it again').fill(DECOY);
+  await p.getByRole('button', { name: 'Save', exact: true }).click();
+  await p.getByText('Decoy password set.').waitFor();
+  await reopen(DECOY);
+  assert.equal(await p.getByLabel('Name on the board').inputValue(), '');
+  await named('Guest');
+  await reopen(PASSWORD);
+  assert.equal(await p.getByLabel('Name on the board').inputValue(), 'Prashant');
+  await reopen(DECOY);
+  assert.equal(await p.getByLabel('Name on the board').inputValue(), 'Guest');
+  await ctx.close();
+  assert.deepEqual(problems, []);
+});
+
 /** Opens an existing board again with the test password. */
+test('search: everything with Ctrl+K, one tab with its box, spelling put right, the record opened, at all three sizes', async () => {
+  mkdirSync(`${SHOTS}/w6`, { recursive: true });
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  await ctx.clock.install({ time: new Date('2026-12-17T20:00:00') });
+  const p = await freshBoard(ctx);
+  await add({ text: 'Ask about the salary slip', area: 'professional', kind: 'task' }, p);
+  await add({ text: 'Salary lunch with the team', area: 'professional', kind: 'spend', amount: '1,250', category: 'food', necessary: 'yes' }, p);
+  await add({ text: 'Walk by the river', area: 'personal', kind: 'note' }, p);
+  await add({ text: 'Talk to the society office', area: 'personal', kind: 'task' }, p);
+  const dialog = p.getByRole('dialog', { name: 'Search the board' });
+  const section = (p, name) => p.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name, exact: true }).click();
+  const everything = dialog.getByRole('textbox', { name: 'Search everything' });
+  const sizes = async (what) => {
+    for (const [name, [width, height]] of Object.entries(VIEWPORTS)) {
+      await p.setViewportSize({ width, height });
+      assert.deepEqual(await check(`${name} ${what}`, p), []);
+      await p.screenshot({ path: `${SHOTS}/w6/${name}-${what.replaceAll(' ', '-')}.png` });
+    }
+    await p.setViewportSize({ width: 1440, height: 900 });
+  };
+
+  // Nothing typed may leave this device or stay on it.
+  const sent = [];
+  p.on('request', (r) => sent.push(r.url()));
+  const kept = await p.evaluate(() => JSON.stringify(localStorage));
+
+  // Ctrl+K opens it ready for typing; an empty box shows nothing.
+  await p.keyboard.press('Control+k');
+  await everything.waitFor();
+  assert.ok(await everything.evaluate((el) => el === document.activeElement), 'ready for typing');
+  assert.equal(await dialog.getByRole('region').count(), 0);
+  await sizes('search empty');
+  await p.keyboard.type('slry');
+  await dialog.getByText('Showing results for').waitFor();
+  await dialog.getByRole('region', { name: 'Tasks, 1 found' }).waitFor();
+  await dialog.getByRole('region', { name: 'Money, 1 found' }).waitFor();
+  await sizes('search results');
+  await dialog.getByRole('button', { name: 'Search for “slry” instead' }).click();
+  await dialog.getByText('Nothing found for “slry”.').waitFor();
+
+  // Two words are equally near: it asks, and a tap answers.
+  await everything.fill('qalk');
+  await dialog.getByText('Did you mean:').waitFor();
+  await sizes('search did you mean');
+  await dialog.getByRole('button', { name: 'walk', exact: true }).click();
+  await dialog.getByRole('button', { name: /Walk by the river/ }).waitFor();
+
+  // By amount; its detail; then its place on the Money tab.
+  await everything.fill('1250');
+  await dialog.getByRole('button', { name: /Salary lunch/ }).click();
+  await dialog.getByRole('article').getByText('Food', { exact: true }).waitFor();
+  await sizes('search detail');
+  await dialog.getByRole('button', { name: 'Open Money' }).click();
+  await p.locator('.just-found').getByText('Salary lunch with the team').waitFor();
+  assert.equal(await dialog.count(), 0);
+
+  // First Escape empties the box, the second closes it. The button in the top bar does the same as Ctrl+K.
+  await p.getByRole('banner').getByRole('button', { name: 'Search' }).click();
+  await everything.fill('river');
+  await p.keyboard.press('Escape');
+  assert.equal(await everything.inputValue(), '');
+  await p.keyboard.press('Escape');
+  await dialog.waitFor({ state: 'detached' });
+
+  // Every list tab has its own box; Today, Reports and the profile have none.
+  for (const tab of ['Tasks', 'Reviews', 'Money', 'Projects', 'People', 'Health', 'Decisions', 'Bylaws']) {
+    await section(p, tab);
+    await p.getByRole('textbox', { name: `Search ${tab}` }).waitFor();
+  }
+  await section(p, 'Reports');
+  assert.equal(await p.getByRole('search').count(), 0);
+
+  // On a tab: only that tab, what was half typed is still there afterwards, and the finding can be widened.
+  await section(p, 'Tasks');
+  await p.getByLabel('New task in Todo').fill('half typed');
+  await sizes('tab search box');
+  const box = p.getByRole('textbox', { name: 'Search Tasks' });
+  await box.fill('salary');
+  await p.getByRole('region', { name: 'Tasks, 1 found' }).waitFor();
+  assert.equal(await p.getByRole('heading', { name: 'Tasks', exact: true }).isVisible(), false);
+  await sizes('tab search results');
+  await box.fill('river');
+  await p.getByText('Nothing found for “river” in Tasks.').waitFor();
+  await p.getByRole('button', { name: 'Search everywhere' }).click();
+  await dialog.getByRole('button', { name: /Walk by the river/ }).waitFor();
+  await dialog.getByRole('button', { name: 'Close' }).click();
+  await p.getByRole('button', { name: 'Clear the search' }).click();
+  assert.equal(await p.getByLabel('New task in Todo').inputValue(), 'half typed');
+  await box.fill('society');
+  await p.getByRole('button', { name: /Talk to the society/ }).click();
+  await p.getByRole('button', { name: 'Open Tasks' }).click();
+  await p.locator('.just-found').getByText('Talk to the society office').waitFor();
+
+  assert.equal(await p.evaluate(() => JSON.stringify(localStorage)), kept, 'the words are not kept');
+  assert.deepEqual(sent.filter((u) => /slry|salary|river|walk/i.test(u)), [], 'the words are not sent');
+  // Locked: the search is gone with the board, also when it was open.
+  await p.keyboard.press('Control+k');
+  await everything.fill('salary');
+  await p.evaluate(() => [...document.querySelectorAll('button')].find((b) => b.textContent === 'Lock').click());
+  await p.getByRole('heading', { name: 'Open your board' }).waitFor();
+  assert.equal(await p.getByText('salary').count(), 0);
+  await p.keyboard.press('Control+k');
+  assert.equal(await dialog.count(), 0);
+  await unlock(p);
+  assert.equal(await dialog.count(), 0);
+  await ctx.close();
+  assert.deepEqual(problems, []);
+});
+
 async function unlockAgain(p) {
   await p.getByRole('heading', { name: 'Open your board' }).waitFor();
   await p.getByLabel('Password', { exact: true }).fill(PASSWORD);

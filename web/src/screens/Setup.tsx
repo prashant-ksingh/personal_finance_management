@@ -1,9 +1,10 @@
 import { useState, type FormEvent } from 'react'
 import { PasswordInput } from './PasswordInput'
+import { PlainError } from '../api'
 
 export const MIN_PASSWORD = 10
 
-export function Setup({ onCreate, onRestore }: { onCreate: (password: string) => Promise<void>; onRestore?: (pairCode: string, recoveryCode: string) => Promise<void> }) {
+export function Setup({ onCreate, onRestore }: { onCreate?: (password: string) => Promise<void>; onRestore?: (pairCode: string, recoveryCode: string) => Promise<void> }) {
   const [password, setPassword] = useState('')
   const [again, setAgain] = useState('')
   const [error, setError] = useState('')
@@ -16,16 +17,16 @@ export function Setup({ onCreate, onRestore }: { onCreate: (password: string) =>
     setError('')
     setBusy(true)
     try {
-      await onCreate(password)
-    } catch {
-      setError('The board could not be set up. Try again.')
+      await onCreate?.(password)
+    } catch (err) {
+      setError(err instanceof PlainError ? err.message : 'The board could not be set up. Try again.')
       setBusy(false)
     }
   }
 
   return (
     <main className="gate">
-      <form className="card gate-card" onSubmit={submit} aria-labelledby="setup-title" noValidate>
+      {onCreate && <form className="card gate-card" onSubmit={submit} aria-labelledby="setup-title" noValidate>
         <p className="brand">PRFC</p>
         <h1 id="setup-title">Set up your board</h1>
         <p className="muted">
@@ -36,7 +37,7 @@ export function Setup({ onCreate, onRestore }: { onCreate: (password: string) =>
         <PasswordInput label="Type it again" autoComplete="new-password" value={again} onChange={(e) => setAgain(e.target.value)} />
         {error && <p role="alert" className="error">{error}</p>}
         <button className="primary" disabled={busy}>{busy ? 'Setting up…' : 'Create my board'}</button>
-      </form>
+      </form>}
       {onRestore && <Restore onRestore={onRestore} />}
     </main>
   )

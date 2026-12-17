@@ -10,7 +10,10 @@ import '../model.dart';
 import '../tasks.dart';
 import 'add.dart';
 import 'common.dart';
+import 'home.dart';
+import 'search.dart';
 import 'theme.dart';
+import 'weekly.dart';
 
 class ReviewsPage extends StatefulWidget {
   const ReviewsPage({super.key, required this.state});
@@ -182,6 +185,7 @@ class _ReviewsPageState extends State<ReviewsPage> {
       padding: const EdgeInsets.fromLTRB(14, 4, 14, 24),
       children: [
         const PageTitle('Reviews', kicker: 'Evening review · 21:00'),
+        SearchField(state: s, tab: 'reviews'),
         Panel(children: [
           if (status == 'open')
             Padding(
@@ -194,6 +198,16 @@ class _ReviewsPageState extends State<ReviewsPage> {
               ]),
             ),
           body,
+        ]),
+        Panel(children: [
+          Line(
+            lead: Disc('▤', bg: p.blueSoft, fg: p.blueInk),
+            title: 'Weekly sit-down',
+            sub: 'Your week against its plan, and a summary for an AI',
+            trailing: Icon(Icons.chevron_right, color: p.muted),
+            onTap: () => openPage(context, s, (s) => SitdownPage(state: s)),
+            divider: false,
+          ),
         ]),
         Panel(children: [
           const PanelHead('Coming up'),
@@ -351,7 +365,7 @@ class _ReviewsPageState extends State<ReviewsPage> {
           if (plan.isEmpty) Text('Nothing planned for tomorrow yet.', style: TextStyle(color: p.muted, fontSize: 15)),
           for (final e in plan)
             Line(lead: Disc(e.kind == 'schedule' ? (e.time ?? '').substring(0, 2) : '✓'), title: e.text, sub: e.kind == 'schedule' ? 'At ${e.time}' : 'Task', divider: e != plan.last),
-          Align(alignment: Alignment.centerLeft, child: QuickButton('＋ Add for tomorrow', onPressed: () => openAdd(context, s))),
+          Align(alignment: Alignment.centerLeft, child: QuickButton('＋ Add for tomorrow', onPressed: () => openAdd(context, s, tomorrow: true))),
           const SizedBox(height: 10),
           Field(conclusion, 'One line on today (optional)'),
           ErrorText(error),

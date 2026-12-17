@@ -9,11 +9,13 @@ import '../model.dart';
 import '../tasks.dart';
 import 'add.dart';
 import 'common.dart';
+import 'inbox.dart';
 import 'more.dart';
 import 'money.dart';
 import 'people.dart';
 import 'profile.dart';
 import 'reviews.dart';
+import 'search.dart';
 import 'tasks_board.dart';
 import 'theme.dart';
 import 'today.dart';
@@ -23,12 +25,41 @@ enum AppTab { today, money, people, reviews }
 class HomeShell extends StatefulWidget {
   const HomeShell({super.key, required this.state});
   final AppState state;
+
+  /// Shows a tab from a screen that is not below the tabs (a search result); nothing when the board is closed.
+  static void show(AppTab t) => _HomeShellState._open?.go(t);
   @override
   State<HomeShell> createState() => _HomeShellState();
 }
 
 class _HomeShellState extends State<HomeShell> {
   AppTab tab = AppTab.today;
+  static _HomeShellState? _open;
+
+  @override
+  void initState() {
+    super.initState();
+    _open = this;
+    widget.state.addListener(_offerShared);
+    _offerShared();
+  }
+
+  /// Something another app shared: asked about as soon as the board is open.
+  void _offerShared() {
+    if (widget.state.shared == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !widget.state.unlocked) return;
+      final s = widget.state.sharedNow();
+      if (s != null) keepShared(context, widget.state, s);
+    });
+  }
+
+  @override
+  void dispose() {
+    widget.state.removeListener(_offerShared);
+    if (_open == this) _open = null;
+    super.dispose();
+  }
 
   void go(AppTab t) {
     tapFeel();
@@ -143,6 +174,12 @@ class _Header extends StatelessWidget {
         const Spacer(),
         const Brand(),
         const Spacer(),
+        IconButton(
+          tooltip: 'Search everything',
+          style: IconButton.styleFrom(minimumSize: const Size(48, 48)),
+          icon: Icon(Icons.search, color: p.text),
+          onPressed: () => openSearch(context, state),
+        ),
         SyncDot(state: state),
         const SizedBox(width: 6),
         Avatar(state: state, onTap: () => openPage(context, state, (s) => ProfilePage(state: s))),
@@ -200,7 +237,7 @@ class SyncDot extends StatelessWidget {
     final (label, color) = switch (state.sync) {
       SyncState.syncing => ('Syncing', p.muted),
       SyncState.failed => ('Not synced: ${state.syncError}', p.red),
-      SyncState.idle => ('Synced', p.green),
+      SyncState.idle => state.refused > 0 ? (state.syncNote, p.red) : ('Synced', p.green),
       SyncState.off => ('Not linked', p.muted),
     };
     return Tooltip(
@@ -240,18 +277,21 @@ void openPage(BuildContext context, AppState state, Widget Function(AppState) pa
 
 /// A pushed screen: back arrow, then a scrolling list.
 class SubPage extends StatelessWidget {
-  const SubPage({super.key, required this.title, required this.children, this.kicker, this.fab});
+  const SubPage({super.key, required this.title, required this.children, this.kicker, this.fab, this.search});
   final String title;
   final String? kicker;
   final List<Widget> children;
   final Widget? fab;
+
+  /// The search box of this list, above it.
+  final Widget? search;
   @override
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(toolbarHeight: 60, leading: const BackButton(), title: const Brand(), centerTitle: true),
         floatingActionButton: fab,
         body: ListView(
           padding: const EdgeInsets.fromLTRB(14, 4, 14, 96),
-          children: [PageTitle(title, kicker: kicker), ...children],
+          children: [PageTitle(title, kicker: kicker), ?search, ...children],
         ),
       );
 }
@@ -265,6 +305,7 @@ class AppDrawer extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = Pal.of(context);
     final open = board(state.latest).entries.where((e) => e.key == 'todo' || e.key == 'progress' || e.key == 'backlog').fold<int>(0, (n, e) => n + e.value.length);
+    final waiting = state.inbox.where((x) => x.item.status == 'new').length;
     Widget item(IconData icon, String label, VoidCallback onTap, {String? badge}) => Semantics(
           button: true,
           child: InkWell(
@@ -322,6 +363,7 @@ class AppDrawer extends StatelessWidget {
           ),
           group('Plan'),
           item(Icons.view_kanban_outlined, 'Tasks board', () => openPage(context, state, (s) => TasksBoardPage(state: s)), badge: '$open'),
+          item(Icons.inbox_outlined, 'Inbox', () => openPage(context, state, (s) => InboxPage(state: s)), badge: waiting == 0 ? null : '$waiting'),
           item(Icons.home_outlined, 'Today', () => go(AppTab.today)),
           item(Icons.schedule, 'Reviews', () => go(AppTab.reviews)),
           item(Icons.gavel, 'Decisions', () => openPage(context, state, (s) => DecisionsPage(state: s))),

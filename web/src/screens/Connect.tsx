@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { ApiError, SERVER } from '../api'
+import { ApiError, NO_ANSWER, NOT_OUR_SERVER, SERVER } from '../api'
 import { PasswordInput } from './PasswordInput'
 
 export type SyncStatus =
@@ -25,7 +25,8 @@ export function SyncButton({ status, onClick }: { status: SyncStatus; onClick: (
 }
 
 function reason(e: unknown): string {
-  if (e instanceof ApiError) {
+  if (e instanceof ApiError && e.status !== NO_ANSWER) {
+    if (e.status === NOT_OUR_SERVER) return 'Something other than the PRFC server answered. If this Wi-Fi has a sign-in page, sign in first.'
     if (e.status === 403) return 'That setup token is not right.'
     if (e.status === 409) return 'This server already has a device. Link this browser by pairing from that device.'
     if (e.status === 429) return 'Too many tries. Wait a minute, then try again.'

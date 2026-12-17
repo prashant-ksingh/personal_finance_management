@@ -7,10 +7,12 @@ import 'package:material_ui/material_ui.dart';
 import '../app_state.dart';
 import '../autolock.dart';
 import '../model.dart';
+import '../phone_health.dart';
 import '../tasks.dart';
 import 'common.dart';
 import 'home.dart';
 import 'theme.dart';
+import 'usage.dart';
 
 class ProfilePage extends StatefulWidget {
   const ProfilePage({super.key, required this.state});
@@ -179,7 +181,7 @@ class _ProfilePageState extends State<ProfilePage> {
             lead: const Icon(Icons.sync),
             title: 'Sync now',
             sub: switch (s.sync) {
-              SyncState.idle => 'Synced',
+              SyncState.idle => s.refused > 0 ? s.syncNote : 'Synced',
               SyncState.syncing => 'Syncing…',
               SyncState.failed => s.syncError,
               SyncState.off => 'Not linked',
@@ -189,6 +191,43 @@ class _ProfilePageState extends State<ProfilePage> {
           ),
           Line(lead: const Icon(Icons.shield_outlined), title: 'Locked on the server', sub: 'The server keeps only sealed records; it cannot read them', divider: false),
         ]),
+        if (s.meter != null)
+          _group('What PRFC may read', [
+            Line(
+              lead: const Icon(Icons.hourglass_empty),
+              title: 'Screen time',
+              sub: screenTimeWords(s),
+              trailing: Semantics(
+                label: 'Count screen time',
+                child: Switch(value: s.screenTimeOn, onChanged: (on) => on ? turnOnScreenTime(context, s) : keepIt(context, () => s.setScreenTime(false), 'Screen time is off. Days already kept stay.')),
+              ),
+            ),
+            Line(
+              lead: const Icon(Icons.admin_panel_settings_outlined),
+              title: "Android's “Usage access”",
+              sub: s.usageAllowed ? 'Allowed. Take it back here too' : 'Give it or take it back',
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => openUsageSettings(context, s),
+            ),
+            for (final (kind, icon) in [('steps', Icons.directions_walk), ('sleep', Icons.bedtime_outlined), ('heart', Icons.monitor_heart_outlined)])
+              Line(
+                lead: Icon(icon),
+                title: healthReadLabel[kind]!,
+                sub: healthWords(s, kind),
+                trailing: Semantics(
+                  label: 'Read ${healthReadLabel[kind]!.toLowerCase()}',
+                  child: Switch(value: s.healthOn.contains(kind), onChanged: (on) => on ? turnOnHealth(context, s, kind) : keepIt(context, () => s.setHealthRead(kind, false), '${healthReadLabel[kind]} is off. Days already kept stay.')),
+                ),
+              ),
+            Line(
+              lead: const Icon(Icons.favorite_border),
+              title: 'Health Connect',
+              sub: 'See or take back what it allows',
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => openHealthSettings(context, s),
+            ),
+            Line(lead: const Icon(Icons.block), title: 'Never read', sub: 'Contacts, messages, calls and location', divider: false),
+          ]),
         _group('Appearance', [
           for (final (v, l, i) in [('system', 'Same as the phone', Icons.brightness_auto), ('peach', 'Peach', Icons.wb_sunny_outlined), ('light', 'Light', Icons.light_mode_outlined), ('plum', 'Plum', Icons.nights_stay_outlined), ('dark', 'Black', Icons.dark_mode_outlined)])
             Line(

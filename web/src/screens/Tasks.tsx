@@ -98,7 +98,7 @@ function TaskCard({ e, ref_, today, onChange }: { e: Entry; ref_: string; today:
   const shut = status === 'done' || status === 'cancelled'
   const dueOpts = Array.from(new Set([today, nextDay(today), e.due].filter(Boolean) as string[]))
   return (
-    <article className="tcard" aria-label={`${ref_} ${e.text}`}>
+    <article className="tcard" id={`rec-${e.id}`} aria-label={`${ref_} ${e.text}`}>
       <div className="tid"><span>{ref_}</span><span className={`atag ${e.area}`}>{AREA_SHORT[e.area]}</span></div>
       <div className={`ttl ${shut ? 'strike' : ''}`}>{e.text}</div>
       <div className="tchips">

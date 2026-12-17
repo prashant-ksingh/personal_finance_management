@@ -1,17 +1,21 @@
 import { useState, type FormEvent } from 'react'
 import { latest, type BoardRecord } from '../decisions'
+import type { InboxItem } from '../inbox'
 import { expectedProgress, explainBehind, isBehind, needsReason, newProject, setProgress, setStatus, type Project } from '../projects'
 import { AREA_LABEL, AREAS, localDay, MAX_TEXT, type Area } from '../records'
+import { Filed } from './Inbox'
 
 interface Props {
   projects: Project[]
+  /** Links filed under a project from the Inbox. */
+  inbox: InboxItem[]
   now: Date
   onSave: (r: BoardRecord) => Promise<void>
 }
 
 const niceDay = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
 
-export function Projects({ projects, now, onSave }: Props) {
+export function Projects({ projects, inbox, now, onSave }: Props) {
   const all = latest(projects).sort((a, b) => a.due.localeCompare(b.due))
   const active = all.filter((p) => p.status === 'active')
   const behind = active.filter((p) => isBehind(p, now))
@@ -26,13 +30,13 @@ export function Projects({ projects, now, onSave }: Props) {
       )}
       <section className="stack" aria-labelledby="active-title">
         <h2 id="active-title">Active projects</h2>
-        {active.length ? active.map((p) => <ProjectCard key={p.id} p={p} now={now} onSave={onSave} />) : <p className="muted">No active projects.</p>}
+        {active.length ? active.map((p) => <ProjectCard key={p.id} p={p} inbox={inbox} now={now} onSave={onSave} />) : <p className="muted">No active projects.</p>}
       </section>
       <NewProject now={now} onSave={onSave} />
       {rest.length > 0 && (
         <details className="card closed">
           <summary>Paused and done ({rest.length})</summary>
-          <div className="stack">{rest.map((p) => <ProjectCard key={p.id} p={p} now={now} onSave={onSave} />)}</div>
+          <div className="stack">{rest.map((p) => <ProjectCard key={p.id} p={p} inbox={inbox} now={now} onSave={onSave} />)}</div>
         </details>
       )}
     </main>
@@ -89,7 +93,7 @@ function NewProject({ now, onSave }: { now: Date; onSave: Props['onSave'] }) {
   )
 }
 
-function ProjectCard({ p, now, onSave }: { p: Project; now: Date; onSave: Props['onSave'] }) {
+function ProjectCard({ p, inbox, now, onSave }: { p: Project; inbox: InboxItem[]; now: Date; onSave: Props['onSave'] }) {
   const [value, setValue] = useState(String(p.progress))
   const [reason, setReason] = useState('')
   const [error, setError] = useState('')
@@ -113,7 +117,7 @@ function ProjectCard({ p, now, onSave }: { p: Project; now: Date; onSave: Props[
   }
 
   return (
-    <article className={behind ? 'card project behind' : 'card project'} aria-label={p.name}>
+    <article id={`rec-${p.id}`} className={behind ? 'card project behind' : 'card project'} aria-label={p.name}>
       <div className="decision-head">
         <span className={behind ? 'status behind' : 'status'}>{behind ? 'Behind' : p.status === 'active' ? 'On track' : p.status === 'paused' ? 'Paused' : 'Done'}</span>
         <span className="tag">{AREA_LABEL[p.area]}</span>
@@ -129,6 +133,7 @@ function ProjectCard({ p, now, onSave }: { p: Project; now: Date; onSave: Props[
       </p>
       {behind && <p className="error">{explainBehind(p, now)}</p>}
       {p.behindReason && <p className="muted">Reason given: {p.behindReason}</p>}
+      <Filed items={inbox} projectId={p.id} />
 
       {p.status === 'active' && (
         <form className="stack" onSubmit={update} noValidate aria-label={`Update ${p.name}`}>

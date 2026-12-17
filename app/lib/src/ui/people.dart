@@ -11,6 +11,7 @@ import 'add.dart';
 import 'common.dart';
 import 'home.dart';
 import 'money.dart';
+import 'search.dart';
 import 'theme.dart';
 
 class PeoplePage extends StatefulWidget {
@@ -34,6 +35,7 @@ class _PeoplePageState extends State<PeoplePage> {
       padding: const EdgeInsets.fromLTRB(14, 4, 14, 24),
       children: [
         PageTitle('People', kicker: '${all.length} people', trailing: QuickButton('＋ Person', strong: true, onPressed: () => addPerson(context, s))),
+        SearchField(state: s, tab: 'people'),
         Wrap(spacing: 8, runSpacing: 8, children: [
           for (final (v, l) in [('all', 'All'), for (final c in personColours.keys) (c, personColours[c]!.label)])
             ChoiceChip(

@@ -197,7 +197,7 @@ ThemeData prfcTheme([Pal p = Pal.peach]) {
       fillColor: p.surface,
       border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
     ),
-    snackBarTheme: SnackBarThemeData(behavior: SnackBarBehavior.floating, backgroundColor: p.dark ? p.soft : p.ink, contentTextStyle: TextStyle(color: p.dark ? p.text : Colors.white, fontSize: 15)),
+    snackBarTheme: SnackBarThemeData(behavior: SnackBarBehavior.floating, actionTextColor: p.dark ? p.blue : null, backgroundColor: p.dark ? p.soft : p.ink, contentTextStyle: TextStyle(color: p.dark ? p.text : Colors.white, fontSize: 15)),
   );
 }
 

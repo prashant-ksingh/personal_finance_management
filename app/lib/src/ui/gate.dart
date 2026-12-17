@@ -211,6 +211,7 @@ class _UnlockScreenState extends State<UnlockScreen> {
             Semantics(liveRegion: true, child: Text(error, style: TextStyle(color: Pal.of(context).red, fontSize: 15))),
           ],
           const SizedBox(height: 12),
+          if (widget.state.shared != null) const Padding(padding: EdgeInsets.only(bottom: 10), child: Text('Something you shared is waiting. Open the board to keep it.', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700))),
           Text('Forgot it? Use the recovery code on the website, then link this phone again.', style: TextStyle(color: Pal.of(context).muted)),
         ],
       );

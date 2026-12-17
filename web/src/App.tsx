@@ -1,15 +1,18 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { ApiError, completePairing, httpApi, linkStore, pairingQrText, SERVER, setupFirstDevice, startPairing, type ServerLink } from './api'
+import { ApiError, boardInfo, completePairing, httpApi, linkStore, makeInvite, pairingQrText, PlainError, SERVER, setupFirstDevice, startPairing, type ServerLink } from './api'
 import { lockMinutes, watchForLock, type LockChoice } from './lock'
+import { inviteUrl, PLACE, ROOT, startStore } from './place'
 import { inForce, latest, type BoardRecord, type Bylaw, type Decision, type Point } from './decisions'
 import type { Limit } from './finance'
 import type { Project } from './projects'
 import type { Contact, Person } from './people'
-import type { HealthLog, HealthTarget } from './health'
+import { currentLogs, type HealthLog, type HealthTarget } from './health'
+import { inboxList, type InboxItem } from './inbox'
+import { currentPlanner, type Grocery, type Habit, type HabitTick, type Meal, type MealPlan, type Planner, type Portion } from './life'
 import { eveningDue, inReview, type Review } from './reviews'
 import { latestVersions, newEntry, type Entry, type NewEntry } from './records'
 import { headerStore, openIdbStore, type RecordStore } from './store'
-import { syncOnce } from './sync'
+import { clashNote, refusedNote, syncOnce, syncProblem, withFreeVersion, type Keys } from './sync'
 import { createVault, headerBackup, headerBackupId, loadCrypto, openHeaderBackup, OpenVault } from './vault'
 import { type SyncStatus } from './screens/Connect'
 import { Bylaws } from './screens/Bylaws'
@@ -19,6 +22,8 @@ import { Money } from './screens/Money'
 import { Projects } from './screens/Projects'
 import { People } from './screens/People'
 import { Health } from './screens/Health'
+import { Inbox } from './screens/Inbox'
+import type { Usage, UsageLimit } from './usage'
 import { Reviews } from './screens/Reviews'
 import { Reports } from './screens/Reports'
 import { Shell, type View } from './screens/Shell'
@@ -28,6 +33,8 @@ import { currentProfile, lookOf, updateProfile, type Profile as ProfileRecord, t
 import { needsYou, type BoardData } from './dashboard'
 import { FileViewer, UploadDialog } from './screens/Upload'
 import { AskDialog } from './screens/Ask'
+import { SearchDialog, TabSearch } from './screens/Search'
+import type { BoardDoc } from './search-docs'
 import { assemble, filesOf, type FileChunk, type FileKind, type FileMeta } from './files'
 import { NewPassword } from './screens/NewPassword'
 import { type SecurityAction } from './screens/Security'
@@ -65,9 +72,13 @@ export default function App() {
   const [view, setView] = useState<View>('home')
   /** Bumped by the "Add a spend" quick action: Today opens the input box as a spend. */
   const [quickSpend, setQuickSpend] = useState(0)
-  const [upload, setUpload] = useState<{ mode: FileKind; spendId?: string } | null>(null)
+  const [upload, setUpload] = useState<{ mode: Exclude<FileKind, 'photo'>; spendId?: string } | null>(null)
   const [viewing, setViewing] = useState<FileMeta | null>(null)
   const [asking, setAsking] = useState(false)
+  /** The search over everything: closed (null), or open with these words already typed. */
+  const [searching, setSearching] = useState<string | null>(null)
+  /** The record the search was asked to open; its card is scrolled to once its tab is drawn. */
+  const [find, setFind] = useState<BoardDoc | null>(null)
   // Plain on purpose, like the server link: whether this browser made the recovery backup.
   const [backupMade, setBackupMade] = useState(() => localStorage.getItem(BACKUP_KEY) === '1')
   const [now, setNow] = useState(() => new Date())
@@ -77,6 +88,12 @@ export default function App() {
   const store = useRef<RecordStore | null>(null)
   const [link, setLink] = useState<ServerLink | null>(() => linkStore.get())
   const [sync, setSync] = useState<SyncStatus>(() => (linkStore.get() ? { state: 'busy' } : { state: 'off' }))
+  /** What went wrong at the last sync, in words; it stays up while the next one runs. */
+  const [syncNote, setSyncNote] = useState('')
+  /** A record was changed here and on another device; said once, until the owner closes it. */
+  const [clash, setClash] = useState('')
+  /** With many boards: whether this board may invite people. */
+  const [canInvite, setCanInvite] = useState(false)
   const syncing = useRef(false)
   const soon = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
 
@@ -102,6 +119,9 @@ export default function App() {
     setRecords([])
     setView('home')
     setQuickSpend(0)
+    setClash('')
+    setSearching(null)
+    setFind(null)
     setPhase((p) => (p.name === 'open' || p.name === 'newPassword' ? { name: 'locked' } : p))
   }, [])
 
@@ -112,12 +132,20 @@ export default function App() {
     syncing.current = true
     setSync({ state: 'busy' })
     try {
-      const { pulled } = await syncOnce(store.current, httpApi(link.base, link.token))
-      const fresh = pulled.map((r) => v.open(r)).filter((r): r is BoardRecord => r !== null)
+      const open = () => {
+        if (vault.current !== v) throw new Error('the board is locked')
+        return v
+      }
+      const keys: Keys = { open: (r) => open().open(r), seal: (r) => open().seal(r) }
+      const { pulled, refused, resaved, clashes } = await syncOnce(store.current, httpApi(link.base, link.token), keys)
+      const fresh = [...pulled.map((r) => v.open(r)).filter((r): r is BoardRecord => r !== null), ...resaved]
+      if (clashes.length && vault.current === v) setClash(clashNote(clashes))
       if (fresh.length && vault.current === v) setRecords((xs) => [...xs, ...fresh])
       setSync({ state: 'done', at: new Date() })
+      setSyncNote(refusedNote(refused))
     } catch (e) {
       setSync({ state: 'failed', removed: e instanceof ApiError && e.status === 401 })
+      if (vault.current === v) setSyncNote(syncProblem(e))
     } finally {
       syncing.current = false
     }
@@ -138,8 +166,62 @@ export default function App() {
     }
   }, [phase.name, lock, runSync, lockAfter])
 
+  // Ctrl+K (⌘K on a Mac) searches everything, unless another dialog is open.
+  useEffect(() => {
+    if (phase.name !== 'open') return
+    const key = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || e.key.toLowerCase() !== 'k') return
+      e.preventDefault()
+      if (!document.querySelector('dialog[open]')) setSearching('')
+    }
+    window.addEventListener('keydown', key)
+    return () => window.removeEventListener('keydown', key)
+  }, [phase.name])
+
+  useEffect(() => {
+    if (!find) return
+    const card = document.getElementById(`rec-${find.card}`)
+    if (!card) return window.scrollTo(0, 0)
+    const shut = card.closest('details')
+    if (shut) shut.open = true
+    card.scrollIntoView({ block: 'center' })
+    card.tabIndex = -1
+    card.focus({ preventScroll: true })
+    card.classList.add('just-found')
+    const t = setTimeout(() => card.classList.remove('just-found'), 2500)
+    return () => clearTimeout(t)
+  }, [find])
+
+  useEffect(() => {
+    if (phase.name !== 'open' || !link || PLACE.kind !== 'board') return
+    let current = true
+    // Offline, or refused: the invite row stays hidden.
+    boardInfo(link).then((b) => current && setCanInvite(b.canInvite), () => {})
+    return () => {
+      current = false
+    }
+  }, [phase.name, link])
+
+  /** A new board with its own address: its one-time start code makes this browser its first device. */
+  async function startBoard() {
+    const code = startStore.get()
+    if (PLACE.kind !== 'board' || linkStore.get() || !code) return
+    try {
+      const { token, deviceId } = await setupFirstDevice(SERVER, code, 'Website')
+      const l = { base: SERVER, token, deviceId }
+      linkStore.set(l)
+      setLink(l)
+      startStore.done()
+    } catch (e) {
+      if (e instanceof ApiError && (e.status === 403 || e.status === 409)) throw new PlainError('This board was already started, or its invite has run out. Ask for a new invite.')
+      if (e instanceof ApiError && e.status === 429) throw new PlainError('Too many tries. Wait a minute, then try again.')
+      throw new PlainError('The server could not be reached. Nothing was saved; try again.')
+    }
+  }
+
   async function create(password: string) {
     await paint()
+    await startBoard()
     const { header, code } = createVault(password)
     headerStore.set(header)
     // Option C: the locked header copy goes up with the first sync.
@@ -242,6 +324,19 @@ export default function App() {
     return { ...res, qr: header ? pairingQrText(link.base, res.code, header) : undefined }
   }
 
+  /** A link that lets one other person make a board of their own. */
+  async function invite() {
+    const link = linkStore.get()
+    if (!link) throw new Error('This browser is not linked to the server.')
+    try {
+      const { code, days } = await makeInvite(link)
+      return { url: inviteUrl(location, ROOT, code), days }
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 409) throw new Error('Too many unused invites. Wait until some are used or run out.')
+      throw new Error('No invite was made. Try again.')
+    }
+  }
+
   async function recover(code: string) {
     await paint()
     const header = headerStore.get()
@@ -283,8 +378,9 @@ export default function App() {
   async function save(r: BoardRecord) {
     const v = vault.current
     if (!v || !store.current) throw new Error('the board is locked')
-    await store.current.add(v.seal(r))
-    setRecords((xs) => [...xs, r])
+    const free = await withFreeVersion(store.current, r)
+    await store.current.add(v.seal(free))
+    setRecords((xs) => [...xs, free])
     clearTimeout(soon.current)
     soon.current = setTimeout(() => void runSync(), SYNC_AFTER_WRITE_MS)
   }
@@ -350,7 +446,8 @@ export default function App() {
         </main>
       )
     case 'setup':
-      return <Setup onCreate={create} onRestore={SERVER ? restore : undefined} />
+      // At a board's own address only its first browser can create it; any other one brings it here.
+      return <Setup onCreate={PLACE.kind !== 'board' || link || startStore.get() ? create : undefined} onRestore={SERVER && !startStore.get() ? restore : undefined} />
     case 'code':
       return <RecoveryCode code={phase.code} onDone={() => setPhase({ name: 'locked' })} />
     case 'locked':
@@ -366,9 +463,10 @@ export default function App() {
         projects: records.filter(isType<Project>('project')),
         decisions: records.filter(isType<Decision>('decision')),
         reviews,
-        health: records.filter(isType<HealthLog>('health')),
+        health: currentLogs(records.filter(isType<HealthLog>('health'))),
         healthTargets: records.filter(isType<HealthTarget>('healthTarget')),
       }
+      const inbox = records.filter(isType<InboxItem>('inbox'))
       const needs = needsYou(board, now)
       const count = (v: View) => needs.filter((n) => n.view === v).length
       const due = eveningDue(reviews, now)
@@ -383,24 +481,34 @@ export default function App() {
         setView(v)
         setQuickSpend(0)
       }
+      const goToRecord = (d: BoardDoc) => {
+        setSearching(null)
+        goTo(d.tab as View)
+        setFind({ ...d }) // a new object, so the same record can be opened twice
+      }
       return (
         <Shell
           view={view}
           onView={goTo}
           now={now}
           sync={linked}
+          syncNote={link ? syncNote : ''}
+          clashNote={clash}
+          onClashSeen={() => setClash('')}
           onSync={() => void runSync()}
           onConnect={connect}
           onLock={lock}
           name={profile.name}
-          badges={{ home: needs.length, reviews: due ? 'Due' : '', decisions: count('decisions'), projects: count('projects'), people: count('people') }}
+          badges={{ home: needs.length, reviews: due ? 'Due' : '', decisions: count('decisions'), projects: count('projects'), people: count('people'), inbox: inboxList(inbox, 'new').length }}
           onQuick={(a) => {
             if (a === 'bills') return setUpload({ mode: 'bill' })
             if (a === 'ask') return setAsking(true)
             setView('home')
             setQuickSpend((n) => n + 1)
           }}
+          onSearch={() => setSearching('')}
         >
+          <TabSearch key={view} tab={view === 'home' || view === 'reports' || view === 'profile' ? undefined : view} records={records} now={now} onGo={goToRecord} onEverywhere={setSearching}>
           {view === 'home' && <Home entries={records.filter(isEntry)} onSave={save} limits={records.filter(isType<Limit>('limit'))} board={board} bylaws={bylaws} name={profile.name} reviewDue={due} onReview={() => setView('reviews')} onGo={goTo} quickSpend={quickSpend} onAsk={() => setAsking(true)} now={now} onAdd={add} />}
           {view === 'profile' && (
             <Profile
@@ -417,6 +525,7 @@ export default function App() {
               backupMade={backupMade}
               onBackup={makeBackup}
               onPair={link ? pair : undefined}
+              onInvite={link && canInvite ? invite : undefined}
             />
           )}
           {view === 'reviews' && (
@@ -429,8 +538,21 @@ export default function App() {
                 projects: records.filter(isType<Project>('project')),
                 people: records.filter(isType<Person>('person')),
                 contacts: records.filter(isType<Contact>('contact')),
+                health: currentLogs(records.filter(isType<HealthLog>('health'))),
+                healthTargets: records.filter(isType<HealthTarget>('healthTarget')),
+              }}
+              weekly={{
+                entries: records.filter(isEntry),
+                limits: records.filter(isType<Limit>('limit')),
+                people: records.filter(isType<Person>('person')),
                 health: records.filter(isType<HealthLog>('health')),
                 healthTargets: records.filter(isType<HealthTarget>('healthTarget')),
+                meals: records.filter(isType<Meal>('meal')),
+                habits: records.filter(isType<Habit>('habit')),
+                ticks: records.filter(isType<HabitTick>('habitTick')),
+                usage: records.filter(isType<Usage>('usage')),
+                usageLimits: records.filter(isType<UsageLimit>('usageLimit')),
+                inbox,
               }}
               now={now}
               onSave={save}
@@ -440,12 +562,26 @@ export default function App() {
           )}
           {view === 'money' && <Money entries={records.filter(isEntry)} limits={records.filter(isType<Limit>('limit'))} now={now} onSave={save} bills={bills} statements={statements} onUpload={(mode, spendId) => setUpload({ mode, spendId })} onShow={setViewing} load={loadFile} />}
           {view === 'tasks' && <Tasks entries={records.filter(isEntry)} now={now} onSave={save} onAdd={add} />}
-          {view === 'projects' && <Projects projects={records.filter(isType<Project>('project'))} now={now} onSave={save} />}
+          {view === 'projects' && <Projects inbox={inbox} projects={records.filter(isType<Project>('project'))} now={now} onSave={save} />}
           {view === 'people' && <People people={records.filter(isType<Person>('person'))} entries={records.filter(isEntry)} contacts={records.filter(isType<Contact>('contact'))} decisions={records.filter(isType<Decision>('decision'))} now={now} onSave={save} />}
-          {view === 'health' && <Health logs={records.filter(isType<HealthLog>('health'))} targets={records.filter(isType<HealthTarget>('healthTarget'))} now={now} onSave={save} />}
+          {view === 'health' && <Health logs={records.filter(isType<HealthLog>('health'))} targets={records.filter(isType<HealthTarget>('healthTarget'))} now={now} onSave={save} find={find} onStore={storeFile} onShow={setViewing} usage={{ usage: records.filter(isType<Usage>('usage')), limits: records.filter(isType<UsageLimit>('usageLimit')) }} life={{
+            habits: records.filter(isType<Habit>('habit')),
+            ticks: records.filter(isType<HabitTick>('habitTick')),
+            portions: records.filter(isType<Portion>('portion')),
+            meals: records.filter(isType<Meal>('meal')),
+            groceries: records.filter(isType<Grocery>('grocery')),
+            plans: records.filter(isType<MealPlan>('mealPlan')),
+            planner: currentPlanner(records.filter(isType<Planner>('planner'))),
+            entries: records.filter(isEntry),
+            limits: records.filter(isType<Limit>('limit')),
+            photos: filesOf(records.filter(isType<FileMeta>('file')), 'photo'),
+          }} />}
+          {view === 'inbox' && <Inbox items={inbox} projects={latest(records.filter(isType<Project>('project'))).filter((p) => p.status !== 'done')} now={now} onSave={save} findId={find?.tab === 'inbox' ? find.id : undefined} />}
           {view === 'decisions' && <Decisions decisions={records.filter(isType<Decision>('decision'))} points={records.filter(isType<Point>('point'))} people={latestPeople(records)} inEveningReview={inReview(reviews, 'evening', now)} now={now} onSave={save} />}
           {view === 'bylaws' && <Bylaws bylaws={records.filter(isType<Bylaw>('bylaw'))} inMonthlyReview={inReview(reviews, 'monthly', now)} now={now} onSave={save} />}
           {view === 'reports' && <Reports records={records} now={now} hideNamesDefault={profile.hideNames} />}
+          </TabSearch>
+          {searching !== null && <SearchDialog records={records} now={now} start={searching} onGo={goToRecord} onClose={() => setSearching(null)} />}
           <UploadDialog
             mode={upload?.mode ?? 'bill'}
             open={!!upload}

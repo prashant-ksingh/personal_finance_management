@@ -2,7 +2,7 @@ import { ConfirmDialog } from './Confirm'
 import { useState, type FormEvent } from 'react'
 import { latest, type BoardRecord } from '../decisions'
 import { byCategory, currentLimits, necessity, type Limit } from '../finance'
-import type { HealthLog } from '../health'
+import { currentLogs, type HealthLog } from '../health'
 import { expectedProgress, isBehind, type Project } from '../projects'
 import { monthlySpend, weeklySteps, weightSeries } from '../reports'
 import { CATEGORY_LABEL, formatRupees, moneyLeft, type Category, type Entry } from '../records'
@@ -56,7 +56,7 @@ function Report({ records, now }: Props) {
   const spent = byCategory(entries, month)
   const limit = currentLimits(of<Limit>(records, 'limit'))
   const cats = (Object.keys({ ...spent, ...limit }) as Category[]).sort((a, b) => (spent[b] ?? 0) - (spent[a] ?? 0))
-  const health = of<HealthLog>(records, 'health')
+  const health = currentLogs(of<HealthLog>(records, 'health'))
   const projects = latest(of<Project>(records, 'project')).filter((p) => p.status === 'active')
 
   return (

@@ -26,6 +26,8 @@ interface Props {
   onBackup?: (code: string) => Promise<void>
   /** Only when this browser is linked to the server. `qr` is what the phone scans. */
   onPair?: () => Promise<{ code: string; seconds: number; qr?: string }>
+  /** Only for a board that may invite others. */
+  onInvite?: () => Promise<{ url: string; days: number }>
 }
 
 
@@ -40,10 +42,11 @@ function Row({ icon, title, sub, children }: { icon: string; title: ReactNode; s
 }
 
 /** The owner's profile, laid out like other apps: a header with photo and name, then grouped settings. */
-export function Profile({ profile, since, stats, sync, onSave, onSecurity, onLock, lockAfter, onLockAfter, onPreviewTheme = () => {}, backupMade = false, onBackup, onPair }: Props) {
+export function Profile({ profile, since, stats, sync, onSave, onSecurity, onLock, lockAfter, onLockAfter, onPreviewTheme = () => {}, backupMade = false, onBackup, onPair, onInvite }: Props) {
   const [code, setCode] = useState('')
   const [pairing, setPairing] = useState<{ code: string; seconds: number; qr?: string } | null>(null)
   const [qrImg, setQrImg] = useState('')
+  const [invite, setInvite] = useState<{ url: string; days: number } | null>(null)
   const [name, setName] = useState(profile.name)
   const [lookOpen, setLookOpen] = useState(false)
   const [notice, setNotice] = useState('')
@@ -156,7 +159,7 @@ export function Profile({ profile, since, stats, sync, onSave, onSecurity, onLoc
             <ul className="slist">
               <Row icon="💻" title={<>This browser <span className="tag-pill blue">This one</span></>} sub={sync.state === 'off' ? 'Not linked to the server yet' : 'Linked to the server; records sync locked'} />
               {onPair && (
-                <Row icon="➕" title="Pair a phone or browser" sub={pairing ? `Scan the QR with the phone app, or type the code on a new browser (with your recovery code), within ${Math.round(pairing.seconds / 60)} minutes.` : 'A one-time QR code and number lets another device join.'}>
+                <Row icon="➕" title="Pair a new device" sub={pairing ? `Scan the QR with the phone app, or type the code on a new browser (with your recovery code), within ${Math.round(pairing.seconds / 60)} minutes.` : 'A one-time QR code and number lets another device join.'}>
                   {!pairing && <button className="ghost" onClick={() => onPair().then(setPairing, (err: unknown) => setError(err instanceof Error ? err.message : 'No code was made.'))}>Pair a new device</button>}
                 </Row>
               )}
@@ -169,6 +172,28 @@ export function Profile({ profile, since, stats, sync, onSave, onSecurity, onLoc
             )}
           </div>
         </section>
+
+        {onInvite && (
+          <section aria-labelledby="invite-title">
+            <h2 className="sgh" id="invite-title">Invite</h2>
+            <div className="scard">
+              <ul className="slist">
+                <Row icon="✉️" title="Invite someone" sub={invite ? `Send this link to one person. It works once, for ${invite.days} days, and is not shown again.` : 'They get a board of their own, with their own password. You cannot see theirs, and they cannot see yours.'}>
+                  <button className="ghost" onClick={() => { setError(''); onInvite().then((i) => { setInvite(i); setNotice('Invite link made.') }, (err: unknown) => setError(err instanceof Error ? err.message : 'No invite was made.')) }}>{invite ? 'Make another' : 'Make an invite link'}</button>
+                </Row>
+              </ul>
+              {invite && (
+                <div className="inline-form spad invite-link">
+                  <label>
+                    Invite link
+                    <input readOnly value={invite.url} onFocus={(e) => e.target.select()} />
+                  </label>
+                  <button className="primary" onClick={() => navigator.clipboard.writeText(invite.url).then(() => setNotice('Link copied.'), () => setError('It could not be copied. Select the link and copy it.'))}>Copy</button>
+                </div>
+              )}
+            </div>
+          </section>
+        )}
 
         <section aria-labelledby="display-title">
           <h2 className="sgh" id="display-title">Appearance</h2>

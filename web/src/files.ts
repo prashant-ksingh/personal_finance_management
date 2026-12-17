@@ -3,7 +3,8 @@ import type { Entry } from './records'
 // Bills and bank statements. A file is one record that describes it plus locked pieces small enough to
 // sync (the server takes at most 2 MB a request). Everything is read and checked on the device.
 
-export const FILE_KINDS = ['bill', 'statement'] as const
+/** "photo" is a picture of food; it belongs to its meal. */
+export const FILE_KINDS = ['bill', 'statement', 'photo'] as const
 export type FileKind = (typeof FILE_KINDS)[number]
 /** Raw bytes per piece. Sealed and base64-encoded twice it stays well under half a megabyte. */
 export const CHUNK_BYTES = 192 * 1024

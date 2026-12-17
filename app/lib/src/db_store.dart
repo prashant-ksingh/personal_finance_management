@@ -83,4 +83,8 @@ class DbStore implements PhoneStore {
 
   @override
   Future<List<StoredRecord>> all() async => (await db.query('records')).map(_row).toList();
+
+  @override
+  Future<List<StoredRecord>> versions(String id) async =>
+      (await db.query('records', where: 'id = ?', whereArgs: [id], orderBy: 'version desc')).map(_row).toList();
 }

@@ -12,13 +12,13 @@ import '../tasks.dart';
 import 'common.dart';
 import 'theme.dart';
 
-Future<void> openAdd(BuildContext context, AppState s, {String? kind, String? personId, String? area}) {
+Future<void> openAdd(BuildContext context, AppState s, {String? kind, String? personId, String? area, bool tomorrow = false}) {
   tapFeel();
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
-    builder: (_) => AddSheet(state: s, kind: kind, personId: personId, area: area),
+    builder: (_) => AddSheet(state: s, kind: kind, personId: personId, area: area, tomorrow: tomorrow),
   );
 }
 
@@ -26,9 +26,12 @@ const _kindIcon = {'note': '📝', 'task': '✅', 'schedule': '🕒', 'spend': '
 const categoryIcon = {'food': '🍽', 'transport': '🚕', 'bills': '🧾', 'family': '👪', 'health': '💊', 'work': '💼', 'shopping': '🛍', 'other': '•'};
 
 class AddSheet extends StatefulWidget {
-  const AddSheet({super.key, required this.state, this.kind, this.personId, this.area});
+  const AddSheet({super.key, required this.state, this.kind, this.personId, this.area, this.tomorrow = false});
   final AppState state;
   final String? kind, personId, area;
+
+  /// Opened to plan tomorrow: a task due tomorrow, or a time tomorrow, unless he picks another day.
+  final bool tomorrow;
   @override
   State<AddSheet> createState() => _AddSheetState();
 }
@@ -37,16 +40,16 @@ class _AddSheetState extends State<AddSheet> {
   final text = TextEditingController();
   final amount = TextEditingController();
   final reason = TextEditingController();
-  late String kind = widget.kind ?? 'note';
+  late String kind = widget.kind ?? (widget.tomorrow ? 'task' : 'note');
   late String area = widget.area ?? 'both';
   late String? personId = widget.personId;
-  bool kindChosen = false, catChosen = false, personChosen = false;
+  bool kindChosen = false, catChosen = false, personChosen = false, dayChosen = false;
   String category = 'other';
   String? time;
-  bool tomorrow = false;
+  late bool tomorrow = widget.tomorrow;
   bool? necessary;
   String priority = 'none';
-  String? due;
+  late String? due = widget.tomorrow ? nextDay(localDay(widget.state.clock())) : null;
   String? label;
   List<String> warnings = [];
   String error = '';
@@ -70,7 +73,7 @@ class _AddSheetState extends State<AddSheet> {
       if (g.amount != null && (kind == 'spend' || kind == 'received')) amount.text = formatRupees(g.amount!).replaceFirst('₹', '');
       if (!catChosen && g.category != null) category = g.category!;
       if (g.time != null) time = g.time;
-      if (g.kind == 'schedule') tomorrow = g.tomorrow;
+      if (!dayChosen && g.kind == 'schedule') tomorrow = g.tomorrow || widget.tomorrow;
       if (!personChosen && g.personId != null) personId = g.personId;
     });
   }
@@ -253,7 +256,10 @@ class _AddSheetState extends State<AddSheet> {
           ],
           if (kind == 'schedule') ...[
             _label('WHEN'),
-            _chips([(false, 'Today'), (true, 'Tomorrow')], tomorrow, (v) => tomorrow = v),
+            _chips([(false, 'Today'), (true, 'Tomorrow')], tomorrow, (v) {
+              tomorrow = v;
+              dayChosen = true;
+            }),
             const SizedBox(height: 8),
             _chips(
               [

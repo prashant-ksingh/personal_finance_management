@@ -1,7 +1,7 @@
 import { describe, expect, test, vi } from 'vitest'
 import { ApiError, completePairing, httpApi, setupFirstDevice, startPairing, type Api, type PulledRecord } from './api'
 import { MemoryStore, type StoredRecord } from './store'
-import { PULL_BATCH, PUSH_BYTES, syncOnce } from './sync'
+import { PULL_BATCH, PUSH_BATCH, PUSH_BYTES, syncOnce, syncProblem } from './sync'
 
 const rec = (id: string, version = 1, fill = 1): StoredRecord => ({ id, version, envelope: new Uint8Array(41).fill(fill) })
 
@@ -10,9 +10,13 @@ class FakeServer implements Api {
   rows: PulledRecord[] = []
   pushes = 0
   failNextPush = false
+  /** Like the real server: one bad record refuses the whole push. */
+  refuse: (r: StoredRecord) => boolean = () => false
+  refuseWith = 422
 
   async push(records: StoredRecord[]) {
     this.pushes++
+    if (records.some(this.refuse)) throw new ApiError(this.refuseWith, 'refused')
     if (this.failNextPush) {
       this.failNextPush = false
       throw new Error('offline')
@@ -102,6 +106,51 @@ describe('sync', () => {
     expect(await store.pending(10)).toEqual([])
   })
 
+  test.each([400, 413, 422])('a record the server refuses (%i) stays here, is counted, and everything else goes', async (status) => {
+    const store = new MemoryStore()
+    const server = new FakeServer()
+    server.refuseWith = status
+    server.refuse = (r) => r.id === 'bad-1' || r.id === 'bad-2'
+    for (let i = 0; i < 20; i++) await store.add(rec(i === 3 ? 'bad-1' : i === 11 ? 'bad-2' : `r${i}`))
+    await server.pull(0, 1)
+
+    const first = await syncOnce(store, server)
+    expect(first).toMatchObject({ pushed: 18, refused: 2 })
+    expect(server.rows).toHaveLength(18)
+    expect((await store.pending(50)).map((r) => r.id)).toEqual(['bad-1', 'bad-2'])
+    // Later writes still go, and records from other devices still arrive.
+    await store.add(rec('later'))
+    server.rows.push({ ...rec('phone-1'), seq: 19 })
+    const second = await syncOnce(store, server)
+    expect(second).toMatchObject({ pushed: 1, refused: 2 })
+    expect(second.pulled.map((r) => r.id)).toEqual(['phone-1'])
+    // Once the server takes them, the count goes back to none.
+    server.refuse = () => false
+    expect(await syncOnce(store, server)).toMatchObject({ pushed: 2, refused: 0 })
+  })
+
+  test('more refused records than one push holds still do not block the rest', async () => {
+    const store = new MemoryStore()
+    const server = new FakeServer()
+    server.refuse = (r) => r.id.startsWith('bad')
+    for (let i = 0; i < PUSH_BATCH + 5; i++) await store.add(rec(`bad${i}`))
+    await store.add(rec('good'))
+    expect(await syncOnce(store, server)).toMatchObject({ pushed: 1, refused: PUSH_BATCH + 5 })
+  })
+
+  test('other failures do not count as refused: the round stops and nothing is marked sent', async () => {
+    for (const status of [401, 429, 500, 503]) {
+      const store = new MemoryStore()
+      const server = new FakeServer()
+      server.refuse = () => true
+      server.refuseWith = status
+      await store.add(rec('a'))
+      await expect(syncOnce(store, server)).rejects.toMatchObject({ status })
+      expect(server.pushes).toBe(1)
+      expect(await store.pending(10)).toHaveLength(1)
+    }
+  })
+
   test('big records go in several pushes, each under the server size limit', async () => {
     const store = new MemoryStore()
     const server = new FakeServer()
@@ -165,6 +214,29 @@ describe('http client', () => {
     const res = await httpApi('https://api.example/', 'tok', fetchFn).pull(4, 100)
     expect(fetchFn.mock.calls[0][0]).toBe('https://api.example/records?after=4&limit=100')
     expect(res).toEqual({ records: [{ seq: 5, id: 'x', version: 1, envelope: new Uint8Array([1, 2, 255]) }], next: 5 })
+  })
+
+  test('an answer that is not from our server (a Wi-Fi sign-in page) never counts as sent', async () => {
+    const store = new MemoryStore()
+    await store.add(rec('a'))
+    const page = httpApi('https://api.example', 'tok', async () => new Response('<html>Sign in</html>', { status: 200 }))
+    await expect(syncOnce(store, page)).rejects.toBeInstanceOf(ApiError)
+    expect(await store.pending(10)).toHaveLength(1)
+    await expect(page.pull(0, 10)).rejects.toBeInstanceOf(ApiError)
+  })
+
+  test('why a sync failed, in plain words; never what the record holds', async () => {
+    const why = async (f: () => Promise<Response>) => syncProblem(await httpApi('https://api.example', 'tok', f).pull(0, 1).catch((e: unknown) => e))
+    const said = (status: number) => why(async () => ok({ error: 'secret detail' }, status))
+    expect(await why(async () => Promise.reject(new TypeError('Failed to fetch')))).toMatch(/^No connection to the server\./)
+    expect(await said(401)).toMatch(/^This browser was removed from the board\./)
+    expect(await said(429)).toMatch(/^The server asked us to wait\./)
+    expect(await said(500)).toMatch(/^The server has a problem\./)
+    expect(await said(503)).toMatch(/^The server has a problem\./)
+    expect(await said(404)).toMatch(/^The server did not accept the request\./)
+    expect(await why(async () => new Response('<html>', { status: 200 }))).toMatch(/^Something other than the PRFC server answered\./)
+    expect(syncProblem(new Error('disk'))).toMatch(/^Something went wrong on this device\./)
+    for (const s of [401, 429, 500, 404]) expect(await said(s)).not.toContain('secret detail')
   })
 
   test('server refusals become errors with the status', async () => {

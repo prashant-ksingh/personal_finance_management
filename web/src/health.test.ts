@@ -1,3 +1,5 @@
+import { weeklySteps } from './reports'
+import cases from './counting-cases.json'
 import { describe, expect, test } from 'vitest'
 import { decodeAny } from './decisions'
 import { currentTargets, newHealthLog, newHealthTarget, shortfalls, weekOf, weekSummary, weightTrend } from './health'
@@ -81,5 +83,25 @@ describe('stored form', () => {
     expect(decodeAny(bytes({ ...l, value: 30 }), l.id, 1)).toBeNull()
     expect(decodeAny(bytes({ ...l, kind: 'dance' }), l.id, 1)).toBeNull()
     expect(decodeAny(bytes({ ...t, target: 'workouts', amount: 0 }), 'tx', 1)).toBeNull()
+  })
+})
+
+describe('numbers the phone read', () => {
+  const at = new Date('2026-12-17T10:00:00')
+  test('typed and phone numbers are never added up for one day: the shared cases', () => {
+    for (const c of cases.cases) {
+      const logs = (c.logs as [string, string, number, 'phone'?][]).map(([kind, day, value, from], i) => ({ ...newHealthLog({ kind: kind as 'walk', day, value, note: '' }, at, `c${i}`), ...(from ? { from } : {}) }))
+      const w = weekSummary(logs, at)
+      expect({ name: c.name, steps: w.steps, sleep: w.sleepAverage }).toEqual({ name: c.name, steps: c.steps, sleep: c.sleep })
+      expect(weeklySteps(logs, at).at(-1)!.stepsPerDay).toBe(Math.round(c.steps / 4))
+    }
+  })
+
+  test('where a number came from is read back; anything else there is refused', () => {
+    const l = { ...newHealthLog({ kind: 'heart', day: '2026-12-16', value: 71, note: '52 to 128' }, at, 'h1'), from: 'phone' }
+    const read = (v: object) => decodeAny(new TextEncoder().encode(JSON.stringify(v)), 'h1', 1)
+    expect(read(l)).toEqual(l)
+    expect(read({ ...l, from: 'watch' })).toBeNull()
+    expect(() => newHealthLog({ kind: 'heart', day: '2026-12-16', value: 20, note: '' }, at, 'h2')).toThrow('Heart rate: enter 30 to 230 beats a minute.')
   })
 })

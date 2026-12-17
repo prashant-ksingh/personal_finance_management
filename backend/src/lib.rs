@@ -18,9 +18,12 @@ use sqlx::PgPool;
 use tower_http::cors::{AllowOrigin, CorsLayer};
 use tower_http::set_header::SetResponseHeaderLayer;
 
+pub mod boards;
 pub mod error;
+pub mod names;
 pub mod routes;
 pub mod security;
+pub mod tenants;
 
 use error::ApiError;
 use security::{client_key, Limiter, GENERAL};
@@ -47,6 +50,8 @@ pub struct AppState {
     pub db: Option<PgPool>,
     pub config: Arc<Config>,
     pub limiter: Arc<Limiter>,
+    /// Set when this server holds many boards (tenants.rs); `None` for a single board.
+    pub board: Option<tenants::BoardContext>,
 }
 
 impl AppState {
@@ -55,6 +60,7 @@ impl AppState {
             db,
             config: Arc::new(config),
             limiter: Arc::new(Limiter::default()),
+            board: None,
         }
     }
 
@@ -63,13 +69,16 @@ impl AppState {
     }
 }
 
+/// Sent with every answer.
+pub(crate) const SAFETY_HEADERS: [(HeaderName, &str); 4] = [
+    (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
+    (header::CACHE_CONTROL, "no-store"),
+    (header::REFERRER_POLICY, "no-referrer"),
+    (header::X_FRAME_OPTIONS, "DENY"),
+];
+
+/// A server with a single board.
 pub fn app(state: AppState) -> Router {
-    let headers: [(HeaderName, &'static str); 4] = [
-        (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
-        (header::CACHE_CONTROL, "no-store"),
-        (header::REFERRER_POLICY, "no-referrer"),
-        (header::X_FRAME_OPTIONS, "DENY"),
-    ];
     // Only the PRFC website gets a CORS answer; any other site gets none.
     let cors = state
         .config
@@ -91,7 +100,22 @@ pub fn app(state: AppState) -> Router {
                 .max_age(std::time::Duration::from_secs(600))
         });
 
-    let mut router = Router::new()
+    let mut router = routes_for(state);
+    if let Some(cors) = cors {
+        router = router.layer(cors);
+    }
+    for (name, value) in SAFETY_HEADERS {
+        router = router.layer(SetResponseHeaderLayer::overriding(
+            name,
+            HeaderValue::from_static(value),
+        ));
+    }
+    router
+}
+
+/// The routes of one board.
+pub(crate) fn routes_for(state: AppState) -> Router {
+    Router::new()
         .route("/health", get(health))
         .route("/setup", post(routes::setup))
         .route("/pair/start", post(routes::pair_start))
@@ -102,19 +126,11 @@ pub fn app(state: AppState) -> Router {
             "/records",
             get(routes::pull_records).post(routes::push_records),
         )
+        .route("/board", get(boards::board_info))
+        .route("/invites", post(boards::make_invite))
         .layer(middleware::from_fn_with_state(state.clone(), general_limit))
         .with_state(state)
-        .layer(DefaultBodyLimit::max(MAX_BODY_BYTES));
-    if let Some(cors) = cors {
-        router = router.layer(cors);
-    }
-    for (name, value) in headers {
-        router = router.layer(SetResponseHeaderLayer::overriding(
-            name,
-            HeaderValue::from_static(value),
-        ));
-    }
-    router
+        .layer(DefaultBodyLimit::max(MAX_BODY_BYTES))
 }
 
 /// A broad per-address limit on every request.
