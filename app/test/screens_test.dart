@@ -19,6 +19,8 @@ import 'package:prfc_app/src/greetings.dart';
 import 'package:prfc_app/src/inbox.dart';
 import 'package:prfc_app/src/life.dart';
 import 'package:prfc_app/src/model.dart';
+import 'package:prfc_app/src/ui/people.dart';
+import 'package:prfc_app/src/pending.dart';
 import 'package:prfc_app/src/phone_health.dart';
 import 'package:prfc_app/src/phone_meter.dart';
 import 'package:prfc_app/src/rust/api/crypto.dart';
@@ -585,6 +587,33 @@ void main() {
     expect(s.pending.reduce((a, b) => a.version > b.version ? a : b).left, 1000000);
     final got = s.latest.singleWhere((e) => e.text == 'Rent help');
     expect((got.kind, got.amount, got.personId), ('received', 500000, 'p-ravi'));
+  });
+
+  testWidgets('needs you first: late money on Finance, People and Pending; a late task on the board', (tester) async {
+    await phoneSize(tester);
+    final s = await board(tester);
+    await s.save(Pending.fresh(area: 'personal', side: 'theirs', title: 'Rent help', amount: 1500000, personId: 'p-ravi', day: '2026-12-01', due: '2026-12-10', now: s.clock(), id: 'late-1'));
+    await s.save(newEntry(area: 'personal', kind: 'task', text: 'Old paperwork', now: s.clock(), id: 'late-2', due: '2026-12-09'));
+    await settle(tester);
+    await tapIt(tester, find.text('Finance').last);
+    expect(find.text('Ravi · Rent help · ₹15,000'), findsOneWidget);
+    await check(tester, '40-on-top-finance');
+    await tapIt(tester, find.text('Ravi · Rent help · ₹15,000'));
+    expect(find.text('Record a payment'), findsOneWidget);
+    Navigator.of(tester.element(find.text('Record a payment'))).pop();
+    await settle(tester);
+    await tapIt(tester, find.text('People').last);
+    await check(tester, '41-on-top-people');
+    await tapIt(tester, find.text('Ravi · Rent help · ₹15,000'));
+    expect(find.byType(PersonPage), findsOneWidget);
+    Navigator.of(tester.element(find.byType(PersonPage))).pop();
+    await settle(tester);
+    await openMenu(tester, 'Tasks board');
+    expect(find.textContaining('Needs you first: '), findsOneWidget);
+    await check(tester, '42-on-top-board');
+    await tapIt(tester, find.text('Show them'));
+    expect(find.text('was due 9 Dec, passed'), findsOneWidget);
+    await check(tester, '43-on-top-board-open');
   });
 
   testWidgets('projects: status tabs, Blocked asks why, and a project opens its own work', (tester) async {

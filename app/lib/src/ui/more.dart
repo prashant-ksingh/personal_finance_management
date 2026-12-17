@@ -8,6 +8,7 @@ import '../board.dart';
 import '../model.dart';
 import '../tasks.dart';
 import 'common.dart';
+import 'on_top.dart';
 import 'home.dart';
 import 'inbox.dart';
 import 'life.dart';
@@ -61,6 +62,7 @@ class _DecisionsPageState extends State<DecisionsPage> {
       kicker: '${live.length} in force or cooling',
       fab: FloatingActionButton.extended(heroTag: 'newdecision', onPressed: () => _newDecision(context, s), icon: const Icon(Icons.add), label: const Text('New decision')),
       children: [
+        OnTopPanel(state: s, tab: 'decisions'),
         Panel(children: [
           Text('A new decision cools for 24 or 48 hours. While it cools you can change or withdraw it; then it binds, and only the evening review can overturn it.',
               style: TextStyle(fontSize: 15, color: p.muted)),
@@ -345,6 +347,7 @@ class _ProjectsPageState extends State<ProjectsPage> {
       kicker: '${active.length} running',
       fab: FloatingActionButton.extended(heroTag: 'newproject', onPressed: () => _newProject(context, s), icon: const Icon(Icons.add), label: const Text('New project')),
       children: [
+        OnTopPanel(state: s, tab: 'projects'),
         if (list.isEmpty) Panel(children: [Text('No projects yet.', style: TextStyle(color: p.muted, fontSize: 15))]),
         if (list.isNotEmpty)
           Padding(

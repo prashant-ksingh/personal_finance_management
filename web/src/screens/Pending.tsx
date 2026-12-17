@@ -16,7 +16,7 @@ interface Props {
   decisions: Decision[]
   /** Uploaded pictures and PDFs; the ones linked here are the proof. */
   files: FileMeta[]
-  find?: { card: string } | null
+  find?: { card: string; open?: boolean } | null
   now: Date
   onSave: (r: BoardRecord) => Promise<void>
   onTasks: () => void
@@ -33,10 +33,10 @@ export function Pending({ items, entries, people, decisions, files, find = null,
   /** Where an item opened from search is listed. */
   const tabFor = () => (closedPending(items).some((p) => p.id === find?.card) ? 'closed' : 'all')
   const [tab, setTab] = useState<Tab>(tabFor)
-  const [openId, setOpenId] = useState('')
+  const [openId, setOpenId] = useState(find?.open ? find.card : '')
   const [adding, setAdding] = useState(false)
   const [msg, setMsg] = useState('')
-  useFound(find, () => { setTab(tabFor()); setOpenId('') })
+  useFound(find, () => { setTab(tabFor()); setOpenId(find?.open ? find.card : '') })
   const open = openPending(items)
   const tasks = pendingTasks(latestVersions(entries))
   const closed = closedPending(items)

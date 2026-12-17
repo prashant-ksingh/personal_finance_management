@@ -9,6 +9,7 @@ import '../board.dart';
 import '../model.dart';
 import '../tasks.dart';
 import 'common.dart';
+import 'on_top.dart';
 import 'search.dart';
 import 'theme.dart';
 
@@ -108,6 +109,9 @@ class _TasksBoardPageState extends State<TasksBoardPage> {
       ),
       body: Column(children: [
         Padding(padding: const EdgeInsets.symmetric(horizontal: 14), child: SearchField(state: s, tab: 'tasks')),
+        // One line until it is opened: the board keeps the screen.
+        if (widget.projectId == null)
+          Flexible(flex: 0, child: ConstrainedBox(constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(context).height * 0.4), child: SingleChildScrollView(padding: const EdgeInsets.symmetric(horizontal: 14), child: OnTopPanel(state: s, tab: 'tasks', few: 0)))),
         Padding(
           padding: const EdgeInsets.fromLTRB(14, 0, 14, 6),
           child: Wrap(spacing: 6, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [

@@ -607,9 +607,22 @@ test('pending: money owed with proof, a part payment reaches Finance, at all thr
     await p.screenshot({ path: `${SHOTS}/${name}-pending-form.png`, fullPage: true });
   }
   await form.getByRole('button', { name: 'Save' }).click();
-  const row = p.getByRole('button', { name: 'Open Deposit for the shop' });
-  await row.click();
+  const row = p.getByRole('button', { name: 'Open Deposit for the shop', exact: true });
+  // Late money stands first on Finance too, and opens its details (D28).
+  await nav.getByRole('button', { name: 'Finance' }).click();
+  const first = p.getByRole('region', { name: 'Needs you first' });
   const d = p.getByRole('dialog', { name: 'Deposit for the shop' });
+  for (const [name, [width, height]] of Object.entries(VIEWPORTS)) {
+    await p.setViewportSize({ width, height });
+    assert.ok(await onTop(first.getByRole('button', { name: /^Open Deposit/ })), `${name}: Needs you first is covered`);
+    assert.deepEqual(await check(`${name} needs you first`, p), []);
+    await p.screenshot({ path: `${SHOTS}/${name}-on-top.png` });
+  }
+  await first.getByRole('button', { name: /^Open Deposit/ }).click();
+  await d.getByText('Agreed on the phone').waitFor();
+  await d.getByRole('button', { name: 'Back' }).click();
+  await d.waitFor({ state: 'hidden' });
+  await row.click();
   await d.getByRole('button', { name: 'Add proof' }).click();
   const up = p.getByRole('dialog', { name: /bills/i });
   await up.getByText('kept as proof').waitFor();

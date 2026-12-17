@@ -28,6 +28,8 @@ export interface BoardDoc extends Doc {
   rows: Row[]
   /** The card to scroll to on its tab. */
   card: string
+  /** Open its details too, not only its place in the list. */
+  open?: boolean
 }
 
 const DECISION_STATUS: Record<Status, string> = { cooling: 'Cooling', binding: 'Binding', withdrawn: 'Withdrawn', overturned: 'Overturned', completed: 'Completed', expired: 'Expired' }

@@ -8,6 +8,7 @@ import '../board.dart';
 import '../model.dart';
 import '../pending.dart';
 import 'common.dart';
+import 'on_top.dart';
 import 'home.dart';
 import 'search.dart';
 import 'tasks_board.dart';
@@ -52,6 +53,7 @@ class _PendingPageState extends State<PendingPage> {
       kicker: 'You owe ${rupees(total.mine)} · owed to you ${rupees(total.theirs)}',
       fab: FloatingActionButton.extended(heroTag: 'newpending', onPressed: () => openSheet(context, PendingForm(state: s)), icon: const Icon(Icons.add), label: const Text('Add')),
       children: [
+        OnTopPanel(state: s, tab: 'pending'),
         Padding(
           padding: const EdgeInsets.only(bottom: 12),
           child: chipRow([for (final t in _tabs.keys) (t, '${_tabs[t]} ${count(t)}')], tab, (v) => setState(() => tab = v)),

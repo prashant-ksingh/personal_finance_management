@@ -9,6 +9,7 @@ import '../board.dart';
 import '../model.dart';
 import 'add.dart';
 import 'common.dart';
+import 'on_top.dart';
 import 'home.dart';
 import 'money.dart';
 import 'search.dart';
@@ -36,6 +37,7 @@ class _PeoplePageState extends State<PeoplePage> {
       children: [
         PageTitle('People', kicker: '${all.length} people', trailing: QuickButton('＋ Person', strong: true, onPressed: () => addPerson(context, s))),
         SearchField(state: s, tab: 'people'),
+        OnTopPanel(state: s, tab: 'people'),
         Wrap(spacing: 8, runSpacing: 8, children: [
           for (final (v, l) in [('all', 'All'), for (final c in personColours.keys) (c, personColours[c]!.label)])
             ChoiceChip(

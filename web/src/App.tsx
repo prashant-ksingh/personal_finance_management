@@ -21,6 +21,7 @@ import { Decisions } from './screens/Decisions'
 import { Home } from './screens/Home'
 import { Money } from './screens/Money'
 import { Pending } from './screens/Pending'
+import { OnTop } from './screens/OnTop'
 import { Projects } from './screens/Projects'
 import { People } from './screens/People'
 import { Health } from './screens/Health'
@@ -33,6 +34,7 @@ import { Tasks } from './screens/Tasks'
 import { Profile } from './screens/Profile'
 import { currentProfile, lookOf, updateProfile, type Profile as ProfileRecord, type Theme } from './profile'
 import { needsYou, type BoardData } from './dashboard'
+import { onTop } from './on-top'
 import { FileViewer, UploadDialog } from './screens/Upload'
 import { AskDialog } from './screens/Ask'
 import { SearchDialog, TabSearch } from './screens/Search'
@@ -512,6 +514,7 @@ export default function App() {
           onSearch={() => setSearching('')}
         >
           <TabSearch key={view} tab={view === 'home' || view === 'reports' || view === 'profile' ? undefined : view} records={records} now={now} onGo={goToRecord} onEverywhere={setSearching}>
+          <OnTop key={view} rows={onTop(view, { ...board, entries: records.filter(isEntry), limits: records.filter(isType<Limit>('limit')), pending }, now)} onGo={(g) => goToRecord({ id: g.card, type: '', title: '', text: '', at: '', when: '', rows: [], open: true, ...g })} />
           {view === 'home' && <Home entries={records.filter(isEntry)} onSave={save} limits={records.filter(isType<Limit>('limit'))} board={board} bylaws={bylaws} name={profile.name} reviewDue={due} onReview={() => setView('reviews')} onGo={goTo} quickSpend={quickSpend} onAsk={() => setAsking(true)} now={now} onAdd={add} />}
           {view === 'profile' && (
             <Profile
