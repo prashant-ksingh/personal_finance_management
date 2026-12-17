@@ -24,7 +24,7 @@ export interface Badges {
   inbox: number
 }
 
-export type QuickAction = 'spend' | 'bills' | 'ask' | 'notices' | 'export'
+export type QuickAction = 'spend' | 'bills' | 'ask' | 'notices' | 'export' | 'add'
 
 interface Props {
   view: View
@@ -100,8 +100,12 @@ export function Shell({ view, onView, now, sync, syncNote, clashNote, onClashSee
         {item('pending', ICON.pending, 'Pending', badges.pending)}
         {item('decisions', ICON.decisions, 'Decisions', badges.decisions)}
         <div className="s-group">Quick actions</div>
-        <button className="s-item" title="Add a spend" onClick={() => { setDrawer(false); onQuick('spend') }}>
+        <button className="s-item" title="Quick add (N)" aria-keyshortcuts="N" onClick={() => { setDrawer(false); onQuick('add') }}>
           <span className="ic" aria-hidden="true">＋</span>
+          <span className="lbl">Quick add</span>
+        </button>
+        <button className="s-item" title="Add a spend" onClick={() => { setDrawer(false); onQuick('spend') }}>
+          <span className="ic" aria-hidden="true">₹</span>
           <span className="lbl">Add a spend</span>
         </button>
         <button className="s-item" title="Upload bills" onClick={() => { setDrawer(false); onQuick('bills') }}>

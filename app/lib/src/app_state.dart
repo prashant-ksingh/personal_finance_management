@@ -10,6 +10,7 @@ import 'package:uuid/uuid.dart';
 import 'autolock.dart';
 import 'board.dart';
 import 'inbox.dart';
+import 'catch_up.dart';
 import 'labels.dart';
 import 'later.dart';
 import 'life.dart';
@@ -241,6 +242,23 @@ class AppState extends ChangeNotifier {
     await settings.write('today_area', a);
   }
 
+  /// When this phone was last used, and when it was opened now; null the first time.
+  DateTime? _looked, _since, _openedAt;
+  DateTime? get since => _since;
+  Set<String> newsRead = {};
+  List<News> get news => _since == null || _openedAt == null ? const [] : catchUp(entries, limits, others, since: _since!, opened: _openedAt!, now: clock());
+  int get newsUnread => news.where((n) => !newsRead.contains(n.key)).length;
+
+  void readNews(Iterable<String> keys) {
+    newsRead = {...newsRead, ...keys};
+    notifyListeners();
+  }
+
+  Future<void> _look() async {
+    _looked = clock();
+    await settings.write('looked', _looked!.toIso8601String());
+  }
+
   /// What is put off on this phone with "Later".
   Later later = {};
 
@@ -329,6 +347,7 @@ class AppState extends ChangeNotifier {
     final kept = await settings.read('today_area');
     todayArea = areas.contains(kept) ? kept! : 'both';
     later = readLater(await settings.read('later'));
+    _looked = DateTime.tryParse(await settings.read('looked') ?? '');
     _phoneId = await settings.read('phone_id') ?? '';
     _link = await store.link();
     paired = (await store.header()) != null && _link != null;
@@ -383,12 +402,17 @@ class AppState extends ChangeNotifier {
       throw StateError("That password doesn't open this board.");
     }
     await _load();
+    _since = _looked;
+    _openedAt = clock();
+    newsRead = {};
+    await _look();
     notifyListeners();
     unawaited(syncNow());
     unawaited(readPhone());
   }
 
   void lock() {
+    if (_vault != null) unawaited(_look());
     _vault?.dispose();
     _vault = null;
     entries = [];
@@ -466,6 +490,7 @@ class AppState extends ChangeNotifier {
   Future<void> save(Object r) async {
     final v = _vault;
     if (v == null) throw StateError('The board is locked.');
+    await _look();
     var (id, version) = switch (r) {
       Entry e => (e.id, e.version),
       Limit l => (l.id, l.version),

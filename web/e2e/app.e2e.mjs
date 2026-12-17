@@ -1776,6 +1776,22 @@ test('dashboard: left menu folds, drawer on tablet, needs-you opens its screen, 
   await exp.getByRole('button', { name: /For an auditor/ }).click();
   await p.waitForFunction(() => document.activeElement?.id === 'export-password');
 
+  // Quick add: N opens it anywhere; a decision goes to its form, a task to the input box.
+  await p.evaluate(() => document.activeElement?.blur());
+  await p.keyboard.press('n');
+  const quick = p.getByRole('dialog', { name: 'Quick add' });
+  for (const [name, [width, height]] of Object.entries(VIEWPORTS)) {
+    await p.setViewportSize({ width, height });
+    assert.deepEqual(await check(`${name} quick add`, p), []);
+    await p.screenshot({ path: `${SHOTS}/${name}-quick-add.png` });
+  }
+  await p.setViewportSize({ width: 1440, height: 900 });
+  await quick.getByRole('button', { name: /Decision/ }).click();
+  await p.waitForFunction(() => !!document.activeElement?.closest('[aria-labelledby="new-decision-title"]'));
+  await menu.getByRole('button', { name: 'Quick add' }).click();
+  await quick.getByRole('button', { name: /Task/ }).click();
+  assert.equal(await p.getByLabel('Type', { exact: true }).inputValue(), 'task');
+
   // Quick action: the input box opens as a spend, focused.
   await menu.getByRole('button', { name: 'Add a spend' }).click();
   assert.equal(await p.getByLabel('Type', { exact: true }).inputValue(), 'spend');

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { isLater, keptLater, putOff } from './later'
-import { ExportFlyout, Notices, type ExportPreset } from './screens/Flyouts'
+import { catchUp, looked } from './catch-up'
+import { CatchUpCard, CatchUpList, ExportFlyout, Notices, QuickAdd, type ExportPreset } from './screens/Flyouts'
 import type { LabelBook } from './labels'
 import { ApiError, boardInfo, completePairing, httpApi, linkStore, makeInvite, pairingQrText, PlainError, SERVER, setupFirstDevice, startPairing, type ServerLink } from './api'
 import { lockMinutes, watchForLock, type LockChoice } from './lock'
@@ -82,7 +83,12 @@ export default function App() {
   const [view, setView] = useState<View>('home')
   /** Bumped by the "Add a spend" quick action: Today opens the input box as a spend. */
   const [quickSpend, setQuickSpend] = useState(0)
-  const [fly, setFly] = useState<'notices' | 'export' | null>(null)
+  const [fly, setFly] = useState<'notices' | 'export' | 'add' | 'news' | null>(null)
+  const [quickKind, setQuickKind] = useState<'spend' | 'task' | 'schedule' | 'note'>('spend')
+  /** The heading of a form to go to, once its page is drawn. */
+  const [jump, setJump] = useState<{ to: string } | null>(null)
+  /** Since when Catch up counts, and what was already opened there. */
+  const [seen, setSeen] = useState<{ since: Date; opened: Date; read: Set<string> } | null>(null)
   const [preset, setPreset] = useState<ExportPreset>()
   const [later, setLater] = useState(() => keptLater.get())
   const [upload, setUpload] = useState<{ mode: Exclude<FileKind, 'photo'>; spendId?: string; pendingId?: string; recordId?: string } | null>(null)
@@ -97,6 +103,17 @@ export default function App() {
   // Plain on purpose, like the server link: whether this browser made the recovery backup.
   const [backupMade, setBackupMade] = useState(() => localStorage.getItem(BACKUP_KEY) === '1')
   const [now, setNow] = useState(() => new Date())
+  if (phase.name === 'open' && !seen) setSeen({ since: looked.get() ?? now, opened: now, read: new Set() })
+  if (phase.name === 'locked' && seen) setSeen(null)
+  useEffect(() => {
+    if (phase.name === 'open') looked.set(new Date())
+  }, [phase.name, now, records])
+  useEffect(() => {
+    if (!jump) return
+    const form = document.querySelector(`[aria-labelledby="${jump.to}"]`)
+    form?.scrollIntoView({ block: 'center' })
+    form?.querySelector<HTMLElement>('input, select, textarea')?.focus()
+  }, [jump])
   // How long the board stays open without use; a setting of this device (Profile, Security).
   const [lockAfter, setLockAfter] = useState<LockChoice>(() => lockMinutes.get())
   const vault = useRef<OpenVault | null>(null)
@@ -185,6 +202,12 @@ export default function App() {
   useEffect(() => {
     if (phase.name !== 'open') return
     const key = (e: KeyboardEvent) => {
+      const typing = e.target instanceof HTMLElement && e.target.closest('input, select, textarea, [contenteditable]')
+      if (e.key.toLowerCase() === 'n' && !e.ctrlKey && !e.metaKey && !e.altKey && !typing && !document.querySelector('dialog[open]')) {
+        e.preventDefault()
+        setFly('add')
+        return
+      }
       if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey || e.key.toLowerCase() !== 'k') return
       e.preventDefault()
       if (!document.querySelector('dialog[open]')) setSearching('')
@@ -498,6 +521,8 @@ export default function App() {
       const topData = { ...board, entries: records.filter(isEntry), limits: records.filter(isType<Limit>('limit')), pending }
       const inbox = records.filter(isType<InboxItem>('inbox'))
       const needs = needsYou(board, now)
+      const news = seen ? catchUp(records, seen.since, seen.opened, now) : []
+      const unread = news.filter((n) => !seen?.read.has(n.key)).length
       const postpone = (key: string, days: number) => {
         const next = putOff(later, key, days, now)
         keptLater.set(next)
@@ -543,6 +568,7 @@ export default function App() {
             if (a === 'bills') return setUpload({ mode: 'bill' })
             if (a === 'ask') return setAsking(true)
             if (a !== 'spend') return setFly(a)
+            setQuickKind('spend')
             setView('home')
             setQuickSpend((n) => n + 1)
           }}
@@ -551,7 +577,7 @@ export default function App() {
           <TabSearch key={view} tab={view === 'home' || view === 'reports' || view === 'profile' ? undefined : view} records={records} now={now} onGo={goToRecord} onEverywhere={setSearching}>
           <OnTop key={view} rows={onTop(view, topData, now)} onGo={openIt} />
           {view !== 'home' && <div className="nums-wrap"><Numbers key={view} rows={numbersFor(view, topData, now)} /></div>}
-          {view === 'home' && <Home later={later} onLater={postpone} numbers={<Numbers rows={numbersFor('home', topData, now)} />} entries={records.filter(isEntry)} onSave={save} limits={records.filter(isType<Limit>('limit'))} board={board} bylaws={bylaws} name={profile.name} reviewDue={due} onReview={() => setView('reviews')} onGo={goTo} onOpen={(tab, card) => openIt({ tab, card })} quickSpend={quickSpend} onAsk={() => setAsking(true)} now={now} onAdd={add} />}
+          {view === 'home' && <Home quickKind={quickKind} catchUp={seen && unread > 0 && <CatchUpCard count={unread} since={seen.since} now={now} onOpen={() => setFly('news')} />} later={later} onLater={postpone} numbers={<Numbers rows={numbersFor('home', topData, now)} />} entries={records.filter(isEntry)} onSave={save} limits={records.filter(isType<Limit>('limit'))} board={board} bylaws={bylaws} name={profile.name} reviewDue={due} onReview={() => setView('reviews')} onGo={goTo} onOpen={(tab, card) => openIt({ tab, card })} quickSpend={quickSpend} onAsk={() => setAsking(true)} now={now} onAdd={add} />}
           {view === 'profile' && (
             <Profile
               profile={profile}
@@ -629,6 +655,27 @@ export default function App() {
           </TabSearch>
           {searching !== null && <SearchDialog records={records} now={now} start={searching} onGo={goToRecord} onClose={() => setSearching(null)} />}
           {fly === 'notices' && <Notices needs={needs} later={later} now={now} onLater={postpone} onClose={() => setFly(null)} onOpen={(n) => { setFly(null); if (n.card) openIt({ tab: n.view, card: n.card }); else goTo(n.view) }} />}
+          {fly === 'add' && (
+            <QuickAdd
+              onClose={() => setFly(null)}
+              onPick={(k) => {
+                setFly(null)
+                if (k === 'spend' || k === 'task' || k === 'schedule' || k === 'note') {
+                  setQuickKind(k)
+                  setView('home')
+                  return setQuickSpend((n) => n + 1)
+                }
+                goTo(k === 'decision' ? 'decisions' : k === 'health' || k === 'pending' ? k : 'people')
+                if (k === 'person') setJump({ to: 'new-person-title' })
+                if (k === 'decision') setJump({ to: 'new-decision-title' })
+                if (k === 'health') setJump({ to: 'log-title' })
+              }}
+            />
+          )}
+          {fly === 'news' && seen && (
+            <CatchUpList news={news} read={seen.read} since={seen.since} now={now} onClose={() => setFly(null)} onAllRead={() => setSeen({ ...seen, read: new Set(news.map((n) => n.key)) })}
+              onOpen={(n) => { setSeen({ ...seen, read: new Set([...seen.read, n.key]) }); setFly(null); if (n.card) openIt({ tab: n.tab, card: n.card }); else goTo(n.tab as View) }} />
+          )}
           {fly === 'export' && <ExportFlyout now={now} onClose={() => setFly(null)} onPick={(p) => { setFly(null); setPreset((old) => ({ ...p, n: (old?.n ?? 0) + 1 })); goTo('reports') }} />}
           <UploadDialog
             mode={upload?.mode ?? 'bill'}

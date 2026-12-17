@@ -168,6 +168,9 @@ Future<void> addPerson(BuildContext context, AppState s) => showModalBottomSheet
       builder: (_) => _PersonSheet(state: s),
     );
 
+Future<void> addPerson(BuildContext context, AppState s) =>
+    showModalBottomSheet<void>(context: context, isScrollControlled: true, useSafeArea: true, builder: (_) => _PersonSheet(state: s));
+
 class _PersonSheet extends StatefulWidget {
   const _PersonSheet({required this.state});
   final AppState state;

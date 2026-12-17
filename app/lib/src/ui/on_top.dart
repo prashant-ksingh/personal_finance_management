@@ -24,9 +24,9 @@ VoidCallback? openRow(BuildContext context, AppState s, TopRow r, [String tab = 
         },
       'decisions' when tab != 'decisions' => () => openPage(context, s, (x) => DecisionsPage(state: x)),
       'health' => () => openPage(context, s, (x) => HealthPage(state: x)),
-      'reviews' => () {
+      'reviews' || 'money' when tab != r.tab => () {
           Navigator.of(context).popUntil((route) => route.isFirst);
-          HomeShell.show(AppTab.reviews);
+          HomeShell.show(r.tab == 'money' ? AppTab.money : AppTab.reviews);
         },
       _ => null,
     };

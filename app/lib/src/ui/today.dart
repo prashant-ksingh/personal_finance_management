@@ -13,6 +13,7 @@ import '../tasks.dart';
 import 'add.dart';
 import 'common.dart';
 import 'home.dart';
+import 'notices.dart';
 import 'numbers.dart';
 import 'on_top.dart';
 import 'people.dart';
@@ -67,6 +68,7 @@ class TodayPage extends StatelessWidget {
             QuickButton('☑ Board', onPressed: () => openPage(context, s, (x) => TasksBoardPage(state: x))),
           ]),
           const SizedBox(height: 12),
+          CatchUpCard(state: s),
           _NextUp(state: s, next: upcoming.isNotEmpty ? upcoming.first : null, task: tasks.where((e) => taskStatus(e) != 'done').firstOrNull),
           OnTopPanel(state: s, tab: 'home'),
           Panel(children: [

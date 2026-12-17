@@ -1,7 +1,9 @@
+import type { News } from '../catch-up'
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import type { NeedItem } from '../dashboard'
 import { isLater, LATER_CHOICES, type Later } from '../later'
 import { exportRanges } from '../export'
+import { localDay } from '../records'
 
 export type ExportFormat = 'json' | 'md' | 'csv'
 /** What the Export panel hands to the export form. */
@@ -95,3 +97,62 @@ export function ExportFlyout({ now, onPick, onClose }: { now: Date; onPick: (p: 
     </Flyout>
   )
 }
+
+const sinceWords = (d: Date, now: Date) => {
+  const time = d.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', hour12: false })
+  return localDay(d) === localDay(now) ? `today at ${time}` : `${d.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })} at ${time}`
+}
+
+/** On top of Today: how much changed since this device was last used. */
+export const CatchUpCard = ({ count, since, now, onOpen }: { count: number; since: Date; now: Date; onOpen: () => void }) => (
+  <button type="button" className="card catch" onClick={onOpen}>
+    <span className="stat">{count}</span>
+    <span><b>Catch up</b><span className="muted">{count === 1 ? 'One thing' : `${count} things`} changed since {sinceWords(since, now)}</span></span>
+    <span aria-hidden="true">›</span>
+  </button>
+)
+
+export function CatchUpList({ news, read, since, now, onOpen, onAllRead, onClose }: { news: News[]; read: ReadonlySet<string>; since: Date; now: Date; onOpen: (n: News) => void; onAllRead: () => void; onClose: () => void }) {
+  const [all, setAll] = useState(false)
+  const unread = news.filter((n) => !read.has(n.key))
+  const shown = all ? news : unread
+  return (
+    <Flyout title="Catch up" onClose={onClose}>
+      <p className="muted">Since {sinceWords(since, now)}</p>
+      <div className="chips" role="group" aria-label="Show">
+        <button type="button" className={`chip ${all ? '' : 'primary'}`} aria-pressed={!all} onClick={() => setAll(false)}>Unread {unread.length}</button>
+        <button type="button" className={`chip ${all ? 'primary' : ''}`} aria-pressed={all} onClick={() => setAll(true)}>All {news.length}</button>
+      </div>
+      {!shown.length && <p className="muted">You have seen everything.</p>}
+      <ul className="notes">
+        {shown.map((n) => <li key={n.key}><button type="button" className="note" onClick={() => onOpen(n)}><b>{n.title}</b><span className="muted">{n.sub}</span></button></li>)}
+      </ul>
+      {unread.length > 0 && <button type="button" className="ghost" onClick={onAllRead}>Mark all read</button>}
+    </Flyout>
+  )
+}
+
+// ------------------------------------------------------------------ quick add
+
+export type QuickKind = 'spend' | 'task' | 'schedule' | 'note' | 'received' | 'person' | 'decision' | 'health' | 'pending'
+const QUICK: [QuickKind, string, string, string][] = [
+  ['spend', '₹', 'Spend', 'What you paid, and if it was needed'],
+  ['received', '⇩', 'Got money', 'On the page of the person who gave it'],
+  ['task', '☑', 'Task', 'Something to do'],
+  ['schedule', '◷', 'Schedule', 'Something at a set time today'],
+  ['note', '✎', 'Note', 'A thought, kept in the diary'],
+  ['pending', '⧗', 'Pending', 'Money owed or a promise, either way'],
+  ['person', '☺', 'Person', 'Someone to keep in touch with'],
+  ['decision', '§', 'Decision', 'It cools first, then it binds'],
+  ['health', '♥', 'Health', 'Water, steps, sleep, weight, mood'],
+]
+export const QuickAdd = ({ onPick, onClose }: { onPick: (k: QuickKind) => void; onClose: () => void }) => (
+  <Flyout title="Quick add" onClose={onClose}>
+    <ul className="notes quick">
+      {QUICK.map(([k, icon, label, hint]) => (
+        <li key={k}><button type="button" className="note" onClick={() => onPick(k)}><b><span aria-hidden="true">{icon}</span> {label}</b><span className="muted">{hint}</span></button></li>
+      ))}
+    </ul>
+    <p className="muted">Press N on any page to open this.</p>
+  </Flyout>
+)

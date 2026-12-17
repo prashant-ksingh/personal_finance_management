@@ -54,6 +54,10 @@ interface Props {
   onLater?: (key: string, days: number) => void
   /** Changes when "Add a spend" is chosen from the menu: the input box opens as a spend. */
   quickSpend?: number
+  /** What the input box opens as. */
+  quickKind?: Exclude<Kind, 'budget' | 'received'>
+  /** Shown above everything, when something changed elsewhere. */
+  catchUp?: ReactNode
   /** Opens "Ask the board". */
   onAsk?: () => void
   now: Date
@@ -64,7 +68,7 @@ interface Props {
 
 const EMPTY: BoardData = { people: [], contacts: [], projects: [], decisions: [], reviews: [], health: [], healthTargets: [] }
 
-export function Home({ entries, limits, board = EMPTY, bylaws = [], name = '', reviewDue = false, numbers, later = {}, onLater, onReview, onGo, onOpen, quickSpend = 0, onAsk, now, onAdd, onSave }: Props) {
+export function Home({ entries, limits, board = EMPTY, bylaws = [], name = '', reviewDue = false, numbers, later = {}, onLater, onReview, onGo, onOpen, quickSpend = 0, quickKind = 'spend', catchUp, onAsk, now, onAdd, onSave }: Props) {
   const day = localDay(now)
   const month = day.slice(0, 7)
   const [area, setArea] = useState(() => todayArea.get())
@@ -99,8 +103,9 @@ export function Home({ entries, limits, board = EMPTY, bylaws = [], name = '', r
         </div>
       </div>
 
+      {catchUp}
       {numbers}
-      <Composer startArea={area} quickSpend={quickSpend} onAdd={onAdd} check={(s) => overLimits(entries, limits, month, s)} />
+      <Composer startArea={area} quickSpend={quickSpend} quickKind={quickKind} onAdd={onAdd} check={(s) => overLimits(entries, limits, month, s)} />
 
       <section className="bento" aria-label="Board at a glance">
         <ReviewCard reviewDue={reviewDue} onReview={onReview} reviews={board.reviews} bylaws={bylaws} now={now} />
@@ -411,9 +416,9 @@ function Money({ money, onSetBudget }: { money: ReturnType<typeof moneyLeft>; on
 }
 
 /** One input box; area, type, time and amount switch inside it, like choosing a model in a chat box. */
-function Composer({ startArea, quickSpend, onAdd, check }: { startArea: Area; quickSpend: number; onAdd: (e: NewEntry) => Promise<void>; check: (s: { category: Category; amount: number }) => string[] }) {
+function Composer({ startArea, quickSpend, quickKind, onAdd, check }: { startArea: Area; quickSpend: number; quickKind: NonNullable<Props['quickKind']>; onAdd: (e: NewEntry) => Promise<void>; check: (s: { category: Category; amount: number }) => string[] }) {
   const [area, setArea] = useState<Area>(startArea)
-  const [kind, setKind] = useState<Exclude<Kind, 'budget'>>(quickSpend ? 'spend' : 'note')
+  const [kind, setKind] = useState<Exclude<Kind, 'budget'>>(quickSpend ? quickKind : 'note')
   const [text, setText] = useState('')
   const [time, setTime] = useState('')
   const [amount, setAmount] = useState('')
@@ -433,11 +438,11 @@ function Composer({ startArea, quickSpend, onAdd, check }: { startArea: Area; qu
     setArea(startArea)
   }
 
-  // A new quick action switches the box to a spend (during render, as React recommends), then focuses it.
+  // A new quick action switches the box to its kind (during render, as React recommends), then focuses it.
   const [seen, setSeen] = useState(quickSpend)
   if (quickSpend !== seen) {
     setSeen(quickSpend)
-    setKind('spend')
+    setKind(quickKind)
   }
   useEffect(() => {
     if (!quickSpend) return

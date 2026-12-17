@@ -3391,3 +3391,11 @@ details.papers > summary { cursor: pointer; min-height: 44px; display: flex; ali
 label.check.stx input { display: inline-block; width: auto; flex: none; margin: 0; }
 .spends .open-row small { font-size: 0.875rem; }
 :is(.tcard, .wrow) .open-row:hover { color: var(--primary); text-decoration: underline; }
+
+/* Catch up and quick add (2026-12-17). */
+.catch { font: inherit; color: var(--text); text-align: left; cursor: pointer; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 1rem; align-items: center; }
+.catch b, .catch .muted { display: block; }
+.catch:hover { border-color: var(--primary); }
+.quick { gap: 0.25rem; }
+.quick li { padding: 0; }
+.quick .note { padding: 0.5rem 0.75rem; width: 100%; }

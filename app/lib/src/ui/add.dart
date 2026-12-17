@@ -10,6 +10,10 @@ import '../model.dart';
 import '../smart.dart';
 import '../tasks.dart';
 import 'common.dart';
+import 'home.dart';
+import 'more.dart';
+import 'pending.dart';
+import 'people.dart';
 import 'theme.dart';
 
 Future<void> openAdd(BuildContext context, AppState s, {String? kind, String? personId, String? area, bool tomorrow = false}) {
@@ -207,6 +211,21 @@ class _AddSheetState extends State<AddSheet> {
             kind = v;
             kindChosen = true;
           }),
+          if (text.text.isEmpty && widget.kind == null && !kindChosen) ...[
+            _label('OR ADD'),
+            Wrap(spacing: 8, runSpacing: 8, children: [
+              for (final (label, open) in <(String, void Function(BuildContext, AppState))>[
+                ('☺ Person', addPerson),
+                ('§ Decision', newDecision),
+                ('⧗ Pending', (c, s) => openSheet(c, PendingForm(state: s))),
+                ('♥ Health', (c, s) => openPage(c, s, (x) => HealthPage(state: x))),
+              ])
+                QuickButton(label, onPressed: () {
+                  final nav = Navigator.of(context)..pop();
+                  open(nav.context, widget.state);
+                }),
+            ]),
+          ],
           if (kind == 'spend' || kind == 'received') ...[
             const SizedBox(height: 12),
             Field(amount, 'Amount (₹)', number: true),
