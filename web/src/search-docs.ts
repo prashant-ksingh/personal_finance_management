@@ -117,6 +117,7 @@ export function searchDocs(records: BoardRecord[], now: Date): BoardDoc[] {
           ...(e.important ? say('Marked', 'Important') : []),
           ...say('Over a limit because', e.overReason),
           ...say('Reason', e.why),
+          ...say('Comment', e.notes),
           ...show('Paid by', e.method && METHOD_LABEL[e.method]),
           ...area,
         ],

@@ -778,6 +778,25 @@ void main() {
     await check(tester, '66-view-picked');
   });
 
+  testWidgets('income: a salary with a comment and nobody named, then opened', (tester) async {
+    await phoneSize(tester);
+    final s = await board(tester);
+    await tapIt(tester, find.text('Finance').last);
+    await tester.scrollUntilVisible(find.text('＋ Income'), 200, scrollable: find.byType(Scrollable).first);
+    await tapIt(tester, find.text('＋ Income'));
+    await tapIt(tester, find.widgetWithText(ChoiceChip, 'Salary'));
+    await tester.enterText(find.widgetWithText(TextField, 'Amount (₹)'), '50,000');
+    await tester.enterText(find.widgetWithText(TextField, 'Comment (optional)'), 'With the bonus');
+    await check(tester, '67-income');
+    await tapIt(tester, find.widgetWithText(FilledButton, 'Save'));
+    final e = s.latest.firstWhere((x) => x.text == 'Salary');
+    expect((e.kind, e.amount, e.personId, e.notes), ('received', 5000000, null, 'With the bonus'));
+    await tester.scrollUntilVisible(find.textContaining('With the bonus'), 300, scrollable: find.byType(Scrollable).first);
+    await tapIt(tester, find.textContaining('With the bonus'));
+    expect(find.text('Comment'), findsOneWidget);
+    await check(tester, '68-income-open');
+  });
+
   testWidgets('finance by period: a day, a month before, and the tracker on Today', (tester) async {
     await phoneSize(tester);
     final s = await board(tester);

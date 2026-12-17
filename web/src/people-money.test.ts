@@ -36,8 +36,11 @@ describe('money with a person', () => {
     const back = decodeEntry(encodeEntry(list[1]), 'r1', 1)
     expect(back).toMatchObject({ kind: 'received', personId: 'p-ravi', amount: 90000 })
   })
-  test('money received needs an amount and a person', () => {
-    expect(() => newEntry({ area: 'personal', kind: 'received', text: 'x', amount: 100 }, now, 'x')).toThrow()
+  test('money received needs an amount; a person only when there is one (D36)', () => {
+    const salary = newEntry({ area: 'personal', kind: 'received', text: 'Salary', amount: 100, notes: ' December ' }, now, 'x')
+    expect(salary).toMatchObject({ text: 'Salary', amount: 100, notes: 'December' })
+    expect(decodeEntry(encodeEntry(salary), 'x', 1)).toEqual(salary)
+    expect(() => newEntry({ area: 'personal', kind: 'received', text: 'Salary', amount: 0 }, now, 'x')).toThrow()
     expect(() => newEntry({ area: 'personal', kind: 'received', text: 'x', personId: 'p' }, now, 'x')).toThrow()
   })
   test('a person is only named on money', () => {

@@ -110,6 +110,7 @@ List<BoardDoc> searchDocs(Iterable<Entry> entries, Iterable<Limit> limits, Itera
           if (e.important == true) ..._say('Marked', 'Important'),
           ..._say('Over a limit because', e.overReason),
           ..._say('Reason', e.why),
+          ..._say('Comment', e.notes),
           ..._show('Paid by', methodLabel[e.method]),
           ...area,
         ], amount: e.amount);

@@ -109,10 +109,12 @@ export function buildTables(records: BoardRecord[], o: ExportOptions, now: Date)
       latest(of<Sticky>(records, 'sticky')).filter((s) => inRange(localDay(new Date(s.created))) && inCols(s.area)).map((s) => [localDay(new Date(s.created)), s.area, s.text, s.down ? 'Taken down' : 'Up']))
 
   if (want('money')) {
-    add('money', 'Money spent', ['Day', 'Column', 'What', 'Category', 'Necessary', 'Important', 'Amount (₹)', 'Over-limit reason', 'Paid by', 'Reason'],
+    add('money', 'Money spent', ['Day', 'Column', 'What', 'Category', 'Necessary', 'Important', 'Amount (₹)', 'Over-limit reason', 'Paid by', 'Reason', 'Comment'],
       entries.filter((e) => e.kind === 'spend').sort(byDay).map((e) => [
-        e.day, e.area, e.text, e.category ? CATEGORY_LABEL[e.category] : '', yesNo(e.necessary), e.important ? 'Yes' : '', rupees(e.amount ?? 0), e.overReason ?? '', e.method ? METHOD_LABEL[e.method] : '', e.why ?? '',
+        e.day, e.area, e.text, e.category ? CATEGORY_LABEL[e.category] : '', yesNo(e.necessary), e.important ? 'Yes' : '', rupees(e.amount ?? 0), e.overReason ?? '', e.method ? METHOD_LABEL[e.method] : '', e.why ?? '', e.notes ?? '',
       ]))
+    add('income', 'Money got', ['Day', 'Column', 'What', 'Amount (₹)', 'From', 'Paid by', 'Reason', 'Comment'],
+      entries.filter((e) => e.kind === 'received').sort(byDay).map((e) => [e.day, e.area, e.text, rupees(e.amount ?? 0), nameOf(e.personId), e.method ? METHOD_LABEL[e.method] : '', e.why ?? '', e.notes ?? '']))
     add('budgets', 'Budgets and limits', ['Set on', 'For', 'Amount (₹)'], [
       ...entries.filter((e) => e.kind === 'budget').map((e) => [e.day, 'Monthly budget', rupees(e.amount ?? 0)]),
       ...of<Limit>(records, 'limit').filter((l) => inRange(l.created.slice(0, 10))).map((l) => [l.created.slice(0, 10), `${CATEGORY_LABEL[l.category]} limit`, rupees(l.amount)]),

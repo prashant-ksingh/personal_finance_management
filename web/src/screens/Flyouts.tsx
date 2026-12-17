@@ -137,7 +137,7 @@ export function CatchUpList({ news, read, since, now, onOpen, onAllRead, onClose
 export type QuickKind = 'spend' | 'task' | 'schedule' | 'note' | 'received' | 'person' | 'decision' | 'health' | 'pending'
 const QUICK: [QuickKind, string, string, string][] = [
   ['spend', '₹', 'Spend', 'What you paid, and if it was needed'],
-  ['received', '⇩', 'Got money', 'On the page of the person who gave it'],
+  ['received', '⇩', 'Got money', 'Salary, interest, or from someone'],
   ['task', '☑', 'Task', 'Something to do'],
   ['schedule', '◷', 'Schedule', 'Something at a set time today'],
   ['note', '✎', 'Note', 'A thought, kept in the diary'],

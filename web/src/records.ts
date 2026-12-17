@@ -21,6 +21,9 @@ export const KIND_LABEL: Record<Kind, string> = {
   received: 'Got money',
 };
 
+/** What income mostly is; a tap writes it (owner 2026-12-17, D36). Anything else can be typed. */
+export const INCOMES = ['Salary', 'Interest', 'Rent', 'Gift', 'Refund'] as const;
+
 /** Where a task stands, like a work board: Backlog → Todo → In progress → Done (or Cancelled).
  *  Blocked always says what is blocking it (owner 2026-12-17, D21). */
 export const TASK_STATUSES = ['backlog', 'todo', 'progress', 'blocked', 'done', 'cancelled'] as const;
@@ -97,7 +100,7 @@ export interface Entry {
 }
 
 export type NewEntry = Pick<Entry, 'area' | 'kind' | 'text'> &
-  Partial<Pick<Entry, 'day' | 'time' | 'amount' | 'category' | 'necessary' | 'important' | 'overReason' | 'status' | 'priority' | 'due' | 'label' | 'personId' | 'blockedReason' | 'projectId'>>;
+  Partial<Pick<Entry, 'day' | 'time' | 'amount' | 'category' | 'necessary' | 'important' | 'overReason' | 'status' | 'priority' | 'due' | 'label' | 'personId' | 'blockedReason' | 'projectId' | 'notes'>>;
 
 export const MAX_TEXT = 2000;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -135,11 +138,16 @@ export function newEntry(fields: NewEntry, now: Date, id: string): Entry {
     if (!fields.personId || fields.personId.length > 100) throw new Error('Pick a person.');
     e.personId = fields.personId;
   }
-  if (fields.kind === 'received' && (!e.personId || !(e.amount && e.amount > 0))) throw new Error('Money received needs an amount and a person.');
+  if (fields.notes?.trim()) {
+    const n = fields.notes.trim();
+    if (n.length > MAX_TEXT) throw new Error(`Keep the comment under ${MAX_TEXT} characters.`);
+    e.notes = n;
+  }
+  if (fields.kind === 'received' && !(e.amount && e.amount > 0)) throw new Error('Money received needs an amount.');
   return e;
 }
 
-/** What can be put right on a spend or money received; '' clears the person, the reason or how it was paid. */
+/** What can be put right on a spend or money received; '' clears the person, the reason, the comment or how it was paid. */
 export interface MoneyPatch {
   text?: string;
   amount?: number;
@@ -150,6 +158,7 @@ export interface MoneyPatch {
   method?: Method | '';
   personId?: string;
   why?: string;
+  notes?: string;
 }
 
 /** The next version of a spend or money received. The old version stays in the history. */
@@ -181,7 +190,11 @@ export function editMoney(e: Entry, patch: MoneyPatch, now: Date): Entry {
     if (w.length > MAX_WHY) throw new Error(`Keep the reason under ${MAX_WHY} characters.`);
     if (w) next.why = w; else delete next.why;
   }
-  if (next.kind === 'received' && !next.personId) throw new Error('Money received needs a person.');
+  if (patch.notes !== undefined) {
+    const n = patch.notes.trim();
+    if (n.length > MAX_TEXT) throw new Error(`Keep the comment under ${MAX_TEXT} characters.`);
+    if (n) next.notes = n; else delete next.notes;
+  }
   return next;
 }
 

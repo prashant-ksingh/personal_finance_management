@@ -888,6 +888,46 @@ test("start and colours: what's new, the setup list, an accent with a background
   await ctx.close();
 });
 
+test('income: a salary without a person, with a comment, from Quick add; counted, opened and changed, at all three sizes', async () => {
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  await ctx.clock.install({ time: new Date('2026-12-17T10:00:00') });
+  const p = await freshBoard(ctx);
+  await p.evaluate(() => document.activeElement?.blur());
+  await p.keyboard.press('n');
+  await p.getByRole('dialog', { name: 'Quick add' }).getByRole('button', { name: /Got money/ }).click();
+  const form = p.getByRole('form', { name: 'Add to the board' });
+  await form.getByRole('button', { name: 'Add', exact: true }).click();
+  await form.getByText('Write what it was, like Salary.').waitFor();
+  await form.getByRole('button', { name: 'Salary' }).click();
+  await form.getByLabel('Amount (₹)').fill('50000');
+  await form.getByLabel('Comment').fill('December, with the bonus');
+  for (const [name, [width, height]] of Object.entries(VIEWPORTS)) {
+    await p.setViewportSize({ width, height });
+    await form.scrollIntoViewIfNeeded();
+    assert.deepEqual(await check(`${name} income form`, p), []);
+    await p.screenshot({ path: `${SHOTS}/${name}-income-form.png` });
+  }
+  await p.setViewportSize({ width: 1440, height: 900 });
+  await form.getByRole('button', { name: 'Add', exact: true }).click();
+  await p.getByRole('article', { name: 'Income and expense' }).getByText('₹50,000 left over').waitFor();
+  await p.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Finance' }).click();
+  const list = p.getByRole('region', { name: 'Money got this month' });
+  await list.getByText('December, with the bonus').waitFor();
+  await list.getByRole('button', { name: 'Open Salary' }).click();
+  const detail = p.getByRole('dialog', { name: 'Salary' });
+  await detail.getByText('Nobody').waitFor();
+  await detail.getByRole('button', { name: 'Edit' }).click();
+  await detail.getByLabel('Comment').fill('December only');
+  for (const [name, [width, height]] of Object.entries(VIEWPORTS)) {
+    await p.setViewportSize({ width, height });
+    assert.deepEqual(await check(`${name} income edit`, p), []);
+    await p.screenshot({ path: `${SHOTS}/${name}-income-edit.png` });
+  }
+  await detail.getByRole('button', { name: 'Save' }).click();
+  await detail.getByText('December only').waitFor();
+  await ctx.close();
+});
+
 test('charts: a tile opens the large chart, a bar says what happened, a line opens the spend', async () => {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   await ctx.clock.install({ time: new Date('2026-12-17T10:00:00') });
@@ -1642,7 +1682,7 @@ test('export: every file is locked and the board asks first; CSV zip with names 
     'print(z.read("money.csv").decode("utf-8-sig"))',
   ].join('\n'), zipPath], { encoding: 'utf8' });
   assert.match(out, /^None\r?\n/, 'every CRC is right');
-  assert.match(out, /diary\.csv,stickies\.csv,money\.csv,budgets\.csv/);
+  assert.match(out, /diary\.csv,stickies\.csv,money\.csv,income\.csv,budgets\.csv/);
   assert.match(out, /Called Person A about the loan/);
   assert.doesNotMatch(out, /Ravi/);
   assert.match(out, /'=1\+1 tea/, 'formulas are defused');

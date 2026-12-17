@@ -88,7 +88,7 @@ export default function App() {
   /** Bumped by the "Add a spend" quick action: Today opens the input box as a spend. */
   const [quickSpend, setQuickSpend] = useState(0)
   const [fly, setFly] = useState<'notices' | 'export' | 'add' | 'news' | null>(null)
-  const [quickKind, setQuickKind] = useState<'spend' | 'task' | 'schedule' | 'note'>('spend')
+  const [quickKind, setQuickKind] = useState<'spend' | 'received' | 'task' | 'schedule' | 'note'>('spend')
   /** The heading of a form to go to, once its page is drawn. */
   const [jump, setJump] = useState<{ to: string } | null>(null)
   /** Since when Catch up counts, and what was already opened there. */
@@ -671,7 +671,7 @@ export default function App() {
               onClose={() => setFly(null)}
               onPick={(k) => {
                 setFly(null)
-                if (k === 'spend' || k === 'task' || k === 'schedule' || k === 'note') {
+                if (k === 'spend' || k === 'received' || k === 'task' || k === 'schedule' || k === 'note') {
                   setQuickKind(k)
                   setView('home')
                   return setQuickSpend((n) => n + 1)

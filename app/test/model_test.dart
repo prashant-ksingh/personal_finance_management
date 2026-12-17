@@ -130,8 +130,13 @@ void main() {
       expect(overPersonLimit(p, list, '2026-12', 100000), 50000);
       expect(overPersonLimit(ravi, list, '2026-12', 9999999), 0);
     });
-    test('received needs amount and person; a person only on money', () {
-      expect(() => newEntry(area: 'personal', kind: 'received', text: 'x', now: now, id: 'x', amount: 100), throwsArgumentError);
+    test('received needs an amount, nobody named is fine (D36); a comment stays through an edit; a person only on money', () {
+      final salary = newEntry(area: 'personal', kind: 'received', text: 'Salary', now: now, id: 'x', amount: 100, notes: ' December ');
+      expect((salary.personId, salary.notes), (null, 'December'));
+      expect(Entry.valid(salary.toJson()), isTrue);
+      expect(salary.editMoney(now, amount: 200).notes, 'December');
+      expect(salary.editMoney(now, notes: '').notes, isNull);
+      expect(() => newEntry(area: 'personal', kind: 'received', text: 'Salary', now: now, id: 'x'), throwsArgumentError);
       expect(() => newEntry(area: 'personal', kind: 'note', text: 'x', now: now, id: 'x', personId: 'p'), throwsArgumentError);
     });
     test('a person written by the website is read; a bad colour is refused', () {

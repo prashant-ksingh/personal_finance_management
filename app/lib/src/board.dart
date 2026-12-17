@@ -20,6 +20,8 @@ bool inView(String view, String area) => view == 'both' || area == 'both' || are
 
 /// Kinds written from the phone. `budget` is set on the website; `received` is money got from a person.
 const kinds = ['note', 'task', 'schedule', 'spend'];
+/// What income mostly is; a tap writes it (owner 2026-12-17, D36).
+const incomes = ['Salary', 'Interest', 'Rent', 'Gift', 'Refund'];
 const kindLabel = {'note': 'Note', 'task': 'Task', 'schedule': 'Schedule', 'spend': 'Spend', 'budget': 'Budget', 'received': 'Got money'};
 
 /// Tasks as a work board (web/src/records.ts).
@@ -159,16 +161,16 @@ class Entry {
 
   /// The next version of a spend or money received with something put right; '' clears the person,
   /// the reason or how it was paid. The old version stays in the history.
-  Entry editMoney(DateTime now, {String? text, int? amount, String? day, String? area, String? category, bool? necessary, String? method, String? personId, String? why}) {
+  Entry editMoney(DateTime now, {String? text, int? amount, String? day, String? area, String? category, bool? necessary, String? method, String? personId, String? why, String? notes}) {
     if (kind != 'spend' && kind != 'received') throw ArgumentError('Only a spend or money received can be changed here.');
-    final t = text?.trim(), w = why?.trim();
+    final t = text?.trim(), w = why?.trim(), n = notes?.trim();
+    if (n != null && n.length > maxText) throw ArgumentError('Keep the comment under $maxText letters.');
     if (t != null && t.length > maxText) throw ArgumentError('Keep it under $maxText letters.');
     if (amount != null && amount <= 0) throw ArgumentError('The amount must be more than zero.');
     if (day != null && !_day.hasMatch(day)) throw ArgumentError('Pick the day.');
     if (w != null && w.length > maxWhy) throw ArgumentError('Keep the reason under $maxWhy letters.');
     String? put(String? next, String? old) => next == null ? old : (next.isEmpty ? null : next);
     final who = put(personId, this.personId);
-    if (kind == 'received' && who == null) throw ArgumentError('Money received needs a person.');
     return Entry(
       id: id,
       version: version + 1,
@@ -184,6 +186,7 @@ class Entry {
       overReason: overReason,
       personId: who,
       why: put(w, this.why),
+      notes: put(n, this.notes),
       method: put(method, this.method),
     );
   }
@@ -378,6 +381,7 @@ Entry newEntry({
   String? personId,
   String? blockedReason,
   String? projectId,
+  String? notes,
 }) {
   final t = text.trim();
   if (!areas.contains(area)) throw ArgumentError('Pick an area.');
@@ -398,9 +402,9 @@ Entry newEntry({
     if (kind != 'spend' && kind != 'received') throw ArgumentError('A person is named only on money.');
     if (personId.isEmpty || personId.length > 100) throw ArgumentError('Pick a person.');
   }
-  if (kind == 'received' && (personId == null || amount == null || amount <= 0)) {
-    throw ArgumentError('Money received needs an amount and a person.');
-  }
+  if (kind == 'received' && (amount == null || amount <= 0)) throw ArgumentError('Money received needs an amount.');
+  final said = notes?.trim() ?? '';
+  if (said.length > maxText) throw ArgumentError('Keep the comment under $maxText letters.');
   if (t.length > maxText) throw ArgumentError('Keep it under $maxText letters.');
   if (day != null && !_day.hasMatch(day)) throw ArgumentError('A day is YYYY-MM-DD.');
   if (kind == 'schedule' && (time == null || !_time.hasMatch(time))) throw ArgumentError('Pick a time.');
@@ -428,6 +432,7 @@ Entry newEntry({
     personId: personId,
     blockedReason: status == 'blocked' ? blocked : null,
     projectId: projectId,
+    notes: said.isEmpty ? null : said,
   );
 }
 

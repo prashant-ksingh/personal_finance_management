@@ -39,8 +39,15 @@ describe('what goes in', () => {
 
   test('money is in rupees with its answers', () => {
     const m = table('money')!
-    expect(m.columns).toEqual(['Day', 'Column', 'What', 'Category', 'Necessary', 'Important', 'Amount (₹)', 'Over-limit reason', 'Paid by', 'Reason'])
-    expect(m.rows[0]).toEqual(['2026-12-16', 'both', 'Dinner with Ravindra', 'Food', 'No', '', '1250.50', '', '', ''])
+    expect(m.columns).toEqual(['Day', 'Column', 'What', 'Category', 'Necessary', 'Important', 'Amount (₹)', 'Over-limit reason', 'Paid by', 'Reason', 'Comment'])
+    expect(m.rows[0]).toEqual(['2026-12-16', 'both', 'Dinner with Ravindra', 'Food', 'No', '', '1250.50', '', '', '', ''])
+  })
+
+  test('money got has its own table, with the comment; nobody named is empty', () => {
+    const salary = newEntry({ area: 'personal', kind: 'received', text: 'Salary', amount: 5000000, notes: 'With the bonus', day: '2026-12-16' }, T, 'sal')
+    const t = buildTables([...records, salary], opts({ sections: ['money'] }), T).find((x) => x.name === 'income')!
+    expect(t.columns).toEqual(['Day', 'Column', 'What', 'Amount (₹)', 'From', 'Paid by', 'Reason', 'Comment'])
+    expect(t.rows).toEqual([['2026-12-16', 'personal', 'Salary', '50000.00', '', '', '', 'With the bonus']])
   })
 })
 

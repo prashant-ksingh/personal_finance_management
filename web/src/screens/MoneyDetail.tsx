@@ -3,7 +3,7 @@ import { AREA_SHORT, AREA_VIEWS } from '../area'
 import type { BoardRecord } from '../decisions'
 import type { FileMeta } from '../files'
 import type { Person } from '../people'
-import { CATEGORIES, CATEGORY_LABEL, editMoney, formatRupees, MAX_WHY, METHOD_LABEL, METHODS, parseRupees, type Area, type Category, type Entry, type Method } from '../records'
+import { CATEGORIES, CATEGORY_LABEL, editMoney, formatRupees, MAX_TEXT, MAX_WHY, METHOD_LABEL, METHODS, parseRupees, type Area, type Category, type Entry, type Method } from '../records'
 import { ConfirmDialog } from './Confirm'
 
 const dayWords = (day: string) => new Date(`${day}T12:00:00`).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })
@@ -29,6 +29,7 @@ export function MoneyDetail({ entry, people, bills, onSave, onClose, onShow, onA
     ['Paid by', entry.method ? METHOD_LABEL[entry.method] : 'Not written'],
     ['Person', person?.name ?? 'Nobody'],
     ['Reason', entry.why ?? 'Not written'],
+    ['Comment', entry.notes ?? 'Not written'],
     ...(got ? [] : ([['Needed?', entry.necessary === undefined ? 'Not answered' : entry.necessary ? 'Yes' : 'No']] as [string, string][])),
     ...(entry.overReason ? ([['Over a limit because', entry.overReason]] as [string, string][]) : []),
   ]
@@ -81,6 +82,7 @@ function EditForm({ entry, people, onSave, onDone }: { entry: Entry; people: Per
   const [method, setMethod] = useState<Method | ''>(entry.method ?? '')
   const [personId, setPersonId] = useState(entry.personId ?? '')
   const [why, setWhy] = useState(entry.why ?? '')
+  const [notes, setNotes] = useState(entry.notes ?? '')
   const [necessary, setNecessary] = useState(entry.necessary === undefined ? '' : entry.necessary ? 'yes' : 'no')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -92,7 +94,7 @@ function EditForm({ entry, people, onSave, onDone }: { entry: Entry; people: Per
     setBusy(true)
     try {
       await onSave(editMoney(entry, {
-        text, amount: paise, day, area, method, personId, why,
+        text, amount: paise, day, area, method, personId, why, notes,
         ...(got ? {} : { category, ...(necessary ? { necessary: necessary === 'yes' } : {}) }),
       }, new Date()))
       onDone()
@@ -109,9 +111,10 @@ function EditForm({ entry, people, onSave, onDone }: { entry: Entry; people: Per
       {!got && <label>Category<select value={category} onChange={(e) => setCategory(e.target.value as Category)}>{CATEGORIES.map((c) => <option key={c} value={c}>{CATEGORY_LABEL[c]}</option>)}</select></label>}
       <label>Area<select value={area} onChange={(e) => setArea(e.target.value as Area)}>{AREA_VIEWS.map((a) => <option key={a} value={a}>{AREA_SHORT[a]}</option>)}</select></label>
       <label>Paid by<select value={method} onChange={(e) => setMethod(e.target.value as Method | '')}><option value="">Not written</option>{METHODS.map((m) => <option key={m} value={m}>{METHOD_LABEL[m]}</option>)}</select></label>
-      <label>Person<select value={personId} onChange={(e) => setPersonId(e.target.value)}>{!got && <option value="">Nobody</option>}{people.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
+      <label>Person<select value={personId} onChange={(e) => setPersonId(e.target.value)}><option value="">Nobody</option>{people.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
       {!got && <label>Needed?<select value={necessary} onChange={(e) => setNecessary(e.target.value)}>{entry.necessary === undefined && <option value="">Not answered</option>}<option value="yes">Yes</option><option value="no">No</option></select></label>}
       <label className="full">Reason<textarea rows={2} maxLength={MAX_WHY} value={why} onChange={(e) => setWhy(e.target.value)} placeholder="Why was it paid?" /></label>
+      <label className="full">Comment<textarea rows={2} maxLength={MAX_TEXT} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Anything else to remember" /></label>
       {error && <p role="alert" className="error full">{error}</p>}
       <div className="confirm-actions full">
         <button type="button" className="ghost" onClick={onDone}>Cancel</button>

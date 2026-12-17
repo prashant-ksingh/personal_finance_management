@@ -370,6 +370,7 @@ function PersonPage({ p, versions, contacts, decisions, money, now, onSave, onBa
 
 function MoneyForm({ p, money, now, onSave }: { p: Person; money: Entry[]; now: Date; onSave: Props['onSave'] }) {
   const [dir, setDir] = useState<'spend' | 'received' | null>(null)
+  const [comment, setComment] = useState('')
   const [amount, setAmount] = useState('')
   const [text, setText] = useState('')
   const [cat, setCat] = useState<Category>('family')
@@ -385,9 +386,9 @@ function MoneyForm({ p, money, now, onSave }: { p: Person; money: Entry[]; now: 
     if (!paise) return setErr('Write the amount in rupees.')
     if (over > 0 && !why.trim()) return setErr('This goes over the limit. Say why first.')
     try {
-      await onSave(newEntry({ area: 'personal', kind: dir, text: text.trim() || (dir === 'spend' ? 'Gave' : 'Got'), amount: paise, personId: p.id, ...(dir === 'spend' ? { category: cat, overReason: over > 0 ? why.trim() : undefined } : {}) }, new Date(), crypto.randomUUID()))
+      await onSave(newEntry({ area: 'personal', kind: dir, text: text.trim() || (dir === 'spend' ? 'Gave' : 'Got'), amount: paise, personId: p.id, notes: comment, ...(dir === 'spend' ? { category: cat, overReason: over > 0 ? why.trim() : undefined } : {}) }, new Date(), crypto.randomUUID()))
       setMsg(`${dir === 'spend' ? 'Gave' : 'Got'} ${formatRupees(paise)} · saved`)
-      setAmount(''); setText(''); setWhy(''); setErr(''); setDir(null)
+      setAmount(''); setText(''); setWhy(''); setComment(''); setErr(''); setDir(null)
     } catch (x) { setErr(x instanceof Error ? x.message : 'It was not saved.') }
   }
 
@@ -405,6 +406,7 @@ function MoneyForm({ p, money, now, onSave }: { p: Person; money: Entry[]; now: 
           {dir === 'spend' && (
             <label>Category<select value={cat} onChange={(e) => setCat(e.target.value as Category)}>{CATEGORIES.map((c) => <option key={c} value={c}>{CATEGORY_LABEL[c]}</option>)}</select></label>
           )}
+          <label className="full">Comment (if you like)<input value={comment} maxLength={MAX_TEXT} spellCheck onChange={(e) => setComment(e.target.value)} /></label>
           {over > 0 && (
             <div className="pushback full" role="alert">
               <p><strong>{p.colour === 'red' ? `${p.name} is marked Harmful. ` : ''}Over {p.name}'s monthly limit by {formatRupees(over)}.</strong></p>

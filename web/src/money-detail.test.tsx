@@ -28,12 +28,21 @@ describe('putting a spend right (owner 2026-12-17: reason and how it was paid)',
     expect(decodeEntry(bytes(b), 's1', 3)).toEqual(b)
   })
 
-  test('refused: no amount, a bad day, a long reason, money got from nobody, a task', () => {
+  test('refused: no amount, a bad day, a long reason or comment, a task', () => {
     expect(() => editMoney(spend, { amount: 0 }, now)).toThrow(/more than zero/)
     expect(() => editMoney(spend, { day: '' }, now)).toThrow(/Pick the day/)
     expect(() => editMoney(spend, { why: 'x'.repeat(501) }, now)).toThrow(/under 500/)
-    expect(() => editMoney(got, { personId: '' }, now)).toThrow(/needs a person/)
+    expect(() => editMoney(spend, { notes: 'x'.repeat(2001) }, now)).toThrow(/comment under 2000/)
     expect(() => editMoney({ ...spend, kind: 'task' }, {}, now)).toThrow()
+  })
+
+  test('income needs nobody; a comment is kept, changed and cleared', () => {
+    const alone = editMoney(got, { personId: '', notes: ' Bonus inside ' }, now)
+    expect(alone.personId).toBeUndefined()
+    expect(alone.notes).toBe('Bonus inside')
+    expect(decodeEntry(bytes(alone), alone.id, alone.version)).toEqual(alone)
+    expect('notes' in editMoney(alone, { notes: ' ' }, now)).toBe(false)
+    expect(editMoney(alone, { amount: 5 }, now).notes).toBe('Bonus inside')
   })
 
   test('old records still read; an unknown method does not', () => {
@@ -53,7 +62,7 @@ describe('Finance: a row opens its details', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Open Rent help' }))
     const d = within(screen.getByRole('dialog', { name: 'Rent help' }))
     for (const t of ['₹15,000', 'Family', 'Ravi', 'Yes']) expect(d.getByText(t)).toBeTruthy()
-    expect(d.getAllByText('Not written')).toHaveLength(2)
+    expect(d.getAllByText('Not written')).toHaveLength(3)
     expect(d.getByRole('button', { name: 'Add a bill or screenshot' })).toBeTruthy()
     fireEvent.click(d.getByRole('button', { name: 'Back' }))
     expect(screen.queryByRole('dialog')).toBeNull()

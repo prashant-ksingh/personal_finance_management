@@ -44,6 +44,7 @@ class _AddSheetState extends State<AddSheet> {
   final text = TextEditingController();
   final amount = TextEditingController();
   final reason = TextEditingController();
+  final comment = TextEditingController();
   late String kind = widget.kind ?? (widget.tomorrow ? 'task' : 'note');
   late String area = widget.area ?? widget.state.todayArea;
   late String? personId = widget.personId;
@@ -96,7 +97,7 @@ class _AddSheetState extends State<AddSheet> {
       if (paise == null || paise == 0) return setState(() => error = 'Write the amount, like 250 or 1,200.50.');
       final g = parseSmart(words, people: _names);
       if (g.kind == 'spend' && g.amount == paise) words = g.text;
-      if (kind == 'received' && personId == null) return setState(() => error = 'Pick who gave it.');
+      if (kind == 'received' && words.isEmpty && personId == null) return setState(() => error = 'Write what it was, like Salary.');
     }
     if (kind == 'spend') {
       final over = overLimits(s.latest, s.limits, monthOf(now), category, paise!);
@@ -130,6 +131,7 @@ class _AddSheetState extends State<AddSheet> {
         due: kind == 'task' ? due : null,
         label: kind == 'task' ? label : null,
         personId: kind == 'spend' || kind == 'received' ? personId : null,
+        notes: kind == 'spend' || kind == 'received' ? comment.text : null,
       );
       setState(() => busy = true);
       await s.save(e);
@@ -226,10 +228,16 @@ class _AddSheetState extends State<AddSheet> {
                 }),
             ]),
           ],
+          if (kind == 'received') ...[
+            _label('WHAT WAS IT?'),
+            _chips([for (final i in incomes) (i, i)], text.text.trim(), (v) => text.text = v),
+          ],
           if (kind == 'spend' || kind == 'received') ...[
             const SizedBox(height: 12),
             Field(amount, 'Amount (₹)', number: true),
-            _label(kind == 'spend' ? 'GIVEN TO (OPTIONAL)' : 'GIVEN BY'),
+            const SizedBox(height: 10),
+            Field(comment, 'Comment (optional)'),
+            _label(kind == 'spend' ? 'GIVEN TO (OPTIONAL)' : 'FROM WHOM (OPTIONAL)'),
             Row(children: [
               Expanded(
                 child: OutlinedButton.icon(

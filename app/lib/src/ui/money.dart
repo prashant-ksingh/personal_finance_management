@@ -77,6 +77,7 @@ class _MoneyPageState extends State<MoneyPage> {
           const SizedBox(height: 12),
           Wrap(spacing: 8, runSpacing: 8, children: [
             _OnBlue('＋ Spend', () => openAdd(context, s, kind: 'spend')),
+            _OnBlue('＋ Income', () => openAdd(context, s, kind: 'received')),
             _OnBlue(money.budget == null ? 'Set budget' : 'Change budget', () => _amountSheet(context, s, title: 'Monthly budget', current: money.budget, save: (v) => s.save(newBudget(v, s.clock(), s.newId())))),
           ]),
         ]),
@@ -137,6 +138,7 @@ class _MoneyPageState extends State<MoneyPage> {
                 if (e.kind == 'received') 'Got',
                 if (e.personId != null && people[e.personId] != null) people[e.personId]!.name,
                 if (e.necessary == false) 'not needed',
+                ?e.notes,
                 if (e.overReason != null) 'over a limit: ${e.overReason}',
               ].join(' · '),
               onTap: () => openSheet(context, MoneySheet(state: s, id: e.id)),
@@ -179,6 +181,7 @@ class _MoneySheetState extends State<MoneySheet> {
             ('Paid by', methodLabel[e.method] ?? 'Not written'),
             ('Person', person?.name ?? 'Nobody'),
             ('Reason', e.why ?? 'Not written'),
+            ('Comment', e.notes ?? 'Not written'),
             if (!got) ('Needed?', e.necessary == null ? 'Not answered' : (e.necessary! ? 'Yes' : 'No')),
             if (e.overReason != null) ('Over a limit because', e.overReason!),
           ];
@@ -218,6 +221,7 @@ class _MoneyFormState extends State<_MoneyForm> {
   late final text = TextEditingController(text: e.text);
   late final amount = TextEditingController(text: formatRupees(e.amount ?? 0).replaceFirst('₹', ''));
   late final why = TextEditingController(text: e.why ?? '');
+  late final notes = TextEditingController(text: e.notes ?? '');
   late String day = e.day, area = e.area, method = e.method ?? '', personId = e.personId ?? '', category = e.category ?? 'other';
   late bool? necessary = e.necessary;
   String error = '';
@@ -227,6 +231,7 @@ class _MoneyFormState extends State<_MoneyForm> {
     text.dispose();
     amount.dispose();
     why.dispose();
+    notes.dispose();
     super.dispose();
   }
 
@@ -235,7 +240,7 @@ class _MoneyFormState extends State<_MoneyForm> {
     if (v == null || v == 0) return setState(() => error = 'Write the amount, like 250 or 1,200.50.');
     try {
       await widget.state.save(e.editMoney(widget.state.clock(),
-          text: text.text, amount: v, day: day, area: area, category: category, necessary: necessary, method: method, personId: personId, why: why.text));
+          text: text.text, amount: v, day: day, area: area, category: category, necessary: necessary, method: method, personId: personId, why: why.text, notes: notes.text));
       doneFeel();
       if (mounted) widget.done();
     } catch (x) {
@@ -266,10 +271,12 @@ class _MoneyFormState extends State<_MoneyForm> {
       sheetLabel(context, 'Paid by'),
       chipRow([('', 'Not written'), for (final m in methods) (m, methodLabel[m]!)], method, (v) => setState(() => method = v)),
       sheetLabel(context, 'Person'),
-      chipRow([if (!got) ('', 'Nobody'), for (final x in s.people) (x.id, x.name)], personId, (v) => setState(() => personId = v)),
+      chipRow([('', 'Nobody'), for (final x in s.people) (x.id, x.name)], personId, (v) => setState(() => personId = v)),
       if (!got) ...[sheetLabel(context, 'Needed?'), chipRow([(true, 'Yes'), (false, 'No')], necessary, (v) => setState(() => necessary = v))],
       const SizedBox(height: 14),
       Field(why, 'Reason: why was it paid?', lines: 2),
+      const SizedBox(height: 10),
+      Field(notes, 'Comment', lines: 2),
       ErrorText(error),
       const SizedBox(height: 12),
       Row(children: [

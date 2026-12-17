@@ -10,7 +10,7 @@ import {
   columns,
   formatRupees,
   KIND_LABEL,
-  KINDS,
+  INCOMES, KINDS,
   latestVersions,
   localDay,
   MAX_TEXT,
@@ -63,7 +63,7 @@ interface Props {
   /** Changes when "Add a spend" is chosen from the menu: the input box opens as a spend. */
   quickSpend?: number
   /** What the input box opens as. */
-  quickKind?: Exclude<Kind, 'budget' | 'received'>
+  quickKind?: Exclude<Kind, 'budget'>
   stickies?: Sticky[]
   onSticky?: (s: Sticky) => Promise<void>
   /** Shown above everything, when something changed elsewhere. */
@@ -465,6 +465,7 @@ function Composer({ startArea, quickSpend, quickKind, onAdd, check }: { startAre
   const [important, setImportant] = useState(false)
   const [warnings, setWarnings] = useState<string[]>([])
   const [reason, setReason] = useState('')
+  const [comment, setComment] = useState('')
   const [error, setError] = useState('')
   const form = useRef<HTMLFormElement>(null)
   const box = useRef<HTMLTextAreaElement>(null)
@@ -491,13 +492,19 @@ function Composer({ startArea, quickSpend, quickKind, onAdd, check }: { startAre
   async function submit(e: FormEvent) {
     e.preventDefault()
     const t = text.trim()
-    if (!t) return setError('Write something first.')
+    if (!t) return setError(kind === 'received' ? 'Write what it was, like Salary.' : 'Write something first.')
     if (t.length > MAX_TEXT) return setError(`Keep it under ${MAX_TEXT} characters.`)
     const entry: NewEntry = { area, kind, text: t }
     if (kind === 'schedule') {
       if (!/^\d{2}:\d{2}$/.test(time)) return setError('Pick a time for the schedule item.')
       entry.time = time
     }
+    if (kind === 'received') {
+      const paise = parseRupees(amount)
+      if (!paise) return setError('Enter the amount in rupees, like 250 or 99.50.')
+      entry.amount = paise
+    }
+    if ((kind === 'spend' || kind === 'received') && comment.trim()) entry.notes = comment
     if (kind === 'spend') {
       const paise = parseRupees(amount)
       if (paise === null) return setError('Enter the amount in rupees, like 250 or 99.50.')
@@ -526,6 +533,7 @@ function Composer({ startArea, quickSpend, quickKind, onAdd, check }: { startAre
       setImportant(false)
       setWarnings([])
       setReason('')
+      setComment('')
     } catch {
       setError('It was not saved. Try again.')
     }
@@ -561,7 +569,7 @@ function Composer({ startArea, quickSpend, quickKind, onAdd, check }: { startAre
         <span className="pill">
           <label htmlFor="entry-kind">Type</label>
           <select id="entry-kind" value={kind} onChange={(e) => setKind(e.target.value as Exclude<Kind, 'budget'>)}>
-            {KINDS.map((k) => <option key={k} value={k}>{KIND_LABEL[k]}</option>)}
+            {([...KINDS, 'received'] as const).map((k) => <option key={k} value={k}>{KIND_LABEL[k]}</option>)}
           </select>
         </span>
         {kind === 'schedule' && (
@@ -570,12 +578,14 @@ function Composer({ startArea, quickSpend, quickKind, onAdd, check }: { startAre
             <input id="entry-time" type="time" value={time} onChange={(e) => setTime(e.target.value)} />
           </span>
         )}
-        {kind === 'spend' && (
-          <>
+        {(kind === 'spend' || kind === 'received') && (
             <span className="pill">
               <label htmlFor="entry-amount">Amount (₹)</label>
               <input id="entry-amount" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0" />
             </span>
+        )}
+        {kind === 'spend' && (
+          <>
             <span className="pill">
               <label htmlFor="entry-category">For</label>
               <select id="entry-category" value={category} onChange={(e) => setCategory(e.target.value as Category | '')}>
@@ -597,8 +607,19 @@ function Composer({ startArea, quickSpend, quickKind, onAdd, check }: { startAre
             </label>
           </>
         )}
+        {(kind === 'spend' || kind === 'received') && (
+          <span className="pill">
+            <label htmlFor="entry-comment">Comment</label>
+            <input id="entry-comment" value={comment} maxLength={MAX_TEXT} spellCheck onChange={(e) => setComment(e.target.value)} placeholder="If you like" />
+          </span>
+        )}
         <button className="primary">Add</button>
       </div>
+      {kind === 'received' && (
+        <div className="chips" role="group" aria-label="What was it?">
+          {INCOMES.map((i) => <button key={i} type="button" className={text.trim() === i ? 'chip primary' : 'chip'} aria-pressed={text.trim() === i} onClick={() => setText(i)}>{i}</button>)}
+        </div>
+      )}
       {warnings.length > 0 && kind === 'spend' && (
         <div className="pushback" role="alert">
           <p><strong>The board objects.</strong> {warnings.join(' ')}</p>
