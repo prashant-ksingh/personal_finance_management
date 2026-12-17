@@ -48,8 +48,14 @@ async fn a_caller_that_never_finishes_is_dropped() {
     let (at, _stop) = start(echo()).await;
     let head = talk(at, "POST / HTTP/1.1\r\nHost: x\r\n").await;
     assert!(head.is_some(), "unfinished first lines stay open");
-    let body = talk(at, "POST / HTTP/1.1\r\nHost: x\r\nContent-Length: 9\r\n\r\nabc").await;
-    assert!(body.expect("an unfinished body stays open").contains(" 408 "));
+    let body = talk(
+        at,
+        "POST / HTTP/1.1\r\nHost: x\r\nContent-Length: 9\r\n\r\nabc",
+    )
+    .await;
+    assert!(body
+        .expect("an unfinished body stays open")
+        .contains(" 408 "));
     let silent = talk(at, "").await;
     assert!(silent.is_some(), "a silent connection stays open");
 }
@@ -57,11 +63,19 @@ async fn a_caller_that_never_finishes_is_dropped() {
 #[tokio::test]
 async fn a_normal_caller_is_answered_and_its_address_is_known() {
     let (at, stop) = start(echo()).await;
-    let got = talk(at, "GET / HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n").await.unwrap();
-    assert!(got.starts_with("HTTP/1.1 200") && got.ends_with("127.0.0.1"), "{got}");
+    let got = talk(at, "GET / HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n")
+        .await
+        .unwrap();
+    assert!(
+        got.starts_with("HTTP/1.1 200") && got.ends_with("127.0.0.1"),
+        "{got}"
+    );
     stop.send(()).unwrap();
     tokio::time::sleep(Duration::from_millis(200)).await;
-    assert!(TcpStream::connect(at).await.is_err(), "still listening after stop");
+    assert!(
+        TcpStream::connect(at).await.is_err(),
+        "still listening after stop"
+    );
 }
 
 #[tokio::test]
@@ -84,7 +98,10 @@ async fn one_board_serves_the_website_at_its_own_address() {
         ("/records", 401, ""),
     ] {
         let got = talk(at, &ask(path)).await.unwrap();
-        assert!(got.starts_with(&format!("HTTP/1.1 {status}")), "{path}: {got}");
+        assert!(
+            got.starts_with(&format!("HTTP/1.1 {status}")),
+            "{path}: {got}"
+        );
         assert!(got.contains(has), "{path}: {got}");
         assert!(got.contains("x-frame-options: DENY"), "{path}: {got}");
         assert!(!got.contains("never"), "{path}: {got}");

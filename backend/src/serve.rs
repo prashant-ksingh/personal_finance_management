@@ -55,9 +55,8 @@ pub async fn serve(
             },
         };
         let app = app.clone().layer(Extension(ConnectInfo(from)));
-        let caller = open.watch(
-            http.serve_connection(TokioIo::new(stream), TowerToHyperService::new(app)),
-        );
+        let caller =
+            open.watch(http.serve_connection(TokioIo::new(stream), TowerToHyperService::new(app)));
         tokio::spawn(async move {
             // A dropped or broken connection is the caller's business.
             let _ = caller.await;

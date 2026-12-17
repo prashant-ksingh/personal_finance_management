@@ -86,7 +86,10 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
 /// The built website (web/dist).
 fn web_dir(env: impl Fn(&str) -> Option<String>) -> Result<Option<PathBuf>, &'static str> {
     let dir = env("PRFC_WEB_DIR").map(PathBuf::from);
-    if dir.as_ref().is_some_and(|d| !d.join("index.html").is_file()) {
+    if dir
+        .as_ref()
+        .is_some_and(|d| !d.join("index.html").is_file())
+    {
         return Err("PRFC_WEB_DIR has no index.html; build the website first");
     }
     Ok(dir)

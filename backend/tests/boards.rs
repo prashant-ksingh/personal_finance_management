@@ -85,7 +85,7 @@ fn get(host: &str, path: &str) -> Call {
         token: None,
         setup: None,
         body: None,
-        ip: Uuid::new_v4().to_string(),
+        ip: std::net::Ipv6Addr::from(*Uuid::new_v4().as_bytes()).to_string(),
     }
 }
 
