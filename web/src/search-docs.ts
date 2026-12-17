@@ -4,6 +4,7 @@
 
 import { bindingAt, latest, statusOf, type BoardRecord, type Status } from './decisions'
 import { HEALTH_LABEL, HEALTH_UNIT, TARGET_LABEL } from './health'
+import { spent as timeWords, usageLimits } from './usage'
 import { IDEA_LABEL, INBOX_STATUS_LABEL, inboxList, sourceOf } from './inbox'
 import { HABIT_MODE_LABEL, HABIT_WHEN_LABEL, MEAL_LABEL, measure } from './life'
 import { HOW_LABEL, PERSON_COLOURS } from './people'
@@ -198,6 +199,9 @@ export function searchDocs(records: BoardRecord[], now: Date): BoardDoc[] {
   }
   for (const p of newest(of<Of<'mealPlan'>>('mealPlan'), (x) => `${x.day} ${x.meal}`)) {
     if (p.text) put(p, 'health', 'Meal plan', p.text, p.day, say('Meal', MEAL_LABEL[p.meal]), { card: `plan-${p.day}-${p.meal}` })
+  }
+  for (const l of usageLimits((kinds.get('usageLimit') ?? []) as Of<'usageLimit'>[])) {
+    put(l, 'health', 'Screen-time limit', l.name, dayOf(l.created), [...show('Each day', timeWords(l.minutes)), ...say('Apps', l.apps.map((a) => a.name).join(', ') || 'The whole phone')])
   }
   for (const i of inboxList((kinds.get('inbox') ?? []) as Of<'inbox'>[])) {
     put(i, 'inbox', 'Inbox', i.title, dayOf(i.since), [

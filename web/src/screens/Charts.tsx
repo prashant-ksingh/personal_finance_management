@@ -9,6 +9,8 @@ export interface Bar {
   value: number
   /** Full words for the readout and the table, e.g. "Dec: ₹1,250". */
   text: string
+  /** Over the bar, when the words are too long for it. */
+  short?: string
 }
 
 function TableView({ head, rows }: { head: [string, string]; rows: [string, string][] }) {
@@ -55,7 +57,7 @@ export function BarChart({ title, bars, head }: { title: string; bars: Bar[]; he
             onFocus={() => setActive(i)}
             onClick={() => setActive(i)}
           >
-            <span className="bar-value">{(i === top || i === bars.length - 1) && b.value > 0 ? b.text.split(': ')[1] : ''}</span>
+            <span className="bar-value">{(i === top || i === bars.length - 1) && b.value > 0 ? (b.short ?? b.text.split(': ')[1]) : ''}</span>
             <span className="bar-col" style={{ height: `${(b.value / max) * 100}%` }} />
             {/* On narrow screens many bars keep every second label, counted back from the latest. */}
             <span className={bars.length > 6 && (bars.length - 1 - i) % 2 === 1 ? 'bar-label thin' : 'bar-label'}>{b.label}</span>

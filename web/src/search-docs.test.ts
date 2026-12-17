@@ -29,6 +29,7 @@ test('every kind of record can be found, each on its own tab', async () => {
     'health: Health: Mood 4 of 5',
     'health: Health: Sleep 7.5 hours',
     'health: Meal plan: Khichdi',
+    'health: Screen-time limit: Social media',
     'health: Target: Protein a day (g): 60',
     'health: Target: Sleep a night (hours): 7',
     'home: Note: A thought',

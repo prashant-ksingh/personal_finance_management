@@ -21,6 +21,7 @@ import {
 } from '../health'
 import { localDay, MAX_TEXT } from '../records'
 import { FoodPart, GroceriesPart, HabitsPart, MoodCard, PlannerButton, WaterCard, type LifeData, type LifeProps } from './Life'
+import { UsagePart, type UsageProps } from './Usage'
 
 interface Props {
   logs: HealthLog[]
@@ -28,16 +29,17 @@ interface Props {
   now: Date
   onSave: (r: BoardRecord) => Promise<void>
   life: LifeData
+  usage: Pick<UsageProps, 'usage' | 'limits'>
   onStore: LifeProps['onStore']
   onShow: LifeProps['onShow']
   /** A search result that was opened: its part is shown. */
   find?: BoardDoc | null
 }
 
-const PARTS = ['health', 'habits', 'food', 'groceries'] as const
+const PARTS = ['health', 'habits', 'food', 'groceries', 'screen'] as const
 type Part = (typeof PARTS)[number]
-const PART_LABEL: Record<Part, string> = { health: 'Health', habits: 'Habits', food: 'Food', groceries: 'Groceries & meals' }
-const PART_OF: Record<string, Part> = { Habit: 'habits', Food: 'food', Grocery: 'groceries', 'Meal plan': 'groceries' }
+const PART_LABEL: Record<Part, string> = { health: 'Health', habits: 'Habits', food: 'Food', groceries: 'Groceries & meals', screen: 'Screen time' }
+const PART_OF: Record<string, Part> = { Habit: 'habits', Food: 'food', Grocery: 'groceries', 'Meal plan': 'groceries', 'Screen-time limit': 'screen' }
 const partOf = (d: BoardDoc | null | undefined): Part => (d?.tab === 'health' && PART_OF[d.type]) || 'health'
 
 const n = (v: number) => v.toLocaleString('en-IN')
@@ -67,6 +69,7 @@ export function Health(props: Props) {
       {at === 'habits' && <HabitsPart {...rest} />}
       {at === 'food' && <FoodPart {...rest} targets={props.targets} />}
       {at === 'groceries' && <GroceriesPart {...rest} />}
+      {at === 'screen' && <UsagePart {...props.usage} now={now} onSave={onSave} />}
     </main>
   )
 }

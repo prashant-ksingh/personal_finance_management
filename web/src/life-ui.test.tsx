@@ -23,7 +23,7 @@ function Board({ start }: { start: BoardRecord[] }) {
   const [all, setAll] = useState(start)
   const of = <T extends BoardRecord>(type: string) => all.filter((r) => 'type' in r && r.type === type) as T[]
   return (
-    <Health logs={of<HealthLog>('health')} targets={of<HealthTarget>('healthTarget')} now={new Date()} onStore={vi.fn()} onShow={vi.fn()}
+    <Health logs={of<HealthLog>('health')} targets={of<HealthTarget>('healthTarget')} now={new Date()} onStore={vi.fn()} onShow={vi.fn()} usage={{ usage: [], limits: [] }}
       onSave={async (r) => { if (fail) throw new Error('The disk is full.'); saved.push(r); setAll((xs) => [...xs, r]) }}
       life={{
         habits: of<Habit>('habit'), ticks: of<HabitTick>('habitTick'), portions: of<Portion>('portion'), meals: of<Meal>('meal'), groceries: of<Grocery>('grocery'), plans: of<MealPlan>('mealPlan'),

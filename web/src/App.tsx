@@ -22,6 +22,7 @@ import { Projects } from './screens/Projects'
 import { People } from './screens/People'
 import { Health } from './screens/Health'
 import { Inbox } from './screens/Inbox'
+import type { Usage, UsageLimit } from './usage'
 import { Reviews } from './screens/Reviews'
 import { Reports } from './screens/Reports'
 import { Shell, type View } from './screens/Shell'
@@ -492,7 +493,7 @@ export default function App() {
           {view === 'tasks' && <Tasks entries={records.filter(isEntry)} now={now} onSave={save} onAdd={add} />}
           {view === 'projects' && <Projects inbox={inbox} projects={records.filter(isType<Project>('project'))} now={now} onSave={save} />}
           {view === 'people' && <People people={records.filter(isType<Person>('person'))} entries={records.filter(isEntry)} contacts={records.filter(isType<Contact>('contact'))} decisions={records.filter(isType<Decision>('decision'))} now={now} onSave={save} />}
-          {view === 'health' && <Health logs={records.filter(isType<HealthLog>('health'))} targets={records.filter(isType<HealthTarget>('healthTarget'))} now={now} onSave={save} find={find} onStore={storeFile} onShow={setViewing} life={{
+          {view === 'health' && <Health logs={records.filter(isType<HealthLog>('health'))} targets={records.filter(isType<HealthTarget>('healthTarget'))} now={now} onSave={save} find={find} onStore={storeFile} onShow={setViewing} usage={{ usage: records.filter(isType<Usage>('usage')), limits: records.filter(isType<UsageLimit>('usageLimit')) }} life={{
             habits: records.filter(isType<Habit>('habit')),
             ticks: records.filter(isType<HabitTick>('habitTick')),
             portions: records.filter(isType<Portion>('portion')),

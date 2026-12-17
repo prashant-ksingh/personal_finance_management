@@ -57,6 +57,12 @@ describe('the Inbox', () => {
   })
 })
 
+test('screen time goes with health, each day with its apps', () => {
+  const u = { type: 'usage' as const, version: 1 as const, created: T.toISOString(), phone: 'a', minutes: 70, apps: [{ app: 'insta', name: 'Instagram', minutes: 50 }] }
+  const rows = buildTables([...records, { ...u, id: 'u1', day: '2026-12-16' }, { ...u, id: 'u2', day: '2026-10-16' }], opts(), T).find((t) => t.name === 'screen_time')?.rows
+  expect(rows).toEqual([['2026-12-16', 'All apps', '70'], ['2026-12-16', 'Instagram', '50']])
+})
+
 describe('habits, food and groceries go with health', () => {
   const lunch = newMeal({ day: '2026-12-16', meal: 'lunch', text: 'Thali with Ravi', place: 'outside', area: 'professional', amount: 400, unit: 'g', protein: 18, spendId: 'e9' }, T, 'm1')
   const gone = newMeal({ day: '2026-12-16', meal: 'snack', text: 'Samosa', place: 'home', area: 'personal' }, T, 'm2')

@@ -13,6 +13,7 @@ import { newProject, setProgress } from './projects'
 import { newEntry } from './records'
 import { newReview, start } from './reviews'
 import { updateTask } from './tasks'
+import { changeUsageLimit, newUsageLimit } from './usage'
 
 export async function oneOfEveryKind(now: Date, id: () => string = () => crypto.randomUUID()): Promise<BoardRecord[]> {
   const entry = (f: Parameters<typeof newEntry>[0]) => newEntry(f, now, id())
@@ -29,6 +30,7 @@ export async function oneOfEveryKind(now: Date, id: () => string = () => crypto.
   const milk = newGrocery('Milk', '2 L', now, id())
   const reel = newInbox({ title: 'Balcony garden reel', url: 'https://www.instagram.com/reel/DAbc123/', note: 'Try in March', idea: 'plan', tags: ['garden'], area: 'personal' }, now, id())
   const { meta, chunks } = await newFile({ kind: 'bill', name: 'bill.jpg', mime: 'image/jpeg', bytes: new Uint8Array([1, 2, 3]), day: '2026-12-17' }, now, id)
+  const social = newUsageLimit({ name: 'Social media', apps: [{ app: 'com.instagram.android', name: 'Instagram' }], minutes: 60 }, now, id())
   return [
     entry({ area: 'both', kind: 'note', text: 'A thought' }),
     task,
@@ -67,6 +69,11 @@ export async function oneOfEveryKind(now: Date, id: () => string = () => crypto.
     reel,
     changeInbox(reel, { status: 'used', projectId: project.id }, now),
     changePlanner(BASIC_PLANNER, { off: ['groceries'], own: ['Gym log'] }, now),
+    // Made on the phone, only read here.
+    { type: 'phone', id: id(), version: 1, created: now.toISOString(), phone: 'phone-1', screenTime: true, health: ['steps'] },
+    { type: 'usage', id: id(), version: 1, created: now.toISOString(), phone: 'phone-1', day: '2026-12-16', minutes: 95, pickups: 40, apps: [{ app: 'com.instagram.android', name: 'Instagram', minutes: 61 }] },
+    social,
+    changeUsageLimit(social, { minutes: 45 }, now),
     review,
     start(review, now),
     updateProfile(currentProfile([]), { name: 'Prashant' }, now),

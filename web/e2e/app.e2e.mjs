@@ -11,6 +11,7 @@ import { mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { build } from 'esbuild';
 import { chromium } from 'playwright';
 
 const PORT = Number(process.env.PRFC_E2E_WEB_PORT ?? 4317);
@@ -851,6 +852,61 @@ test('life: water, habits, food with a photo and its cost, groceries, the planne
   await p.getByRole('dialog', { name: 'Search the board' }).getByRole('button', { name: /Khichdi/ }).click();
   await p.getByRole('button', { name: 'Open Health', exact: true }).click();
   assert.equal(await p.getByLabel(/^Dinner, Fri/).inputValue(), 'Khichdi');
+  await ctx.close();
+  assert.deepEqual(problems, []);
+});
+
+test('screen time: says where to turn it on, a limit is set, and the week draws at all three sizes', async () => {
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  await ctx.clock.install({ time: new Date('2026-12-17T13:00:00') });
+  const p = await freshBoard(ctx);
+  const threeSizes = async (what) => {
+    for (const [name, [width, height]] of Object.entries(VIEWPORTS)) {
+      await p.setViewportSize({ width, height });
+      await p.evaluate(() => window.scrollTo(0, 0));
+      assert.deepEqual(await check(`${name} ${what}`, p), []);
+      await p.screenshot({ path: `${SHOTS}/${name}-${what}.png`, fullPage: true });
+    }
+    await p.setViewportSize({ width: 1440, height: 900 });
+  };
+  await p.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Health', exact: true }).click();
+  await p.getByRole('navigation', { name: 'Parts of Health' }).getByRole('button', { name: 'Screen time' }).click();
+  await p.getByText('Profile › What PRFC may read › Screen time').waitFor();
+  await p.getByRole('button', { name: 'Add a limit' }).click();
+  const box = p.getByRole('dialog', { name: 'A screen-time limit' });
+  await box.getByLabel('Name').fill('Whole phone');
+  await box.getByLabel('Minutes a day').fill('180');
+  await box.getByRole('button', { name: 'Save' }).click();
+  await p.getByText('3 h a day').waitFor();
+  await threeSizes('screen-none');
+
+  // Only a phone can count, so the same part is drawn here with made-up days beside the real one.
+  const { outputFiles } = await build({
+    stdin: { resolveDir: fileURLToPath(new URL('..', import.meta.url)), loader: 'tsx', contents: `
+      import { createRoot } from 'react-dom/client'
+      import { useState } from 'react'
+      import { UsagePart } from './src/screens/Usage'
+      const apps = (k) => [['Instagram', 70], ['YouTube', 45], ['A very long app name that somebody chose: maps, trains and offline guides', 25], ['WhatsApp', 20], ['Chrome', 9]].map(([name, m]) => ({ app: name, name, minutes: m * k }))
+      const days = [3, 1, 2, 0, 4, 2, 1, 3, 2, 1, 0, 2, 3, 2].map((k, i) => ({ type: 'usage', id: 'u' + i, version: 1, created: '2026-12-17T00:00:00Z', phone: 'a', day: '2026-12-' + String(16 - i).padStart(2, '0'), minutes: 169 * k + 6, pickups: 30 + i, apps: k ? apps(k) : [] }))
+      const limit = (id, name, minutes, list) => ({ type: 'usageLimit', id, version: 1, created: '2026-12-01T00:00:00Z', name, minutes, status: 'active', apps: list.map((n) => ({ app: n, name: n })) })
+      function Fake() {
+        const [limits, set] = useState([limit('a', 'Social media', 60, ['Instagram', 'WhatsApp']), limit('b', 'Videos', 160, ['YouTube']), limit('c', 'Whole phone', 900, [])])
+        return <UsagePart usage={days} limits={limits} now={new Date()} onSave={async (r) => set((xs) => [...xs, r])} />
+      }
+      document.querySelectorAll('main.home > *:not(.life-head)').forEach((e) => { e.style.display = 'none' })
+      const at = document.createElement('div')
+      at.style.display = 'contents'
+      document.querySelector('main.home').append(at)
+      createRoot(at).render(<Fake />)` },
+    bundle: true, write: false, format: 'iife', jsx: 'automatic', define: { 'process.env.NODE_ENV': '"production"' },
+  });
+  await p.evaluate(outputFiles[0].text);
+  await p.getByRole('heading', { name: 'Most used, 7 days' }).waitFor();
+  await p.getByText('3 h 30 min over').waitFor();
+  await threeSizes('screen-time');
+  await p.getByRole('button', { name: 'Change Social media' }).click();
+  await p.getByRole('dialog', { name: 'Change the limit' }).waitFor();
+  await threeSizes('screen-limit');
   await ctx.close();
   assert.deepEqual(problems, []);
 });

@@ -7,6 +7,7 @@ import { latest, statusOf, type BoardRecord, type Bylaw, type Decision } from '.
 import type { Limit } from './finance'
 import { currentLogs, HEALTH_LABEL, HEALTH_UNIT, type HealthLog } from './health'
 import { IDEA_LABEL, INBOX_STATUS_LABEL, inboxList, type InboxItem } from './inbox'
+import { usageDays, type Usage } from './usage'
 import { groceryList, HABIT_MODE_LABEL, MEAL_LABEL, MEALS, measure, planFor, type Grocery, type Habit, type HabitTick, type Meal, type MealPlan } from './life'
 import { HOW_LABEL, type Contact, type Person } from './people'
 import type { Project } from './projects'
@@ -118,6 +119,8 @@ export function buildTables(records: BoardRecord[], o: ExportOptions, now: Date)
           const cost = m.spendId ? allEntries.find((e) => e.id === m.spendId)?.amount : undefined
           return [m.day, MEAL_LABEL[m.meal], m.area, m.text, m.place, m.amount === undefined ? '' : measure(m.amount, m.unit), String(m.protein ?? ''), String(m.kcal ?? ''), cost === undefined ? '' : rupees(cost), m.note ?? '']
         }))
+    add('screen_time', 'Screen time', ['Day', 'App', 'Minutes'],
+      usageDays(of<Usage>(records, 'usage')).filter((d) => inRange(d.day)).flatMap((d) => [[d.day, 'All apps', String(d.minutes)], ...d.apps.map((a) => [d.day, a.name, String(a.minutes)])]))
     const habits = latest(of<Habit>(records, 'habit')).filter((h) => inCols(h.area))
     const lastTick = new Map<string, HabitTick>()
     for (const t of of<HabitTick>(records, 'habitTick')) {

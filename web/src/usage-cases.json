@@ -1,0 +1,29 @@
+{
+  "note": "Screen time sums and limits. The website and the phone must give the same answers. Today is 2026-12-17.",
+  "today": "2026-12-17",
+  "usage": [
+    { "day": "2026-12-17", "phone": "a", "minutes": 500, "apps": [["insta", "Instagram", 500]] },
+    { "day": "2026-12-16", "phone": "a", "minutes": 200, "pickups": 60, "apps": [["insta", "Instagram", 90], ["yt", "YouTube", 60], ["maps", "Maps", 50]] },
+    { "day": "2026-12-16", "phone": "b", "minutes": 30, "pickups": 5, "apps": [["yt", "YouTube", 30]] },
+    { "day": "2026-12-15", "phone": "a", "minutes": 100, "pickups": 41, "apps": [["insta", "Instagram", 60], ["maps", "Maps", 10]] },
+    { "day": "2026-12-15", "phone": "a", "minutes": 999, "apps": [], "later": true },
+    { "day": "2026-12-10", "phone": "a", "minutes": 60, "apps": [["insta", "Instagram", 60]] },
+    { "day": "2026-12-09", "phone": "a", "minutes": 400, "apps": [["insta", "Instagram", 400]] },
+    { "day": "2026-12-03", "phone": "a", "minutes": 100, "apps": [] },
+    { "day": "2026-12-02", "phone": "a", "minutes": 900, "apps": [] }
+  ],
+  "week": {
+    "days": [["2026-12-10", 60], ["2026-12-11", null], ["2026-12-12", null], ["2026-12-13", null], ["2026-12-14", null], ["2026-12-15", 100], ["2026-12-16", 230]],
+    "average": 130, "before": 250, "change": -48, "pickups": 53,
+    "apps": [["insta", 210], ["yt", 90], ["maps", 60]]
+  },
+  "limits": [
+    { "name": "under", "apps": ["insta"], "minutes": 120, "used": 90, "state": "ok", "words": "30 min left", "over": 0, "read": 3 },
+    { "name": "near from 80%", "apps": ["insta"], "minutes": 112, "used": 90, "state": "near", "words": "22 min left", "over": 0, "read": 3 },
+    { "name": "exactly at the limit is not over", "apps": ["insta"], "minutes": 90, "used": 90, "state": "near", "words": "At the limit", "over": 0, "read": 3 },
+    { "name": "two apps together", "apps": ["insta", "yt"], "minutes": 60, "used": 180, "state": "over", "words": "2 h over", "over": 1, "read": 3 },
+    { "name": "the whole phone", "apps": [], "minutes": 90, "used": 230, "state": "over", "words": "2 h 20 min over", "over": 2, "read": 3 },
+    { "name": "an app that was not opened", "apps": ["games"], "minutes": 30, "used": 0, "state": "ok", "words": "30 min left", "over": 0, "read": 3 }
+  ],
+  "spent": [[0, "0 min"], [45, "45 min"], [60, "1 h"], [200, "3 h 20 min"]]
+}
