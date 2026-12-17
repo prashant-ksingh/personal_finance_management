@@ -1059,7 +1059,7 @@ test('health: logs, weekly summary, targets and where the week falls short', asy
   await p.getByLabel('Amount', { exact: true }).fill('7');
   await p.getByRole('button', { name: 'Set target' }).click();
   await p.getByText('Sleep: 6.5 hours a night; target 7.').waitFor();
-  await p.getByText('1,500', { exact: true }).waitFor(); // 6,000 steps over 4 days
+  await p.getByLabel('This week').getByText('1,500', { exact: true }).waitFor(); // 6,000 steps over 4 days
 
   for (const [name, [width, height]] of Object.entries(VIEWPORTS)) {
     await p.setViewportSize({ width, height });
