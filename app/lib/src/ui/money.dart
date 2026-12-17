@@ -21,22 +21,6 @@ Map<String, int> byCategory(Iterable<Entry> latest, String month) {
   return out;
 }
 
-({int needed, int notNeeded, int unanswered}) necessity(Iterable<Entry> latest, String month) {
-  var a = 0, b = 0, c = 0;
-  for (final e in latest) {
-    if (e.kind != 'spend' || !e.day.startsWith('$month-')) continue;
-    final n = e.amount ?? 0;
-    if (e.necessary == true) {
-      a += n;
-    } else if (e.necessary == false) {
-      b += n;
-    } else {
-      c += n;
-    }
-  }
-  return (needed: a, notNeeded: b, unanswered: c);
-}
-
 class MoneyPage extends StatelessWidget {
   const MoneyPage({super.key, required this.state});
   final AppState state;
