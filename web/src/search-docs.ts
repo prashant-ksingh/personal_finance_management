@@ -127,6 +127,9 @@ export function searchDocs(records: BoardRecord[], now: Date): BoardDoc[] {
   for (const l of newest(of<Of<'limit'>>('limit'), (x) => x.category)) {
     put(l, 'money', 'Limit', `${CATEGORY_LABEL[l.category]} limit`, dayOf(l.created), show('For', 'Each month'), { amount: l.amount })
   }
+  for (const s of of<Of<'sticky'>>('sticky')) {
+    if (!s.down) put(s, 'home', 'Sticky', s.text, dayOf(s.created), [])
+  }
   for (const f of of<Of<'file'>>('file')) {
     if (f.kind === 'photo') continue // found through its meal
     if (f.pendingId) {

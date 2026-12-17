@@ -1,4 +1,7 @@
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
+import type { Sticky } from '../stickies'
+import { arrange, keptWidgets, WIDGETS, type Widget } from '../widgets'
+import { ManageWidgets, Stickies } from './Widgets'
+import { Fragment, useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
 import {
   AREA_LABEL,
   AREAS,
@@ -56,6 +59,8 @@ interface Props {
   quickSpend?: number
   /** What the input box opens as. */
   quickKind?: Exclude<Kind, 'budget' | 'received'>
+  stickies?: Sticky[]
+  onSticky?: (s: Sticky) => Promise<void>
   /** Shown above everything, when something changed elsewhere. */
   catchUp?: ReactNode
   /** Opens "Ask the board". */
@@ -68,10 +73,12 @@ interface Props {
 
 const EMPTY: BoardData = { people: [], contacts: [], projects: [], decisions: [], reviews: [], health: [], healthTargets: [] }
 
-export function Home({ entries, limits, board = EMPTY, bylaws = [], name = '', reviewDue = false, numbers, later = {}, onLater, onReview, onGo, onOpen, quickSpend = 0, quickKind = 'spend', catchUp, onAsk, now, onAdd, onSave }: Props) {
+export function Home({ entries, limits, board = EMPTY, bylaws = [], name = '', reviewDue = false, numbers, later = {}, onLater, onReview, onGo, onOpen, quickSpend = 0, quickKind = 'spend', stickies = [], onSticky, catchUp, onAsk, now, onAdd, onSave }: Props) {
   const day = localDay(now)
   const month = day.slice(0, 7)
   const [area, setArea] = useState(() => todayArea.get())
+  const [widgets, setWidgets] = useState(() => keptWidgets.get())
+  const [arranging, setArranging] = useState(false)
   const [chart, setChart] = useState<'spend' | 'steps' | null>(null)
   // Only what belongs to the chosen area; money, people and health stay whole, or their numbers would be wrong.
   const mine = latestVersions(entries).filter((e) => inView(area, e.area))
@@ -83,34 +90,14 @@ export function Home({ entries, limits, board = EMPTY, bylaws = [], name = '', r
   const plan = planFor(entries, board.reviews, now)
   const hello = greet(now, name)
 
-  return (
-    <main className="home">
-      <div className="headrow">
-        <div className="hello">
-          <h1>{hello.title}</h1>
-          <p className="muted">{hello.line}</p>
-          <div className="areasw" role="group" aria-label="Show on Today">
-            {AREA_VIEWS.map((a) => <button key={a} type="button" aria-pressed={area === a} onClick={() => { todayArea.set(a); setArea(a) }}>{AREA_SHORT[a]}</button>)}
-          </div>
-          {area !== 'both' && <p className="muted small">Money, people and health show everything.</p>}
-        </div>
-        <div className="chips">
-          <span className="chip">{now.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })}</span>
-          {onAsk && <button className="chip ask" onClick={onAsk}>Ask the board</button>}
-          {needs.length > 0 && onGo && (
-            <button className="chip primary" onClick={() => onGo(needs[0].view)}>✓ Review {needs.length} {needs.length === 1 ? 'item' : 'items'}</button>
-          )}
-        </div>
-      </div>
-
-      {catchUp}
-      {numbers}
-      <Composer startArea={area} quickSpend={quickSpend} quickKind={quickKind} onAdd={onAdd} check={(s) => overLimits(entries, limits, month, s)} />
-
-      <section className="bento" aria-label="Board at a glance">
+  const cards: Record<Widget, ReactNode> = {
+    review: (
         <ReviewCard reviewDue={reviewDue} onReview={onReview} reviews={board.reviews} bylaws={bylaws} now={now} />
-        {onSave && <TodayTasksCard entries={entries} area={area} now={now} onSave={onSave} onBoard={() => onGo?.('tasks')} />}
-
+    ),
+    tasks: (
+        onSave && <TodayTasksCard entries={entries} area={area} now={now} onSave={onSave} onBoard={() => onGo?.('tasks')} />
+    ),
+    schedule: (
         <article className="card" aria-labelledby="today-title">
           <h2 id="today-title">Today</h2>
           {schedule.length ? (
@@ -127,20 +114,61 @@ export function Home({ entries, limits, board = EMPTY, bylaws = [], name = '', r
             <p className="muted">Nothing scheduled today.</p>
           )}
         </article>
-
+    ),
+    money: (
         <article className="card money blue-card" aria-labelledby="money-title">
           <h2 id="money-title">Money left this month</h2>
           <Money money={money} onSetBudget={(amount) => onAdd({ area: 'personal', kind: 'budget', text: 'Monthly budget', amount })} />
           <Necessity entries={entries} month={month} />
         </article>
-
+    ),
+    needs: (
         <NeedsCard needs={needs} brief={brief} onLater={onLater} onGo={onGo} onOpen={onOpen} plan={{ ...plan, items: plan.items.filter((e) => inView(area, e.area)) }} />
-
+    ),
+    dots: (
         <SpendDots entries={entries} month={month} today={day} onSee={() => setChart('spend')} />
+    ),
+    health: (
         <HealthRing board={board} now={now} onGo={onGo} onSee={() => setChart('steps')} />
+    ),
+    projects: (
         <ProjectsCard board={{ ...board, projects: latest(board.projects).filter((p) => inView(area, p.area)) }} now={now} onGo={onGo} onOpen={onOpen} />
+    ),
+    line: (
         <SpendLine entries={entries} now={now} budget={money.budget} onSee={() => setChart('spend')} />
+    ),
+    stickies: onSticky && <Stickies all={stickies} area={area} now={now} onSave={onSticky} />,
+  }
+
+  return (
+    <main className="home">
+      <div className="headrow">
+        <div className="hello">
+          <h1>{hello.title}</h1>
+          <p className="muted">{hello.line}</p>
+          <div className="areasw" role="group" aria-label="Show on Today">
+            {AREA_VIEWS.map((a) => <button key={a} type="button" aria-pressed={area === a} onClick={() => { todayArea.set(a); setArea(a) }}>{AREA_SHORT[a]}</button>)}
+          </div>
+          {area !== 'both' && <p className="muted small">Money, people and health show everything.</p>}
+        </div>
+        <div className="chips">
+          <span className="chip">{now.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })}</span>
+          <button className="chip" onClick={() => setArranging(true)}>Cards</button>
+          {onAsk && <button className="chip ask" onClick={onAsk}>Ask the board</button>}
+          {needs.length > 0 && onGo && (
+            <button className="chip primary" onClick={() => onGo(needs[0].view)}>✓ Review {needs.length} {needs.length === 1 ? 'item' : 'items'}</button>
+          )}
+        </div>
+      </div>
+
+      {catchUp}
+      {numbers}
+      <Composer startArea={area} quickSpend={quickSpend} quickKind={quickKind} onAdd={onAdd} check={(s) => overLimits(entries, limits, month, s)} />
+
+      <section className="bento" aria-label="Board at a glance">
+        {arrange(WIDGETS, widgets).filter((k) => !widgets.hidden.includes(k)).map((k) => <Fragment key={k}>{cards[k]}</Fragment>)}
       </section>
+      {arranging && <ManageWidgets pref={widgets} onChange={(p) => { keptWidgets.set(p); setWidgets(p) }} onClose={() => setArranging(false)} />}
       {chart === 'spend' && (
         <BarChart title="Spending by day, this month" head={['Day', 'Spent']} bars={spendByDay(entries, now)} what={(d) => spendsBehind(entries, d)}
           onOpen={onOpen && ((id) => onOpen('money', id))} go={onGo && { label: 'Open Finance', onGo: () => onGo('money') }} onClose={() => setChart(null)} />

@@ -716,6 +716,30 @@ void main() {
     await check(tester, '53-task-history');
   });
 
+  testWidgets('Today: a sticky is pinned and taken down, a card is hidden and moved', (tester) async {
+    await phoneSize(tester);
+    final s = await board(tester);
+    await tapIt(tester, find.text('Cards'));
+    await check(tester, '54-cards');
+    await tapIt(tester, find.text('Next up'));
+    for (var i = 0; i < 4; i++) {
+      await tapIt(tester, find.byTooltip('Move Stickies up'));
+    }
+    expect((s.widgets.hidden.single, s.widgets.order.first), ('next', 'stickies'));
+    await tester.tapAt(const Offset(200, 20));
+    await settle(tester);
+    await tapIt(tester, find.text('＋ Sticky'));
+    await tester.enterText(find.byType(TextField).last, 'Book the gas cylinder');
+    await tapIt(tester, find.byTooltip('Green'));
+    await tapIt(tester, find.text('Pin it'));
+    expect(s.stickies.single.colour, 'green');
+    await check(tester, '55-sticky');
+    await tapIt(tester, find.byTooltip('Take down: Book the gas cylinder'));
+    expect(s.stickies, isEmpty);
+    await tapIt(tester, find.text('Undo'));
+    expect(s.stickies, hasLength(1));
+  });
+
   testWidgets('labels: several on one task, a new one, and the board filtered by it', (tester) async {
     await phoneSize(tester);
     final s = await board(tester);

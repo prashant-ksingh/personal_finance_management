@@ -6,6 +6,7 @@
 import 'board.dart';
 import 'labels.dart';
 import 'model.dart';
+import 'stickies.dart';
 import 'usage.dart';
 
 final _dayRe = RegExp(r'^\d{4}-\d{2}-\d{2}$');
@@ -397,6 +398,7 @@ Rec? decodeLife(Json v, int version) => switch (v['type']) {
       'meal' => Meal.valid(v) ? Meal(v) : null,
       'grocery' => Grocery.valid(v) ? Grocery(v) : null,
       'mealPlan' => MealPlan.valid(v, version) ? MealPlan(v) : null,
+      'sticky' => Sticky.valid(v) ? Sticky(v) : null,
       'labels' => LabelBook.valid(v) ? LabelBook(v) : null,
       'planner' => Planner.valid(v) ? Planner(v) : null,
       _ => decodeUsage(v, version),

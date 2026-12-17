@@ -1,3 +1,4 @@
+import type { Sticky } from './stickies'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { isLater, keptLater, putOff } from './later'
 import { catchUp, looked } from './catch-up'
@@ -577,7 +578,7 @@ export default function App() {
           <TabSearch key={view} tab={view === 'home' || view === 'reports' || view === 'profile' ? undefined : view} records={records} now={now} onGo={goToRecord} onEverywhere={setSearching}>
           <OnTop key={view} rows={onTop(view, topData, now)} onGo={openIt} />
           {view !== 'home' && <div className="nums-wrap"><Numbers key={view} rows={numbersFor(view, topData, now)} /></div>}
-          {view === 'home' && <Home quickKind={quickKind} catchUp={seen && unread > 0 && <CatchUpCard count={unread} since={seen.since} now={now} onOpen={() => setFly('news')} />} later={later} onLater={postpone} numbers={<Numbers rows={numbersFor('home', topData, now)} />} entries={records.filter(isEntry)} onSave={save} limits={records.filter(isType<Limit>('limit'))} board={board} bylaws={bylaws} name={profile.name} reviewDue={due} onReview={() => setView('reviews')} onGo={goTo} onOpen={(tab, card) => openIt({ tab, card })} quickSpend={quickSpend} onAsk={() => setAsking(true)} now={now} onAdd={add} />}
+          {view === 'home' && <Home stickies={records.filter(isType<Sticky>('sticky'))} onSticky={save} quickKind={quickKind} catchUp={seen && unread > 0 && <CatchUpCard count={unread} since={seen.since} now={now} onOpen={() => setFly('news')} />} later={later} onLater={postpone} numbers={<Numbers rows={numbersFor('home', topData, now)} />} entries={records.filter(isEntry)} onSave={save} limits={records.filter(isType<Limit>('limit'))} board={board} bylaws={bylaws} name={profile.name} reviewDue={due} onReview={() => setView('reviews')} onGo={goTo} onOpen={(tab, card) => openIt({ tab, card })} quickSpend={quickSpend} onAsk={() => setAsking(true)} now={now} onAdd={add} />}
           {view === 'profile' && (
             <Profile
               profile={profile}

@@ -1,6 +1,7 @@
 // One of every record the website can save, made by the real factories (tests only).
 // Nothing in the app imports this file.
 
+import { newSticky } from './stickies'
 import { amendBylaw, change, markReview, newBylaw, newDecision, newPoint, place, type BoardRecord } from './decisions'
 import { newFile } from './files'
 import { newLimit } from './finance'
@@ -83,6 +84,7 @@ export async function oneOfEveryKind(now: Date, id: () => string = () => crypto.
     changeInbox(reel, { status: 'used', projectId: project.id }, now),
     updateTask(entry({ area: 'personal', kind: 'task', text: 'Sort the papers' }), { labels: ['Bank', 'Clients'], notes: 'The blue folder' }, now),
     changeLabels(BASIC_LABELS, [{ name: 'Bank', colour: 'teal' }, { name: 'Garden', colour: 'green' }], now),
+    newSticky('Gas cylinder: book on Monday', 'yellow', 'personal', now, crypto.randomUUID()),
     changePlanner(BASIC_PLANNER, { off: ['groceries'], own: ['Gym log'] }, now),
     // Made on the phone, only read here.
     { type: 'phone', id: id(), version: 1, created: now.toISOString(), phone: 'phone-1', screenTime: true, health: ['steps'] },

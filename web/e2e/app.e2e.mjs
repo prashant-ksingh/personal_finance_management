@@ -1776,6 +1776,29 @@ test('dashboard: left menu folds, drawer on tablet, needs-you opens its screen, 
   await exp.getByRole('button', { name: /For an auditor/ }).click();
   await p.waitForFunction(() => document.activeElement?.id === 'export-password');
 
+  // Today's cards: a sticky is pinned, a card is hidden, and both are so after a reload.
+  await p.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Today' }).click();
+  const stickies = p.getByRole('article', { name: 'Stickies' });
+  await stickies.getByLabel('New sticky').fill('Book the gas cylinder');
+  await stickies.getByRole('button', { name: 'Pin' }).click();
+  await stickies.getByText('Book the gas cylinder').waitFor();
+  await p.getByRole('button', { name: 'Cards', exact: true }).click();
+  const cards = p.getByRole('dialog', { name: 'Cards on Today' });
+  await cards.getByRole('checkbox', { name: 'Spending line' }).uncheck();
+  await cards.getByRole('button', { name: 'Move Stickies up' }).click();
+  for (const [name, [width, height]] of Object.entries(VIEWPORTS)) {
+    await p.setViewportSize({ width, height });
+    assert.deepEqual(await check(`${name} cards`, p), []);
+    await p.screenshot({ path: `${SHOTS}/${name}-cards.png` });
+  }
+  await cards.getByRole('button', { name: 'Done' }).click();
+  for (const [name, [width, height]] of Object.entries(VIEWPORTS)) {
+    await p.setViewportSize({ width, height });
+    assert.deepEqual(await check(`${name} today arranged`, p), []);
+    await p.screenshot({ path: `${SHOTS}/${name}-today-arranged.png`, fullPage: true });
+  }
+  await p.setViewportSize({ width: 1440, height: 900 });
+
   // Quick add: N opens it anywhere; a decision goes to its form, a task to the input box.
   await p.evaluate(() => document.activeElement?.blur());
   await p.keyboard.press('n');

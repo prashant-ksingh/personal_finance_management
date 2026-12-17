@@ -10,6 +10,7 @@ import '../board.dart';
 import '../greetings.dart';
 import '../model.dart';
 import '../tasks.dart';
+import '../widgets.dart';
 import 'add.dart';
 import 'common.dart';
 import 'home.dart';
@@ -19,6 +20,7 @@ import 'on_top.dart';
 import 'people.dart';
 import 'tasks_board.dart';
 import 'theme.dart';
+import 'widgets.dart';
 
 class TodayPage extends StatelessWidget {
   const TodayPage({super.key, required this.state, required this.go});
@@ -65,13 +67,15 @@ class TodayPage extends StatelessWidget {
           const SizedBox(height: 8),
           Wrap(spacing: 8, runSpacing: 8, children: [
             if (reviewOpen) QuickButton(now.hour >= 20 ? 'Evening review now' : 'Evening review at 21:00', strong: now.hour >= 20, onPressed: () => go(AppTab.reviews)),
+            QuickButton('Cards', onPressed: () => openSheet(context, TodayCardsSheet(state: s))),
             QuickButton('☑ Board', onPressed: () => openPage(context, s, (x) => TasksBoardPage(state: x))),
           ]),
           const SizedBox(height: 12),
           CatchUpCard(state: s),
-          _NextUp(state: s, next: upcoming.isNotEmpty ? upcoming.first : null, task: tasks.where((e) => taskStatus(e) != 'done').firstOrNull),
-          OnTopPanel(state: s, tab: 'home'),
-          Panel(children: [
+          ...arranged({
+            'next': _NextUp(state: s, next: upcoming.isNotEmpty ? upcoming.first : null, task: tasks.where((e) => taskStatus(e) != 'done').firstOrNull),
+            'needs': OnTopPanel(state: s, tab: 'home'),
+            'tasks': Panel(children: [
             PanelHead("Today's tasks", sub: '$doneCount of ${tasks.length} done', trailing: _Ring(tasks.isEmpty ? 0 : doneCount / tasks.length)),
             if (tasks.isEmpty) Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: Text('Nothing due today. Add one with ＋.', style: TextStyle(color: p.muted, fontSize: 15))),
             for (final e in tasks) TaskTick(state: s, entry: e, day: day),
@@ -81,9 +85,9 @@ class TodayPage extends StatelessWidget {
                 child: Text("Tap the box when it's done · swipe left to move it to tomorrow", style: TextStyle(fontSize: 14, color: p.muted)),
               ),
           ]),
-          // After the tasks: on a phone they would push what is due today off the first screen.
-          NumbersPanel(state: s, tab: 'home'),
-          Semantics(
+            // After the tasks: on a phone they would push what is due today off the first screen.
+            'numbers': NumbersPanel(state: s, tab: 'home'),
+            'money': Semantics(
             button: true,
             label: 'Money left this month: ${money.left == null ? rupees(money.spent) : rupees(money.left!)}. Open Finance',
             excludeSemantics: true,
@@ -106,7 +110,7 @@ class TodayPage extends StatelessWidget {
               if (money.budget != null) ...[const SizedBox(height: 10), Bar(money.budget! == 0 ? 1 : money.spent / money.budget!, bad: (money.left ?? 0) < 0)],
             ]),
           )),
-          Panel(children: [
+            'schedule': Panel(children: [
             PanelHead('Schedule', sub: schedule.isEmpty ? 'Nothing at a set time today' : '${schedule.length} today'),
             for (final e in schedule)
               Line(
@@ -116,18 +120,18 @@ class TodayPage extends StatelessWidget {
                 divider: e != schedule.last,
               ),
           ]),
-          if (contactDue.isNotEmpty)
-            Panel(children: [
+            if (contactDue.isNotEmpty)
+            'people': Panel(children: [
               PanelHead('Keep in touch', sub: '${contactDue.length} due'),
               for (final x in contactDue.take(3))
                 Line(lead: PersonDot(x), title: x.name, sub: x.relation, trailing: QuickButton('Open', onPressed: () => openPage(context, s, (y) => PersonPage(state: y, personId: x.id))), divider: x != contactDue.take(3).last),
             ]),
-          if (notes.isNotEmpty)
-            Panel(children: [
+            if (notes.isNotEmpty)
+            'notes': Panel(children: [
               const PanelHead('Notes today'),
               for (final e in notes) Line(title: e.text, sub: areaLabel[e.area], divider: e != notes.last),
             ]),
-          Panel(children: [
+            'review': Panel(children: [
             Row(children: [
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -141,6 +145,8 @@ class TodayPage extends StatelessWidget {
               IconButton.filled(tooltip: 'Open the evening review', onPressed: () => go(AppTab.reviews), icon: const Icon(Icons.chevron_right), style: IconButton.styleFrom(minimumSize: const Size(48, 48))),
             ]),
           ]),
+            'stickies': StickiesPanel(state: s),
+          }, s.widgets),
           Center(
             child: TextButton.icon(onPressed: () => openAdd(context, s), icon: const Icon(Icons.add), label: const Text('Add anything')),
           ),
@@ -149,6 +155,12 @@ class TodayPage extends StatelessWidget {
     );
   }
 }
+
+/// The cards that have something to show, in his order, without the hidden ones.
+List<Widget> arranged(Map<String, Widget> cards, WidgetPref pref) => [
+      for (final k in arrange(todayCards.keys, pref))
+        if (!pref.hidden.contains(k)) ?cards[k],
+    ];
 
 class _NextUp extends StatelessWidget {
   const _NextUp({required this.state, required this.next, required this.task});

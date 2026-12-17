@@ -22,8 +22,10 @@ import 'phone_health.dart';
 import 'phone_meter.dart';
 import 'rust/api/crypto.dart';
 import 'share_door.dart';
+import 'stickies.dart';
 import 'sync.dart';
 import 'usage.dart';
+import 'widgets.dart';
 import 'weekly.dart';
 
 /// What the app needs from the phone's store (DbStore on the phone, a memory store in tests).
@@ -242,6 +244,15 @@ class AppState extends ChangeNotifier {
     await settings.write('today_area', a);
   }
 
+  WidgetPref widgets = noPref;
+  Future<void> setWidgets(WidgetPref p) async {
+    widgets = p;
+    notifyListeners();
+    await settings.write('widgets', writePref(p));
+  }
+
+  List<Sticky> get stickies => pinned(_of<Sticky>());
+
   /// When this phone was last used, and when it was opened now; null the first time.
   DateTime? _looked, _since, _openedAt;
   DateTime? get since => _since;
@@ -347,6 +358,7 @@ class AppState extends ChangeNotifier {
     final kept = await settings.read('today_area');
     todayArea = areas.contains(kept) ? kept! : 'both';
     later = readLater(await settings.read('later'));
+    widgets = readPref(await settings.read('widgets'));
     _looked = DateTime.tryParse(await settings.read('looked') ?? '');
     _phoneId = await settings.read('phone_id') ?? '';
     _link = await store.link();

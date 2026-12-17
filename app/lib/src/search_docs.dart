@@ -8,6 +8,7 @@ import 'life.dart';
 import 'model.dart';
 import 'pending.dart';
 import 'search.dart';
+import 'stickies.dart';
 import 'tasks.dart';
 import 'usage.dart';
 
@@ -113,6 +114,9 @@ List<BoardDoc> searchDocs(Iterable<Entry> entries, Iterable<Limit> limits, Itera
           ...area,
         ], amount: e.amount);
     }
+  }
+  for (final s in of<Sticky>()) {
+    if (!s.down) put(s.id, s.created, 'home', 'Sticky', s.text, _dayOf(s.created), const []);
   }
   for (final l in _newest(limits, (x) => x.category, (x) => x.created)) {
     put(l.id, l.created, 'money', 'Limit', '${categoryLabel[l.category]} limit', _dayOf(l.created), _show('For', 'Each month'), amount: l.amount);

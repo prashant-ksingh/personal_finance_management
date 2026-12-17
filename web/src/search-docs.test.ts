@@ -35,6 +35,7 @@ test('every kind of record can be found, each on its own tab', async () => {
     'health: Target: Sleep a night (hours): 7',
     'home: Note: A thought',
     'home: Schedule: Standup',
+    'home: Sticky: Gas cylinder: book on Monday',
     'inbox: Inbox: Balcony garden reel',
     'money: Bill: bill.jpg',
     'money: Budget: Monthly budget',

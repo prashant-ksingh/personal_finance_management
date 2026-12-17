@@ -3,6 +3,7 @@
 // optional password lock. Formats: JSON and Markdown (for an AI), CSV tables in
 // a ZIP (for an auditor); the printed report gives the PDF.
 
+import type { Sticky } from './stickies'
 import { latest, statusOf, type BoardRecord, type Bylaw, type Decision } from './decisions'
 import type { Limit } from './finance'
 import { currentLogs, HEALTH_LABEL, HEALTH_UNIT, type HealthLog } from './health'
@@ -102,6 +103,10 @@ export function buildTables(records: BoardRecord[], o: ExportOptions, now: Date)
   if (want('diary'))
     add('diary', 'Diary and schedule', ['Day', 'Time', 'Column', 'What', 'Kind'],
       entries.filter((e) => e.kind === 'note' || e.kind === 'task' || e.kind === 'schedule').sort(byDay).map((e) => [e.day, e.time ?? '', e.area, e.text, e.kind]))
+
+  if (want('diary'))
+    add('stickies', 'Stickies', ['Changed on', 'Column', 'What', 'Status'],
+      latest(of<Sticky>(records, 'sticky')).filter((s) => inRange(localDay(new Date(s.created))) && inCols(s.area)).map((s) => [localDay(new Date(s.created)), s.area, s.text, s.down ? 'Taken down' : 'Up']))
 
   if (want('money')) {
     add('money', 'Money spent', ['Day', 'Column', 'What', 'Category', 'Necessary', 'Important', 'Amount (₹)', 'Over-limit reason', 'Paid by', 'Reason'],
