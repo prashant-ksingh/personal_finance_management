@@ -46,6 +46,7 @@ void main() {
       'projects: Project: Balcony garden',
       'reviews: Review: Evening review',
       'tasks: Task: Call the bank',
+      'tasks: Task: Sort the papers',
     ]);
     expect(all.any((d) => '${d.title} ${d.text}'.contains('Prashant')), isFalse, reason: 'the profile is not in the search');
   });

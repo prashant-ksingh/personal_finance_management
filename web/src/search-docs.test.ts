@@ -48,6 +48,7 @@ test('every kind of record can be found, each on its own tab', async () => {
     'projects: Project: New kitchen',
     'reviews: Review: Evening review',
     'tasks: Task: Send the invoice',
+    'tasks: Task: Sort the papers',
   ])
   // Pieces of files and the profile are never in the search.
   const all = JSON.stringify(docs)
