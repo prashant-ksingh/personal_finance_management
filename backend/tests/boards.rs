@@ -85,7 +85,7 @@ fn get(host: &str, path: &str) -> Call {
         token: None,
         setup: None,
         body: None,
-        ip: Uuid::new_v4().to_string(),
+        ip: std::net::Ipv6Addr::from(*Uuid::new_v4().as_bytes()).to_string(),
     }
 }
 
@@ -115,7 +115,7 @@ impl Call {
             .method(self.method)
             .uri(self.path)
             .header("host", self.host)
-            .header("x-forwarded-for", self.ip);
+            .header("x-real-ip", self.ip);
         if let Some(t) = self.token {
             req = req.header("authorization", format!("Bearer {t}"));
         }

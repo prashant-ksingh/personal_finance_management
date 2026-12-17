@@ -110,7 +110,12 @@ export const linkStore = {
 
 /** The server this page talks to: set at build time, or with many boards the board's own address.
  *  The page's security policy allows only it. */
-export const SERVER: string = import.meta.env.VITE_PRFC_API || (PLACE.kind === 'board' ? location.origin : '')
+export const SERVER: string = serverAt(import.meta.env.VITE_PRFC_API ?? '', PLACE.kind === 'board')
+
+/** 'self' (one board whose server also serves the website) and a board's address mean this page's own address. */
+export function serverAt(set: string, board: boolean, here = globalThis.location?.origin ?? ''): string {
+  return set === 'self' || (!set && board) ? here : set
+}
 
 /** On a linked device: a one-time code (5 minutes) for a new device to join this server. */
 export async function startPairing(link: ServerLink, fetchFn: Fetch = fetch) {

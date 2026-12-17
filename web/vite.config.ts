@@ -29,7 +29,8 @@ function contentSecurityPolicy(api: string): Plugin {
 }
 
 export default defineConfig(({ mode }) => {
-  const api = loadEnv(mode, process.cwd(), 'VITE_').VITE_PRFC_API ?? ''
+  const set = loadEnv(mode, process.cwd(), 'VITE_').VITE_PRFC_API ?? ''
+  const api = set === 'self' ? '' : set // 'self': the server also serves this page
   return {
     plugins: [react(), contentSecurityPolicy(api)],
     build: { target: 'es2022' },

@@ -23,6 +23,7 @@ pub mod error;
 pub mod names;
 pub mod routes;
 pub mod security;
+pub mod serve;
 pub mod tenants;
 
 use error::ApiError;
@@ -41,7 +42,7 @@ pub struct Config {
     pub setup_token: Option<String>,
     /// The PRFC website allowed to call from a browser (PRFC_WEB_ORIGIN).
     pub web_origin: Option<String>,
-    /// Use the first X-Forwarded-For address (behind Railway's proxy).
+    /// Use the X-Real-IP address (written by Railway's proxy).
     pub trust_proxy: bool,
 }
 

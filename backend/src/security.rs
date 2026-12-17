@@ -65,8 +65,9 @@ impl FromRequestParts<AppState> for Device {
     }
 }
 
-/// The caller's address, for rate limits. Behind Railway's proxy the first
-/// `X-Forwarded-For` entry is used (only when `trust_proxy` is on).
+/// The caller's address, for rate limits. Railway's edge writes the real address in
+/// `X-Real-IP` (read only when `trust_proxy` is on). `X-Forwarded-For` is never read: the attack
+/// run of 2026-12-17 got round the limits with a made-up one.
 pub fn client_key(
     headers: &HeaderMap,
     parts_ext: Option<&ConnectInfo<SocketAddr>>,
@@ -74,11 +75,9 @@ pub fn client_key(
 ) -> String {
     if trust_proxy {
         if let Some(ip) = headers
-            .get("x-forwarded-for")
+            .get("x-real-ip")
             .and_then(|v| v.to_str().ok())
-            .and_then(|v| v.split(',').next())
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
+            .and_then(|v| v.trim().parse::<std::net::IpAddr>().ok())
         {
             return ip.to_string();
         }

@@ -5,7 +5,7 @@
 //! cross-origin answer, and none is ever given.
 
 use std::net::SocketAddr;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use axum::body::Body;
@@ -102,7 +102,7 @@ async fn answer(front: &Front, req: Request) -> Response {
     }
     match place {
         Place::Nowhere => nothing_here(&req),
-        Place::Root => match website(tenants, &req, true).await {
+        Place::Root => match website(web_dir(tenants), &req, true).await {
             Some(page) => page,
             None => pass(&front.root, req, body).await,
         },
@@ -113,7 +113,7 @@ async fn answer(front: &Front, req: Request) -> Response {
                 Ok(()) => nothing_here(&req),
             },
             Ok(Some(t)) => {
-                if let Some(page) = website(tenants, &req, false).await {
+                if let Some(page) = website(web_dir(tenants), &req, false).await {
                     return page;
                 }
                 match tenants.open(&t).await {
@@ -171,10 +171,31 @@ fn not_found(page: bool) -> Response {
 
 // ---------------------------------------------------------------- the website's files
 
+fn web_dir(tenants: &Tenants) -> Option<&Path> {
+    tenants.settings.web_dir.as_deref()
+}
+
+/// A single board that serves the website at its own address too (PRFC_WEB_DIR).
+pub fn with_website(api: Router, dir: PathBuf) -> Router {
+    Router::new().fallback(move |req: Request| async move {
+        let (req, body) = req.into_parts();
+        let mut res = match website(Some(&dir), &req, false).await {
+            Some(page) => page,
+            None => pass(&api, req, body).await,
+        };
+        for (name, value) in SAFETY_HEADERS {
+            res.headers_mut()
+                .entry(name)
+                .or_insert(HeaderValue::from_static(value));
+        }
+        res
+    })
+}
+
 /// The built website: its one page, and the files under /assets (named by their content, so
 /// browsers may keep them). Anything else is not a website file.
-async fn website(tenants: &Tenants, req: &Parts, root: bool) -> Option<Response> {
-    let dir: &Path = tenants.settings.web_dir.as_deref()?;
+async fn website(dir: Option<&Path>, req: &Parts, root: bool) -> Option<Response> {
+    let dir = dir?;
     if req.method != Method::GET && req.method != Method::HEAD {
         return None;
     }
