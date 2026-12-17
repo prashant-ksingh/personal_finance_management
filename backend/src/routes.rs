@@ -49,7 +49,9 @@ fn check_name(name: &str) -> Result<String, ApiError> {
         return Err(ApiError::BadRequest("name must be 1 to 60 characters"));
     }
     if n.chars().any(char::is_control) {
-        return Err(ApiError::BadRequest("name has a character that cannot be kept"));
+        return Err(ApiError::BadRequest(
+            "name has a character that cannot be kept",
+        ));
     }
     Ok(n.to_string())
 }
