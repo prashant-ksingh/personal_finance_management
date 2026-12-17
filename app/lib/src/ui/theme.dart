@@ -169,11 +169,10 @@ class Pal extends ThemeExtension<Pal> {
 }
 
 /// The palettes to use by day and at night, and which of them to show, for a look in the profile.
-/// Black where none was picked.
 ({Pal day, Pal night, ThemeMode mode}) lookOf(String theme) => (
-      day: theme == 'light' ? Pal.light : Pal.peach,
-      night: theme == 'dark' || theme == 'system' ? Pal.black : Pal.plum,
-      mode: switch (theme) { 'peach' || 'light' => ThemeMode.light, 'device' => ThemeMode.system, _ => ThemeMode.dark },
+      day: theme == 'peach' ? Pal.peach : Pal.light,
+      night: theme == 'plum' ? Pal.plum : Pal.black,
+      mode: switch (theme) { 'peach' || 'light' => ThemeMode.light, 'plum' || 'dark' => ThemeMode.dark, _ => ThemeMode.system },
     );
 
 ThemeData prfcTheme([Pal p = Pal.peach]) {

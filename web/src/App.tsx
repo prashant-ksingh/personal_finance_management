@@ -475,7 +475,7 @@ export default function App() {
 
   const profile = currentProfile(records.filter(isType<ProfileRecord>('profile')))
 
-  // The look: Black unless another was picked, or the device setting (Peach by day, Plum at night).
+  // The look: the device setting (the default: Light, or Black on a dark device) or one chosen look.
   // A preview from the Look dialog shows until it is saved or cancelled.
   const [previewTheme, setPreviewTheme] = useState<Theme | null>(null)
   const shownTheme = previewTheme ?? profile.theme
@@ -501,7 +501,7 @@ export default function App() {
       else root.dataset.accent = colours.accent
     }
     apply()
-    if (shownTheme !== 'device' || !media) return
+    if (printing || shownTheme !== 'system' || !media) return
     media.addEventListener('change', apply)
     return () => media.removeEventListener('change', apply)
   }, [shownTheme, colours, printing])

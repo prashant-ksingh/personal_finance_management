@@ -243,20 +243,20 @@ class _ProfilePageState extends State<ProfilePage> {
             ),
         ]),
         _group('Appearance', [
-          for (final (v, l, i) in [('dark', 'Black', Icons.dark_mode_outlined), ('peach', 'Peach', Icons.wb_sunny_outlined), ('light', 'Light', Icons.light_mode_outlined), ('plum', 'Plum', Icons.nights_stay_outlined), ('device', 'Same as the phone', Icons.brightness_auto)])
+          for (final (v, l, i) in [('system', 'Same as the phone', Icons.brightness_auto), ('peach', 'Peach', Icons.wb_sunny_outlined), ('light', 'Light', Icons.light_mode_outlined), ('plum', 'Plum', Icons.nights_stay_outlined), ('dark', 'Black', Icons.dark_mode_outlined)])
             Line(
               lead: Icon(i),
               title: l,
-              sub: switch (v) { 'dark' => 'The default', 'device' => 'Peach by day, Plum when the phone is dark', _ => null },
-              onTap: pickOf(prof.theme) == v
+              sub: v == 'system' ? 'Light, or Black when the phone is dark' : null,
+              onTap: prof.theme == v
                   ? null
                   : () async {
                       final before = prof.theme;
                       await s.save(prof.update(s.clock(), theme: v));
                       if (context.mounted) toast(context, 'Look: $l.', undo: () => s.save(s.profile.update(s.clock(), theme: before)));
                     },
-              trailing: pickOf(prof.theme) == v ? Icon(Icons.check, color: p.blue) : null,
-              semantic: pickOf(prof.theme) == v ? '$l, chosen' : l,
+              trailing: prof.theme == v ? Icon(Icons.check, color: p.blue) : null,
+              semantic: prof.theme == v ? '$l, chosen' : l,
             ),
           Line(
             lead: const Icon(Icons.colorize),

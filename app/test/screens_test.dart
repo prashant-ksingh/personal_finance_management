@@ -302,9 +302,9 @@ void main() {
     expect(codeBox.autocorrect, isFalse);
   });
 
-  testWidgets('not linked, light phone: Black from the first screen, every word can be read', (tester) async {
+  testWidgets('not linked, phone in dark mode: every word can be read', (tester) async {
     await phoneSize(tester);
-    tester.platformDispatcher.platformBrightnessTestValue = Brightness.light;
+    tester.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
     addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
     final s = AppState(store: MemoryPhoneStore(), reminders: ListReminders());
     await tester.runAsync(s.start);
@@ -1007,24 +1007,20 @@ void main() {
     expect((e.version, e.method, e.why, e.amount, e.personId), (2, 'upi', 'His rent was late', 150000, 'p-ravi'));
   });
 
-  testWidgets('looks: Black where none was picked; the phone setting is Peach by day and Plum at night; each look shows and Undo goes back', (tester) async {
+  testWidgets('looks: the phone setting is Light on a light phone and Black on a dark one; each look shows and Undo goes back', (tester) async {
     await phoneSize(tester);
     tester.platformDispatcher.platformBrightnessTestValue = Brightness.light;
     addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
     final s = await board(tester, theme: 'system');
     Pal shown() => Pal.of(tester.element(find.byType(Scaffold).first));
-    expect(shown(), same(Pal.black), reason: 'the default, also on a light phone');
-    await check(tester, '71-today-default');
-    await tester.runAsync(() => s.save(s.profile.update(s.clock(), theme: 'device')));
-    await settle(tester, 300);
-    expect(shown(), same(Pal.peach));
+    expect(shown(), same(Pal.light));
     await expectLater(tester, meetsGuideline(textContrastGuideline));
-    await check(tester, '23-today-peach');
+    await check(tester, '71-today-light');
     tester.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
     await settle(tester, 300);
-    expect(shown(), same(Pal.plum));
+    expect(shown(), same(Pal.black));
     await expectLater(tester, meetsGuideline(textContrastGuideline));
-    await check(tester, '24-today-plum');
+    await check(tester, '72-today-black');
 
     await tapIt(tester, find.bySemanticsLabel('Your profile'));
     for (final (name, pal) in [('Peach', Pal.peach), ('Light', Pal.light), ('Plum', Pal.plum), ('Black', Pal.black)]) {

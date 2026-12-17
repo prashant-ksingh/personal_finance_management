@@ -862,7 +862,7 @@ test("start and colours: what's new, the setup list, an accent with a background
   const primary = () => p.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--primary').trim());
   const before = await primary();
   await look.getByRole('group', { name: /Accent colour/ }).getByText('Green').click();
-  assert.equal(await primary(), '#86d6a8', 'the green for a dark look');
+  assert.equal(await primary(), '#1f6f48');
   await look.getByRole('button', { name: 'Cancel' }).click();
   assert.equal(await primary(), before, 'Cancel gives the old colour back');
   await p.getByRole('button', { name: 'Change look' }).click();
@@ -871,7 +871,7 @@ test("start and colours: what's new, the setup list, an accent with a background
   await atAll('look-accent');
   await look.getByRole('button', { name: 'Save' }).click();
   await p.getByText('Look saved.').waitFor();
-  assert.equal(await primary(), '#c3a6ff');
+  assert.equal(await primary(), '#6a3fb5');
 
   await p.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Tasks' }).click();
   await p.getByRole('group', { name: 'Filter' }).getByRole('combobox').nth(1).selectOption('high');
@@ -1864,7 +1864,8 @@ test('reports: graphs with readouts and tables, over-limit in words, print view 
 
   // The print view: only the report, and it makes a real PDF.
   await p.setViewportSize({ width: 1440, height: 900 });
-  await p.emulateMedia({ media: 'print' });
+  await p.emulateMedia({ media: 'print', colorScheme: 'dark' });
+  await p.waitForFunction(() => document.documentElement.dataset.mode === 'dark');
   assert.equal(await p.locator('.topbar').isVisible(), false);
   assert.equal(await p.getByRole('heading', { name: 'Export' }).isVisible(), false);
   assert.equal(await p.getByRole('button', { name: 'Print or save as PDF' }).isVisible(), false);
@@ -1874,7 +1875,7 @@ test('reports: graphs with readouts and tables, over-limit in words, print view 
   const pdf = await p.pdf({ path: join(EXPORTS, 'report-e2e.pdf'), format: 'A4', printBackground: true });
   assert.ok(pdf.subarray(0, 5).toString() === '%PDF-' && pdf.length > 10_000, `a real PDF (${pdf.length} bytes)`);
   const [, red] = (await p.evaluate(() => window.printed)).match(/^lightrgb\((\d+),/) ?? [];
-  assert.ok(red !== undefined && +red < 90, 'dark words on white paper, also from the Black look');
+  assert.ok(red !== undefined && +red < 90, 'dark words on white paper, also from a dark device');
   await p.waitForFunction(() => document.documentElement.dataset.mode === 'dark');
   await p.emulateMedia({ media: 'screen' });
   await ctx.close();
@@ -2045,8 +2046,13 @@ test('dashboard: left menu folds, drawer on tablet, needs-you opens its screen, 
   await p.getByRole('button', { name: 'Save name' }).click();
   await p.getByText('Name saved.').waitFor();
   assert.equal(await p.getByRole('button', { name: 'Your profile', exact: true }).textContent(), 'PK');
-  // Looks (owner 2026-12-17, D37): Black is the default, also on a light device.
+  // Looks (owner 2026-12-17, D37): the device setting is the default — Light on a light device, Black on a dark one.
+  await p.waitForFunction(() => document.documentElement.dataset.theme === 'light' && document.documentElement.dataset.mode === 'light');
+  await p.emulateMedia({ colorScheme: 'dark' });
   await p.waitForFunction(() => document.documentElement.dataset.theme === 'dark' && document.documentElement.dataset.mode === 'dark');
+  await p.screenshot({ path: `${SHOTS}/desktop-device-dark.png` });
+  await p.emulateMedia({ colorScheme: 'light' });
+  await p.waitForFunction(() => document.documentElement.dataset.theme === 'light');
   await p.getByRole('button', { name: 'Change look' }).click();
   const look = p.getByRole('dialog', { name: 'Look' });
   await look.waitFor();
@@ -2059,9 +2065,9 @@ test('dashboard: left menu folds, drawer on tablet, needs-you opens its screen, 
   }
   await p.setViewportSize({ width: 1440, height: 900 });
   await look.getByRole('button', { name: 'Cancel' }).click();
-  await p.waitForFunction(() => document.documentElement.dataset.theme === 'dark');
+  await p.waitForFunction(() => document.documentElement.dataset.theme === 'light');
   await p.getByRole('button', { name: 'Change look' }).click();
-  await look.getByLabel(/^Same as this device/).check();
+  await look.getByLabel(/^Peach/).check();
   await look.getByRole('button', { name: 'Save' }).click();
   await p.waitForFunction(() => document.documentElement.dataset.theme === 'peach' && document.documentElement.dataset.mode === 'light');
   // The cards with a fixed colour follow the look too.

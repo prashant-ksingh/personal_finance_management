@@ -24,11 +24,11 @@ const setup = (current: 'system' | 'peach' | 'light' | 'plum' | 'dark' = 'system
   return { onPreview, onSave, onClose }
 }
 
-describe('Look dialog (owner 2026-12-17: Black is the default, D37; Cancel goes back)', () => {
-  test('five looks, Black first, and chosen where none was ever picked', () => {
+describe('Look dialog (owner 2026-12-17: the device setting is the default; Cancel goes back)', () => {
+  test('five looks, the current one chosen, the device setting first', () => {
     setup()
     const radios = screen.getAllByRole('radio') as HTMLInputElement[]
-    expect(radios.filter((r) => r.name === 'look').map((r) => r.value)).toEqual(['dark', 'peach', 'light', 'plum', 'device'])
+    expect(radios.filter((r) => r.name === 'look').map((r) => r.value)).toEqual(['system', 'peach', 'light', 'plum', 'dark'])
     expect(radios[0].checked).toBe(true)
     expect(screen.getByLabelText(/^Black/)).toBeTruthy()
   })
