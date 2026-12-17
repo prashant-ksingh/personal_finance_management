@@ -10,8 +10,10 @@ import '../model.dart';
 import '../tasks.dart';
 import 'add.dart';
 import 'common.dart';
+import 'home.dart';
 import 'search.dart';
 import 'theme.dart';
+import 'weekly.dart';
 
 class ReviewsPage extends StatefulWidget {
   const ReviewsPage({super.key, required this.state});
@@ -196,6 +198,16 @@ class _ReviewsPageState extends State<ReviewsPage> {
               ]),
             ),
           body,
+        ]),
+        Panel(children: [
+          Line(
+            lead: Disc('▤', bg: p.blueSoft, fg: p.blueInk),
+            title: 'Weekly sit-down',
+            sub: 'Your week against its plan, and a summary for an AI',
+            trailing: Icon(Icons.chevron_right, color: p.muted),
+            onTap: () => openPage(context, s, (s) => SitdownPage(state: s)),
+            divider: false,
+          ),
         ]),
         Panel(children: [
           const PanelHead('Coming up'),

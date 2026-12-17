@@ -483,6 +483,19 @@ export default function App() {
                 health: currentLogs(records.filter(isType<HealthLog>('health'))),
                 healthTargets: records.filter(isType<HealthTarget>('healthTarget')),
               }}
+              weekly={{
+                entries: records.filter(isEntry),
+                limits: records.filter(isType<Limit>('limit')),
+                people: records.filter(isType<Person>('person')),
+                health: records.filter(isType<HealthLog>('health')),
+                healthTargets: records.filter(isType<HealthTarget>('healthTarget')),
+                meals: records.filter(isType<Meal>('meal')),
+                habits: records.filter(isType<Habit>('habit')),
+                ticks: records.filter(isType<HabitTick>('habitTick')),
+                usage: records.filter(isType<Usage>('usage')),
+                usageLimits: records.filter(isType<UsageLimit>('usageLimit')),
+                inbox,
+              }}
               now={now}
               onSave={save}
               onAdd={add}

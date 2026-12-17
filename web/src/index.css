@@ -3098,3 +3098,7 @@ label.check.stx > span { color: var(--text); font-size: 0.9rem; }
 .in-ideas { align-items: center; }
 .in-note { white-space: pre-line; overflow-wrap: anywhere; margin: 0; }
 .in-read { overflow-wrap: anywhere; margin: 0; }
+
+/* Weekly sit-down: the same room for "Over" and "Short" in every row, so the 100% marks line up. */
+.sitdown-charts .row-flag { min-width: 2.75rem; }
+.sitdown-lines li { overflow-wrap: anywhere; }

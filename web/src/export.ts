@@ -64,6 +64,10 @@ function alias(i: number): string {
   return i < 26 ? `Person ${String.fromCharCode(65 + i)}` : `Person ${i + 1}`
 }
 
+/** Person A, Person B… by when each was last written. */
+export const aliases = (people: Person[]): Map<string, string> =>
+  new Map(latest(people).sort((a, b) => a.created.localeCompare(b.created)).map((p, i) => [p.name, alias(i)]))
+
 export function buildTables(records: BoardRecord[], o: ExportOptions, now: Date): Table[] {
   const inRange = (day: string) => day >= o.from && day <= o.to
   const inCols = (a: Area) => o.columns.includes(a)

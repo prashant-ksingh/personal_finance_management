@@ -42,6 +42,7 @@ class FakeDoor implements ShareDoor {
   Shared? waiting;
   void Function()? _tell;
   final opened = <String>[];
+  final sent = <String>[];
   bool works = true;
   void share(String text, [String subject = '']) {
     waiting = (text: text, subject: subject);
@@ -55,6 +56,12 @@ class FakeDoor implements ShareDoor {
     final s = waiting;
     waiting = null;
     return s;
+  }
+
+  @override
+  Future<bool> send(String text) async {
+    sent.add(text);
+    return works;
   }
 
   @override
@@ -918,6 +925,57 @@ void main() {
     await scrollTo(tester, find.textContaining('counted by the phone'));
     expect(find.text('Yesterday · 52 to 128 · counted by the phone'), findsOneWidget);
     await check(tester, '66-health-counted');
+  });
+
+  testWidgets('weekly sit-down: the week against its plan, and a summary only the owner copies or shares', (tester) async {
+    final door = FakeDoor(), copied = <String>[];
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') copied.add((call.arguments as Map)['text'] as String);
+      return null;
+    });
+    addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, null));
+    final s = await board(tester, door: door);
+    await tester.runAsync(() async {
+      await s.save(UsageLimit.fresh(name: 'Calls with Ravi', apps: const [], minutes: 60, now: now, id: 'lim'));
+      await s.save(Usage({'type': 'usage', 'id': 'u', 'version': 1, 'created': '2026-12-16T00:00:00.000Z', 'phone': 'a', 'day': '2026-12-15', 'minutes': 150, 'apps': <Json>[]}));
+    });
+    await settle(tester);
+    await tapIt(tester, find.text('Reviews').last);
+    await scrollTo(tester, find.text('Weekly sit-down'));
+    await check(tester, '67-reviews-sitdown');
+    await tapIt(tester, find.text('Weekly sit-down'));
+    expect(find.textContaining('Mon 14 Dec to Wed 16 Dec 2026, 3 of 7 days so far'), findsOneWidget);
+    await check(tester, '68-sitdown');
+    await scrollTo(tester, find.text('Limits to stay under'));
+    await scrollTo(tester, find.text('Over · 250%'));
+    expect(find.text('Calls with Ravi'), findsOneWidget);
+    await check(tester, '69-sitdown-limits');
+    await scrollTo(tester, find.text('Nothing is waiting.'));
+    await check(tester, '70-sitdown-words');
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, 6000));
+    await settle(tester);
+
+    await tapIt(tester, find.text('Summary for an AI'));
+    await check(tester, '71-sitdown-summary');
+    String shown() => tester.widget<TextField>(find.byType(TextField).last).controller!.text;
+    expect(shown(), contains('Calls with Person A'));
+    expect(shown(), isNot(matches(RegExp('Ravi|Anita|Sunil|Mehta|bank', caseSensitive: false))));
+    await tester.ensureVisible(find.text('Include names of people'));
+    await settle(tester);
+    await tapIt(tester, find.text('Include names of people'));
+    expect(shown(), contains('Calls with Ravi'));
+    await tapIt(tester, find.text('Include names of people'));
+    expect([door.sent, copied], [isEmpty, isEmpty]);
+    await tester.ensureVisible(find.text('Copy summary'));
+    await settle(tester);
+    await check(tester, '72-sitdown-summary-end');
+    await tapIt(tester, find.text('Copy summary'));
+    expect(copied.single, shown());
+    await tapIt(tester, find.text('Share summary'));
+    expect(door.sent.single, shown());
+    door.works = false;
+    await tapIt(tester, find.text('Share summary'));
+    expect(find.text('Sharing did not open. Use Copy summary.'), findsOneWidget);
   });
 
   testWidgets('screen time: a board locked while the phone is read gets nothing written', (tester) async {

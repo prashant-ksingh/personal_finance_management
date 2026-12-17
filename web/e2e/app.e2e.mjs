@@ -911,6 +911,60 @@ test('screen time: says where to turn it on, a limit is set, and the week draws 
   assert.deepEqual(problems, []);
 });
 
+test('weekly sit-down: the week against its plan, and a summary that only the owner copies', async () => {
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, permissions: ['clipboard-read', 'clipboard-write'] });
+  await ctx.clock.install({ time: new Date('2026-12-17T13:00:00') });
+  const p = await freshBoard(ctx);
+  const asked = [];
+  const threeSizes = async (what) => {
+    for (const [name, [width, height]] of Object.entries(VIEWPORTS)) {
+      await p.setViewportSize({ width, height });
+      await p.evaluate(() => window.scrollTo(0, 0));
+      assert.deepEqual(await check(`${name} ${what}`, p), []);
+      await p.screenshot({ path: `${SHOTS}/${name}-${what}.png`, fullPage: true });
+    }
+    await p.setViewportSize({ width: 1440, height: 900 });
+  };
+  await p.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Reviews' }).click();
+  await p.getByRole('button', { name: 'Start weekly review' }).waitFor();
+  await threeSizes('reviews-parts');
+  await p.getByRole('button', { name: 'Weekly sit-down' }).click();
+  await p.getByText('Mon 14 Dec to Thu 17 Dec 2026, 4 of 7 days so far').waitFor();
+  await threeSizes('sitdown-empty');
+  p.on('request', (r) => { if (!/^(data|blob):/.test(r.url())) asked.push(r.url()); });
+  await p.getByRole('button', { name: 'Summary for an AI' }).click();
+  await p.getByRole('button', { name: 'Copy summary' }).click();
+  await p.getByText('Copied. Paste it where you want it.').waitFor();
+  const text = await p.evaluate(() => navigator.clipboard.readText());
+  assert.match(text.replace(/\r/g, ''), /^This week: Mon 14 Dec to Thu 17 Dec 2026, 4 days of 7 so far\n\nMoney\n- Nothing spent\./);
+  assert.deepEqual(asked, []);
+  await p.getByRole('button', { name: 'Close', exact: true }).click();
+
+  // A full week needs a phone for the screen time, so the same part is drawn here with the shared made-up week.
+  const { outputFiles } = await build({
+    stdin: { resolveDir: fileURLToPath(new URL('..', import.meta.url)), loader: 'tsx', contents: `
+      import { createRoot } from 'react-dom/client'
+      import { SitdownPart } from './src/screens/Sitdown'
+      import cases from './src/weekly-cases.json'
+      const long = { type: 'usageLimit', id: 'x9', version: 1, created: '2026-12-01T10:00:00', name: 'Every video app on this phone and on the old one', apps: [], minutes: 60, status: 'active' }
+      document.querySelectorAll('main.home > *:not(nav)').forEach((e) => { e.style.display = 'none' })
+      const at = document.createElement('div')
+      at.style.display = 'contents'
+      document.querySelector('main.home').append(at)
+      createRoot(at).render(<SitdownPart data={{ ...cases.data, usageLimits: [...cases.data.usageLimits, long] }} now={new Date(cases.now)} />)` },
+    bundle: true, write: false, format: 'iife', jsx: 'automatic', define: { 'process.env.NODE_ENV': '"production"' },
+  });
+  await p.evaluate(outputFiles[0].text);
+  await p.getByRole('heading', { name: 'Limits to stay under, % of the limit' }).waitFor();
+  await p.getByText('Not used yet: 2, the oldest from 3 Dec.').waitFor();
+  await threeSizes('sitdown');
+  await p.getByRole('button', { name: 'Summary for an AI' }).last().click();
+  assert.doesNotMatch(await p.getByLabel('The summary (you can change it)').inputValue(), /Ravi|Meera|secret/);
+  await threeSizes('sitdown-summary');
+  await ctx.close();
+  assert.deepEqual(problems, []);
+});
+
 test('inbox: a link is pasted, cleaned, never fetched, and becomes a task, a plan, a note or part of a project', async () => {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   await ctx.clock.install({ time: new Date('2026-12-17T20:00:00') });

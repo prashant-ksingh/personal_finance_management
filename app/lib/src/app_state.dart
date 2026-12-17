@@ -18,6 +18,7 @@ import 'rust/api/crypto.dart';
 import 'share_door.dart';
 import 'sync.dart';
 import 'usage.dart';
+import 'weekly.dart';
 
 /// What the app needs from the phone's store (DbStore on the phone, a memory store in tests).
 abstract class PhoneStore implements RecordStore {
@@ -390,6 +391,10 @@ class AppState extends ChangeNotifier {
   List<Review> get reviews => _of<Review>().toList();
   Profile get profile => currentProfile(_of<Profile>());
   List<Entry> get latest => latestVersions(entries);
+  WeeklyData get weekly => WeeklyData(
+        entries: entries, limits: limits, people: _of<Person>(), health: _of<HealthLog>(), targets: targets, meals: meals,
+        habits: _of<Habit>(), ticks: habitTicks, usage: usage, usageLimits: usageLimits, inbox: inbox,
+      );
 
   Future<void> _load() async {
     final v = _vault;

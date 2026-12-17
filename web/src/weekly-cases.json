@@ -1,0 +1,390 @@
+{
+ "note": "The weekly sit-down. The website and the phone must give the same answers. Now is 2026-12-17 13:00, local time.",
+ "now": "2026-12-17T13:00:00",
+ "data": {
+  "entries": [
+   { "id": "b1", "version": 1, "created": "2026-12-01T10:00:00", "area": "both", "text": "secret words", "kind": "budget", "day": "2026-12-01", "amount": 3000000 },
+   { "id": "s0", "version": 1, "created": "2026-11-30T10:00:00", "area": "both", "text": "secret words", "kind": "spend", "day": "2026-11-30", "amount": 999900, "category": "food", "necessary": true },
+   { "id": "s1", "version": 1, "created": "2026-12-08T10:00:00", "area": "both", "text": "secret words", "kind": "spend", "day": "2026-12-08", "amount": 250000, "category": "food", "necessary": true },
+   { "id": "s2", "version": 1, "created": "2026-12-14T10:00:00", "area": "both", "text": "secret words", "kind": "spend", "day": "2026-12-14", "amount": 120050, "category": "food", "necessary": false },
+   { "id": "s3", "version": 1, "created": "2026-12-15T10:00:00", "area": "both", "text": "secret words", "kind": "spend", "day": "2026-12-15", "amount": 1200000, "category": "family", "necessary": true, "personId": "p1" },
+   { "id": "s4", "version": 1, "created": "2026-12-16T10:00:00", "area": "both", "text": "secret words", "kind": "spend", "day": "2026-12-16", "amount": 50000, "category": "transport", "personId": "p2" },
+   { "id": "s5", "version": 1, "created": "2026-12-17T10:00:00", "area": "both", "text": "secret words", "kind": "spend", "day": "2026-12-17", "amount": 10000, "category": "food", "necessary": true },
+   { "id": "s5", "version": 2, "created": "2026-12-17T10:00:00", "area": "both", "text": "secret words", "kind": "spend", "day": "2026-12-17", "amount": 20000, "category": "food", "necessary": true },
+   { "id": "t1", "version": 1, "created": "2026-12-10T10:00:00", "area": "both", "text": "secret words", "kind": "task", "day": "2026-12-10" },
+   { "id": "t1", "version": 2, "created": "2026-12-15T09:00:00", "area": "both", "text": "secret words", "kind": "task", "day": "2026-12-10", "status": "done" },
+   { "id": "t1", "version": 3, "created": "2026-12-17T09:00:00", "area": "both", "text": "secret words", "kind": "task", "day": "2026-12-10", "status": "done", "label": "Home" },
+   { "id": "t2", "version": 1, "created": "2026-12-09T09:00:00", "area": "both", "text": "secret words", "kind": "task", "day": "2026-12-09", "status": "done" },
+   { "id": "t3", "version": 1, "created": "2026-12-11T10:00:00", "area": "both", "text": "secret words", "kind": "task", "day": "2026-12-11", "status": "progress" },
+   { "id": "t4", "version": 1, "created": "2026-12-11T10:00:00", "area": "both", "text": "secret words", "kind": "task", "day": "2026-12-11", "due": "2026-12-20" },
+   { "id": "t5", "version": 1, "created": "2026-12-11T10:00:00", "area": "both", "text": "secret words", "kind": "task", "day": "2026-12-11", "status": "backlog" },
+   { "id": "t6", "version": 1, "created": "2026-12-11T09:00:00", "area": "both", "text": "secret words", "kind": "task", "day": "2026-12-11", "status": "done" },
+   { "id": "t6", "version": 2, "created": "2026-12-12T09:00:00", "area": "both", "text": "secret words", "kind": "task", "day": "2026-12-11", "status": "todo" }
+  ],
+  "limits": [
+   { "type": "limit", "id": "l1", "version": 1, "created": "2026-12-01T10:00:00", "category": "food", "amount": 300000 },
+   { "type": "limit", "id": "l2", "version": 1, "created": "2026-12-01T10:00:00", "category": "transport", "amount": 200000 }
+  ],
+  "people": [
+   { "type": "person", "id": "p1", "version": 1, "created": "2026-12-01T10:00:00", "name": "Ravi Kumar", "relation": "friend", "notes": "secret words", "status": "active" },
+   { "type": "person", "id": "p2", "version": 1, "created": "2026-12-02T10:00:00", "name": "Meera", "relation": "cousin", "notes": "", "status": "archived" }
+  ],
+  "health": [
+   { "type": "health", "id": "h1", "version": 1, "created": "2026-12-14T22:00:00", "kind": "workout", "day": "2026-12-14", "value": 45, "note": "secret words" },
+   { "type": "health", "id": "h2", "version": 1, "created": "2026-12-16T22:00:00", "kind": "workout", "day": "2026-12-16", "value": 30, "note": "secret words" },
+   { "type": "health", "id": "h3", "version": 1, "created": "2026-12-14T22:00:00", "kind": "walk", "day": "2026-12-14", "value": 12000, "note": "secret words" },
+   { "type": "health", "id": "h4", "version": 1, "created": "2026-12-15T22:00:00", "kind": "walk", "day": "2026-12-15", "value": 9000, "note": "secret words" },
+   { "type": "health", "id": "h5", "version": 1, "created": "2026-12-15T22:00:00", "kind": "sleep", "day": "2026-12-15", "value": 6, "note": "secret words" },
+   { "type": "health", "id": "h6", "version": 1, "created": "2026-12-16T22:00:00", "kind": "sleep", "day": "2026-12-16", "value": 6.5, "note": "secret words" },
+   { "type": "health", "id": "h7", "version": 1, "created": "2026-12-15T22:00:00", "kind": "water", "day": "2026-12-15", "value": 1500, "note": "secret words" },
+   { "type": "health", "id": "h8", "version": 1, "created": "2026-12-15T22:00:00", "kind": "water", "day": "2026-12-15", "value": 250, "note": "secret words" },
+   { "type": "health", "id": "h9", "version": 1, "created": "2026-12-16T22:00:00", "kind": "water", "day": "2026-12-16", "value": 2500, "note": "secret words" },
+   { "type": "health", "id": "h10", "version": 1, "created": "2026-12-09T22:00:00", "kind": "workout", "day": "2026-12-09", "value": 60, "note": "secret words" },
+   { "type": "health", "id": "h11", "version": 1, "created": "2026-12-16T22:00:00", "kind": "weight", "day": "2026-12-16", "value": 78, "note": "secret words" }
+  ],
+  "healthTargets": [
+   { "type": "healthTarget", "id": "g1", "version": 1, "created": "2026-12-01T10:00:00", "target": "workouts", "amount": 4 },
+   { "type": "healthTarget", "id": "g2", "version": 1, "created": "2026-12-01T10:00:00", "target": "stepsPerDay", "amount": 8000 },
+   { "type": "healthTarget", "id": "g3", "version": 1, "created": "2026-12-01T10:00:00", "target": "sleepHours", "amount": 7 }
+  ],
+  "meals": [
+   { "type": "meal", "id": "m1", "version": 1, "created": "2026-12-01T10:00:00", "day": "2026-12-15", "meal": "lunch", "text": "secret words", "place": "home", "area": "personal", "protein": 40, "kcal": 700 },
+   { "type": "meal", "id": "m2", "version": 1, "created": "2026-12-01T10:00:00", "day": "2026-12-15", "meal": "dinner", "text": "secret words", "place": "home", "area": "personal", "protein": 30.5 },
+   { "type": "meal", "id": "m3", "version": 1, "created": "2026-12-01T10:00:00", "day": "2026-12-16", "meal": "lunch", "text": "secret words", "place": "out", "area": "personal", "protein": 20 },
+   { "type": "meal", "id": "m4", "version": 1, "created": "2026-12-01T10:00:00", "day": "2026-12-17", "meal": "breakfast", "text": "secret words", "place": "home", "area": "personal" },
+   { "type": "meal", "id": "m5", "version": 2, "created": "2026-12-01T10:00:00", "day": "2026-12-16", "meal": "dinner", "text": "secret words", "place": "home", "area": "personal", "protein": 500, "removed": true }
+  ],
+  "habits": [
+   { "type": "habit", "id": "a", "version": 1, "created": "2026-12-01T10:00:00", "name": "secret words", "mode": "daily", "when": "any", "start": "2026-12-15", "area": "personal", "status": "active" },
+   { "type": "habit", "id": "b", "version": 1, "created": "2026-12-01T10:00:00", "name": "secret words", "mode": "challenge", "when": "any", "start": "2026-12-09", "days": 7, "area": "personal", "status": "active" },
+   { "type": "habit", "id": "c", "version": 1, "created": "2026-12-01T10:00:00", "name": "secret words", "mode": "without", "when": "any", "start": "2026-12-01", "area": "personal", "status": "active" },
+   { "type": "habit", "id": "d", "version": 1, "created": "2026-12-01T10:00:00", "name": "secret words", "mode": "daily", "when": "any", "start": "2026-12-01", "area": "personal", "status": "archived" }
+  ],
+  "ticks": [
+   { "type": "habitTick", "id": "k0", "version": 1, "created": "2026-12-15T20:00:00", "habitId": "a", "day": "2026-12-15", "done": true },
+   { "type": "habitTick", "id": "k1", "version": 1, "created": "2026-12-16T20:01:00", "habitId": "a", "day": "2026-12-16", "done": true },
+   { "type": "habitTick", "id": "k2", "version": 1, "created": "2026-12-16T20:02:00", "habitId": "a", "day": "2026-12-16", "done": false },
+   { "type": "habitTick", "id": "k3", "version": 1, "created": "2026-12-14T20:03:00", "habitId": "b", "day": "2026-12-14", "done": true },
+   { "type": "habitTick", "id": "k4", "version": 1, "created": "2026-12-15T21:04:00", "habitId": "b", "day": "2026-12-15", "done": true },
+   { "type": "habitTick", "id": "k5", "version": 1, "created": "2026-12-16T21:05:00", "habitId": "b", "day": "2026-12-16", "done": true },
+   { "type": "habitTick", "id": "k6", "version": 1, "created": "2026-12-16T21:06:00", "habitId": "c", "day": "2026-12-16", "done": false },
+   { "type": "habitTick", "id": "k7", "version": 1, "created": "2026-12-16T21:07:00", "habitId": "d", "day": "2026-12-16", "done": true }
+  ],
+  "usage": [
+   {
+    "type": "usage",
+    "id": "u0",
+    "version": 1,
+    "created": "2026-12-01T10:00:00",
+    "phone": "a",
+    "day": "2026-12-14",
+    "minutes": 180,
+    "apps": [
+     { "app": "insta", "name": "Instagram", "minutes": 70 }
+    ]
+   },
+   {
+    "type": "usage",
+    "id": "u1",
+    "version": 1,
+    "created": "2026-12-01T10:00:00",
+    "phone": "a",
+    "day": "2026-12-15",
+    "minutes": 240,
+    "apps": [
+     { "app": "insta", "name": "Instagram", "minutes": 90 }
+    ]
+   },
+   {
+    "type": "usage",
+    "id": "u2",
+    "version": 1,
+    "created": "2026-12-01T10:00:00",
+    "phone": "a",
+    "day": "2026-12-16",
+    "minutes": 150,
+    "apps": [
+     { "app": "insta", "name": "Instagram", "minutes": 30 }
+    ]
+   },
+   {
+    "type": "usage",
+    "id": "u3",
+    "version": 1,
+    "created": "2026-12-01T10:00:00",
+    "phone": "a",
+    "day": "2026-12-17",
+    "minutes": 900,
+    "apps": [
+     { "app": "insta", "name": "Instagram", "minutes": 900 }
+    ]
+   },
+   {
+    "type": "usage",
+    "id": "u4",
+    "version": 1,
+    "created": "2026-12-01T10:00:00",
+    "phone": "a",
+    "day": "2026-12-10",
+    "minutes": 300,
+    "apps": [
+     { "app": "insta", "name": "Instagram", "minutes": 100 }
+    ]
+   }
+  ],
+  "usageLimits": [
+   {
+    "type": "usageLimit",
+    "id": "x1",
+    "version": 1,
+    "created": "2026-12-01T10:00:00",
+    "name": "Calls with Ravi",
+    "apps": [
+     { "app": "insta", "name": "Instagram" }
+    ],
+    "minutes": 60,
+    "status": "active"
+   },
+   {
+    "type": "usageLimit",
+    "id": "x2",
+    "version": 1,
+    "created": "2026-12-01T10:00:00",
+    "name": "Whole phone",
+    "apps": [],
+    "minutes": 200,
+    "status": "active"
+   },
+   {
+    "type": "usageLimit",
+    "id": "x3",
+    "version": 1,
+    "created": "2026-12-01T10:00:00",
+    "name": "Old one",
+    "apps": [],
+    "minutes": 10,
+    "status": "removed"
+   }
+  ],
+  "inbox": [
+   {
+    "type": "inbox",
+    "id": "i1",
+    "version": 1,
+    "created": "2026-12-03T10:00:00",
+    "title": "secret words",
+    "note": "secret words",
+    "tags": [],
+    "status": "new"
+   },
+   {
+    "type": "inbox",
+    "id": "i2",
+    "version": 1,
+    "created": "2026-12-14T10:00:00",
+    "title": "secret words",
+    "note": "",
+    "tags": [],
+    "status": "new"
+   },
+   {
+    "type": "inbox",
+    "id": "i2",
+    "version": 2,
+    "created": "2026-12-16T10:00:00",
+    "title": "secret words",
+    "note": "",
+    "tags": [],
+    "status": "used"
+   },
+   {
+    "type": "inbox",
+    "id": "i3",
+    "version": 1,
+    "created": "2026-12-15T10:00:00",
+    "title": "secret words",
+    "note": "",
+    "tags": [],
+    "status": "new"
+   }
+  ]
+ },
+ "want": {
+ "week": {
+  "text": [
+   "This week: Mon 14 Dec to Thu 17 Dec 2026, 4 days of 7 so far",
+   "",
+   "Money",
+   "- Spent: ₹13,900.50 in 4 spends.",
+   "- Marked not necessary: ₹1,200.50.",
+   "- Not answered yet, needed or not: ₹500.",
+   "- Budget: ₹16,400.50 of ₹30,000 in December.",
+   "- Food limit: ₹3,900.50 of ₹3,000 in December, over by ₹900.50.",
+   "- Transport limit: ₹500 of ₹2,000 in December.",
+   "- Given to Person A: ₹12,000.",
+   "- Given to Person B: ₹500.",
+   "",
+   "Food",
+   "- Meals written down on 3 of 4 days.",
+   "- Protein: 45 g a day, goal 60 g (2 days counted).",
+   "- Calories: 700 kcal a day (1 day counted).",
+   "",
+   "Health",
+   "- Workouts: 2 of 4, 2 to go.",
+   "- Steps: 5,250 a day, goal 8,000.",
+   "- Sleep: 6.3 hours a night, goal 7 (2 nights counted).",
+   "- Water: 2,125 ml a day, goal 2,000 ml (2 days counted).",
+   "- Habits: kept 3 of 5 times.",
+   "- Days without: 1 slip.",
+   "",
+   "Screen time",
+   "- Screen time: 3 h 10 min a day (3 days counted).",
+   "- Calls with Person A: 1 h 3 min a day, limit 1 h, over on 2 of 3 days.",
+   "- Whole phone: 3 h 10 min a day, limit 3 h 20 min, over on 1 of 3 days.",
+   "",
+   "Tasks",
+   "- Done: 1.",
+   "- Open now: 3, 2 past their day.",
+   "",
+   "Inbox",
+   "- Came in: 2, 1 of them used.",
+   "- Not used yet: 2, the oldest from 3 Dec.",
+   ""
+  ],
+  "stats": [
+   ["Spent", "₹13,900.50", "₹1,200.50 not necessary"],
+   ["Screen time a day", "3 h 10 min", "3 days counted"],
+   ["Tasks done", "1", "3 open, 2 late"],
+   ["Inbox, not used yet", "2", "2 came in"]
+  ],
+  "goals": [
+   ["Protein", 75, "Short", "Protein: 45 g a day, goal 60 g (2 days counted)"],
+   ["Workouts", 50, "", "Workouts: 2 of 4, 2 to go"],
+   ["Steps", 66, "Short", "Steps: 5,250 a day, goal 8,000"],
+   ["Sleep", 90, "Short", "Sleep: 6.3 hours a night, goal 7 (2 nights counted)"],
+   ["Water", 106, "", "Water: 2,125 ml a day, goal 2,000 ml (2 days counted)"],
+   ["Habits", 60, "Short", "Habits: kept 3 of 5 times"]
+  ],
+  "caps": [
+   ["Budget", 55, "", "Budget: ₹16,400.50 of ₹30,000 in December"],
+   ["Food", 130, "Over", "Food: ₹3,900.50 of ₹3,000 in December, over by ₹900.50"],
+   ["Transport", 25, "", "Transport: ₹500 of ₹2,000 in December"],
+   ["Calls with Ravi", 105, "Over", "Calls with Ravi: 1 h 3 min a day, limit 1 h, over on 2 of 3 days"],
+   ["Whole phone", 95, "", "Whole phone: 3 h 10 min a day, limit 3 h 20 min, over on 1 of 3 days"]
+  ]
+ },
+ "lastWeek": {
+  "text": [
+   "Last week: Mon 7 Dec to Sun 13 Dec 2026",
+   "",
+   "Money",
+   "- Spent: ₹2,500 in 1 spend.",
+   "- Budget: ₹16,400.50 of ₹30,000 in December.",
+   "- Food limit: ₹3,900.50 of ₹3,000 in December, over by ₹900.50.",
+   "- Transport limit: ₹500 of ₹2,000 in December.",
+   "",
+   "Food",
+   "- No meals written down.",
+   "",
+   "Health",
+   "- Workouts: 1 of 4.",
+   "- No steps counted.",
+   "- Habits: kept 0 of 5 times.",
+   "",
+   "Screen time",
+   "- Screen time: 5 h a day (1 day counted).",
+   "- Calls with Person A: 1 h 40 min a day, limit 1 h, over on 1 of 1 day.",
+   "- Whole phone: 5 h a day, limit 3 h 20 min, over on 1 of 1 day.",
+   "",
+   "Tasks",
+   "- Done: 1.",
+   "- Open now: 3, 2 past their day.",
+   "",
+   "Inbox",
+   "- Came in: 0.",
+   "- Not used yet: 2, the oldest from 3 Dec.",
+   ""
+  ],
+  "stats": [
+   ["Spent", "₹2,500", "1 spend"],
+   ["Screen time a day", "5 h", "1 day counted"],
+   ["Tasks done", "1", "3 open, 2 late"],
+   ["Inbox, not used yet", "2", "0 came in"]
+  ],
+  "goals": [
+   ["Workouts", 25, "Short", "Workouts: 1 of 4"],
+   ["Habits", 0, "Short", "Habits: kept 0 of 5 times"]
+  ],
+  "caps": [
+   ["Budget", 55, "", "Budget: ₹16,400.50 of ₹30,000 in December"],
+   ["Food", 130, "Over", "Food: ₹3,900.50 of ₹3,000 in December, over by ₹900.50"],
+   ["Transport", 25, "", "Transport: ₹500 of ₹2,000 in December"],
+   ["Calls with Ravi", 167, "Over", "Calls with Ravi: 1 h 40 min a day, limit 1 h, over on 1 of 1 day"],
+   ["Whole phone", 150, "Over", "Whole phone: 5 h a day, limit 3 h 20 min, over on 1 of 1 day"]
+  ]
+ },
+ "month": {
+  "text": [
+   "This month: Tue 1 Dec to Thu 17 Dec 2026, 17 days of 31 so far",
+   "",
+   "Money",
+   "- Spent: ₹16,400.50 in 5 spends.",
+   "- Marked not necessary: ₹1,200.50.",
+   "- Not answered yet, needed or not: ₹500.",
+   "- Budget: ₹16,400.50 of ₹30,000 in December.",
+   "- Food limit: ₹3,900.50 of ₹3,000 in December, over by ₹900.50.",
+   "- Transport limit: ₹500 of ₹2,000 in December.",
+   "- Given to Person A: ₹12,000.",
+   "- Given to Person B: ₹500.",
+   "",
+   "Food",
+   "- Meals written down on 3 of 17 days.",
+   "- Protein: 45 g a day, goal 60 g (2 days counted).",
+   "- Calories: 700 kcal a day (1 day counted).",
+   "",
+   "Health",
+   "- Workouts: 3 of 18, 15 to go.",
+   "- Steps: 1,235 a day, goal 8,000.",
+   "- Sleep: 6.3 hours a night, goal 7 (2 nights counted).",
+   "- Water: 2,125 ml a day, goal 2,000 ml (2 days counted).",
+   "- Habits: kept 3 of 10 times.",
+   "- Days without: 1 slip.",
+   "",
+   "Screen time",
+   "- Screen time: 3 h 38 min a day (4 days counted).",
+   "- Calls with Person A: 1 h 13 min a day, limit 1 h, over on 3 of 4 days.",
+   "- Whole phone: 3 h 38 min a day, limit 3 h 20 min, over on 2 of 4 days.",
+   "",
+   "Tasks",
+   "- Done: 2.",
+   "- Open now: 3, 2 past their day.",
+   "",
+   "Inbox",
+   "- Came in: 3, 1 of them used.",
+   "- Not used yet: 2, the oldest from 3 Dec.",
+   ""
+  ],
+  "stats": [
+   ["Spent", "₹16,400.50", "₹1,200.50 not necessary"],
+   ["Screen time a day", "3 h 38 min", "4 days counted"],
+   ["Tasks done", "2", "3 open, 2 late"],
+   ["Inbox, not used yet", "2", "3 came in"]
+  ],
+  "goals": [
+   ["Protein", 75, "Short", "Protein: 45 g a day, goal 60 g (2 days counted)"],
+   ["Workouts", 17, "", "Workouts: 3 of 18, 15 to go"],
+   ["Steps", 15, "Short", "Steps: 1,235 a day, goal 8,000"],
+   ["Sleep", 90, "Short", "Sleep: 6.3 hours a night, goal 7 (2 nights counted)"],
+   ["Water", 106, "", "Water: 2,125 ml a day, goal 2,000 ml (2 days counted)"],
+   ["Habits", 30, "Short", "Habits: kept 3 of 10 times"]
+  ],
+  "caps": [
+   ["Budget", 55, "", "Budget: ₹16,400.50 of ₹30,000 in December"],
+   ["Food", 130, "Over", "Food: ₹3,900.50 of ₹3,000 in December, over by ₹900.50"],
+   ["Transport", 25, "", "Transport: ₹500 of ₹2,000 in December"],
+   ["Calls with Ravi", 122, "Over", "Calls with Ravi: 1 h 13 min a day, limit 1 h, over on 3 of 4 days"],
+   ["Whole phone", 109, "Over", "Whole phone: 3 h 38 min a day, limit 3 h 20 min, over on 2 of 4 days"]
+  ]
+ }
+}
+}

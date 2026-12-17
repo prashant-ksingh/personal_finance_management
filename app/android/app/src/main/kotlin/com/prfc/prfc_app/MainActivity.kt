@@ -1,6 +1,7 @@
 package com.prfc.prfc_app
 
 import android.content.ActivityNotFoundException
+import android.content.ComponentName
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -46,6 +47,7 @@ class MainActivity : FlutterFragmentActivity() {
                         shared = null
                     }
                     "open" -> result.success(openLink(call.arguments as? String))
+                    "send" -> result.success(sendText(call.arguments as? String))
                     else -> result.notImplemented()
                 }
             }
@@ -75,6 +77,20 @@ class MainActivity : FlutterFragmentActivity() {
         if (uri.scheme?.lowercase() !in setOf("http", "https")) return false
         return try {
             startActivity(Intent(Intent.ACTION_VIEW, uri.normalizeScheme()).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            true
+        } catch (_: ActivityNotFoundException) {
+            false
+        }
+    }
+
+    /** Android's Share menu with this text. The owner picks the app; PRFC's own Inbox is left out. */
+    private fun sendText(text: String?): Boolean {
+        if (text.isNullOrBlank()) return false
+        val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
+        val chooser = Intent.createChooser(send, null)
+            .putExtra(Intent.EXTRA_EXCLUDE_COMPONENTS, arrayOf(ComponentName(this, ShareActivity::class.java)))
+        return try {
+            startActivity(chooser)
             true
         } catch (_: ActivityNotFoundException) {
             false
