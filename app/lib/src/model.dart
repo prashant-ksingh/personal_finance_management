@@ -759,9 +759,14 @@ const profileId = '70f11e00-0000-4000-8000-000000000001';
 /// Before 2026-12-17 the profile was saved as "profile": still read, never sent (the server refuses it).
 const legacyProfileId = 'profile';
 
-/// The looks, the same list as the website: the phone's own setting is the default (Peach by day,
-/// Plum at night). 'dark' is shown as Black.
-const themes = ['system', 'peach', 'light', 'plum', 'dark'];
+/// The looks, the same list as the website. Black ('dark') is the default (owner 2026-12-17, D37).
+/// 'system' is what a board holds where no look was ever picked, so it shows the default;
+/// 'device' follows the phone: Peach by day, Plum at night.
+const themes = ['system', 'peach', 'light', 'plum', 'dark', 'device'];
+
+/// What the look list offers, the default first.
+const themePicks = ['dark', 'peach', 'light', 'plum', 'device'];
+String pickOf(String theme) => theme == 'system' ? 'dark' : theme;
 
 class Profile extends Rec {
   Profile(super.m);
@@ -777,7 +782,7 @@ class Profile extends Rec {
   Profile update(DateTime now, {String? name, String? theme, bool? hideNames}) {
     final n = name?.trim();
     if (n != null && n.length > 40) throw ArgumentError('Keep the name under 40 characters.');
-    if (theme != null && !themes.contains(theme)) throw ArgumentError('Choose a look: the phone setting, Peach, Light, Plum or Black.');
+    if (theme != null && !themes.contains(theme)) throw ArgumentError('Choose a look: Black, Peach, Light, Plum or the phone setting.');
     return Profile(bump(now, {'id': profileId, 'name': ?n, 'theme': ?theme, 'hideNames': ?hideNames}));
   }
 }

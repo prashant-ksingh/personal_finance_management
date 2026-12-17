@@ -302,15 +302,15 @@ void main() {
     expect(codeBox.autocorrect, isFalse);
   });
 
-  testWidgets('not linked, phone in dark mode: every word can be read', (tester) async {
+  testWidgets('not linked, light phone: Black from the first screen, every word can be read', (tester) async {
     await phoneSize(tester);
-    tester.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
+    tester.platformDispatcher.platformBrightnessTestValue = Brightness.light;
     addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
     final s = AppState(store: MemoryPhoneStore(), reminders: ListReminders());
     await tester.runAsync(s.start);
     await tester.pumpWidget(PrfcApp(state: s));
     await settle(tester);
-    expect(tester.widget<Text>(find.text('Link this phone')).style?.color, Pal.plum.text);
+    expect(tester.widget<Text>(find.text('Link this phone')).style?.color, Pal.black.text);
     await expectLater(tester, meetsGuideline(textContrastGuideline));
     await check(tester, '00-link-dark');
   });
@@ -1007,12 +1007,16 @@ void main() {
     expect((e.version, e.method, e.why, e.amount, e.personId), (2, 'upi', 'His rent was late', 150000, 'p-ravi'));
   });
 
-  testWidgets('looks: the phone setting is Peach by day and Plum at night; each look shows and Undo goes back', (tester) async {
+  testWidgets('looks: Black where none was picked; the phone setting is Peach by day and Plum at night; each look shows and Undo goes back', (tester) async {
     await phoneSize(tester);
     tester.platformDispatcher.platformBrightnessTestValue = Brightness.light;
     addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
     final s = await board(tester, theme: 'system');
     Pal shown() => Pal.of(tester.element(find.byType(Scaffold).first));
+    expect(shown(), same(Pal.black), reason: 'the default, also on a light phone');
+    await check(tester, '71-today-default');
+    await tester.runAsync(() => s.save(s.profile.update(s.clock(), theme: 'device')));
+    await settle(tester, 300);
     expect(shown(), same(Pal.peach));
     await expectLater(tester, meetsGuideline(textContrastGuideline));
     await check(tester, '23-today-peach');

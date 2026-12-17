@@ -1870,8 +1870,12 @@ test('reports: graphs with readouts and tables, over-limit in words, print view 
   assert.equal(await p.getByRole('button', { name: 'Print or save as PDF' }).isVisible(), false);
   const EXPORTS = join(SHOTS, '..', 'exports');
   mkdirSync(EXPORTS, { recursive: true });
+  await p.evaluate(() => addEventListener('beforeprint', () => { window.printed = document.documentElement.dataset.mode + getComputedStyle(document.querySelector('main h1, main h2')).color }, { once: true }));
   const pdf = await p.pdf({ path: join(EXPORTS, 'report-e2e.pdf'), format: 'A4', printBackground: true });
   assert.ok(pdf.subarray(0, 5).toString() === '%PDF-' && pdf.length > 10_000, `a real PDF (${pdf.length} bytes)`);
+  const [, red] = (await p.evaluate(() => window.printed)).match(/^lightrgb\((\d+),/) ?? [];
+  assert.ok(red !== undefined && +red < 90, 'dark words on white paper, also from the Black look');
+  await p.waitForFunction(() => document.documentElement.dataset.mode === 'dark');
   await p.emulateMedia({ media: 'screen' });
   await ctx.close();
   assert.deepEqual(problems, []);
@@ -2041,8 +2045,8 @@ test('dashboard: left menu folds, drawer on tablet, needs-you opens its screen, 
   await p.getByRole('button', { name: 'Save name' }).click();
   await p.getByText('Name saved.').waitFor();
   assert.equal(await p.getByRole('button', { name: 'Your profile', exact: true }).textContent(), 'PK');
-  // Looks (owner 2026-12-17): the device setting is the default — Peach on a light device.
-  await p.waitForFunction(() => document.documentElement.dataset.theme === 'peach' && document.documentElement.dataset.mode === 'light');
+  // Looks (owner 2026-12-17, D37): Black is the default, also on a light device.
+  await p.waitForFunction(() => document.documentElement.dataset.theme === 'dark' && document.documentElement.dataset.mode === 'dark');
   await p.getByRole('button', { name: 'Change look' }).click();
   const look = p.getByRole('dialog', { name: 'Look' });
   await look.waitFor();
@@ -2055,7 +2059,11 @@ test('dashboard: left menu folds, drawer on tablet, needs-you opens its screen, 
   }
   await p.setViewportSize({ width: 1440, height: 900 });
   await look.getByRole('button', { name: 'Cancel' }).click();
-  await p.waitForFunction(() => document.documentElement.dataset.theme === 'peach');
+  await p.waitForFunction(() => document.documentElement.dataset.theme === 'dark');
+  await p.getByRole('button', { name: 'Change look' }).click();
+  await look.getByLabel(/^Same as this device/).check();
+  await look.getByRole('button', { name: 'Save' }).click();
+  await p.waitForFunction(() => document.documentElement.dataset.theme === 'peach' && document.documentElement.dataset.mode === 'light');
   // The cards with a fixed colour follow the look too.
   assert.match(await p.locator('.pband').evaluate((el) => getComputedStyle(el).backgroundImage), /176, 74, 36/, 'the profile band is warm in Peach');
   await p.getByRole('button', { name: 'Change look' }).click();

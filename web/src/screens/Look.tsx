@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { LOOK_LABEL } from '../looks'
-import { THEMES, type Theme } from '../profile'
+import { pickOf, PICKS, type Theme } from '../profile'
 import { ACCENT_LABEL, ACCENTS, BACK_LABEL, BACK_TINTS, BACKS, keptColours, TINTS, type Colours } from '../colours'
 import { ConfirmDialog } from './Confirm'
 
@@ -15,7 +15,7 @@ export function LookDialog({ open, current, onPreview, onColours = () => {}, onS
   onClose: () => void
 }) {
   // Opened afresh each time (the parent changes the key), so it starts from the saved look.
-  const [picked, setPicked] = useState<Theme>(current)
+  const [picked, setPicked] = useState(pickOf(current))
   const [colours, setColours] = useState(() => keptColours.get())
   const tint = (c: Partial<Colours>) => { const next = { ...colours, ...c }; setColours(next); onColours(next) }
 
@@ -44,7 +44,7 @@ export function LookDialog({ open, current, onPreview, onColours = () => {}, onS
     >
       <fieldset className="looks">
         <legend className="muted">Colours for the board. Pick one to see it; Cancel goes back.</legend>
-        {THEMES.map((t) => (
+        {PICKS.map(pickOf).map((t) => (
           <label key={t} className={`look${picked === t ? ' on' : ''}`}>
             <input type="radio" name="look" value={t} checked={picked === t} onChange={() => { setPicked(t); onPreview(t) }} />
             <span className="look-sw" aria-hidden="true" style={{ background: `linear-gradient(135deg, ${LOOK_LABEL[t].swatch[0]} 50%, ${LOOK_LABEL[t].swatch[1]} 50%)` }} />
@@ -57,7 +57,7 @@ export function LookDialog({ open, current, onPreview, onColours = () => {}, onS
         {ACCENTS.map((a) => (
           <label key={a} className={`look${colours.accent === a ? ' on' : ''}`}>
             <input type="radio" name="accent" value={a} checked={colours.accent === a} onChange={() => tint({ accent: a })} />
-            <span className="look-sw" aria-hidden="true" style={{ background: a === 'look' ? LOOK_LABEL[picked === 'system' ? 'peach' : picked].swatch[1] : TINTS[a].day.fill }} />
+            <span className="look-sw" aria-hidden="true" style={{ background: a === 'look' ? LOOK_LABEL[picked === 'device' ? 'peach' : picked].swatch[1] : TINTS[a].day.fill }} />
             <b>{ACCENT_LABEL[a]}</b>
           </label>
         ))}

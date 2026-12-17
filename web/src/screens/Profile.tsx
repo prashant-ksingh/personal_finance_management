@@ -5,6 +5,7 @@ import { LOCK_CHOICES, lockChoiceLabel, type LockChoice } from '../lock'
 import { SecurityCard, type SecurityAction } from './Security'
 import type { SyncStatus } from './Connect'
 import { LOOK_LABEL } from '../looks'
+import { pickOf } from '../profile'
 import type { Screen } from '../screen-size'
 import type { Colours } from '../colours'
 import { LookDialog } from './Look'
@@ -210,7 +211,7 @@ export function Profile({ profile, since, stats, sync, onSave, onSecurity, onLoc
             <ul className="slist">
               <li className="srow">
                 <span className="sic" aria-hidden="true">🎨</span>
-                <span className="stx">Look<span className="muted look-now">{LOOK_LABEL[profile.theme].name}</span></span>
+                <span className="stx">Look<span className="muted look-now">{LOOK_LABEL[pickOf(profile.theme)].name}</span></span>
                 <button type="button" className="ghost" onClick={() => setLookOpen(true)}>Change look</button>
                 <LookDialog
                   key={lookOpen ? 'open' : 'shut'}

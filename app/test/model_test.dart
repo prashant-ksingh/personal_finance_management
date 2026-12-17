@@ -246,7 +246,8 @@ void main() {
   });
 
   test('looks: the same five as the website; an unknown one is refused', () {
-    expect(themes, ['system', 'peach', 'light', 'plum', 'dark']);
+    expect(themes, ['system', 'peach', 'light', 'plum', 'dark', 'device']);
+    expect({for (final t in themes) pickOf(t)}, themePicks.toSet());
     for (final t in themes) {
       expect(Profile.valid(Profile.empty.update(DateTime.utc(2026, 12, 17), theme: t).m), isTrue, reason: t);
     }

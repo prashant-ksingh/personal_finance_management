@@ -5,7 +5,8 @@ import { coloursOver, keptColours } from './colours'
 import { StartButtons } from './screens/Tour'
 import { setupSteps } from './tour'
 import type { Sticky } from './stickies'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { isLater, keptLater, putOff } from './later'
 import { catchUp, looked } from './catch-up'
 import { CatchUpCard, CatchUpList, ExportFlyout, Notices, QuickAdd, type ExportPreset } from './screens/Flyouts'
@@ -474,17 +475,25 @@ export default function App() {
 
   const profile = currentProfile(records.filter(isType<ProfileRecord>('profile')))
 
-  // The look: the device setting (the default: Peach by day, Plum at night) or one chosen look.
+  // The look: Black unless another was picked, or the device setting (Peach by day, Plum at night).
   // A preview from the Look dialog shows until it is saved or cancelled.
   const [previewTheme, setPreviewTheme] = useState<Theme | null>(null)
   const shownTheme = previewTheme ?? profile.theme
   /** The accent and background of this device, or those being tried in the Look dialog. */
   const [colours, setColours] = useState(() => keptColours.get())
+  const [printing, setPrinting] = useState(false)
   useEffect(() => {
+    // Paper is white, so a print is always drawn in Light.
+    const on = () => flushSync(() => setPrinting(true)), off = () => setPrinting(false)
+    window.addEventListener('beforeprint', on)
+    window.addEventListener('afterprint', off)
+    return () => { window.removeEventListener('beforeprint', on); window.removeEventListener('afterprint', off) }
+  }, [])
+  useLayoutEffect(() => {
     const root = document.documentElement
     const media = window.matchMedia?.('(prefers-color-scheme: dark)')
     const apply = () => {
-      const look = lookOf(shownTheme, media?.matches ?? false)
+      const look = lookOf(printing ? 'light' : shownTheme, media?.matches ?? false)
       root.dataset.theme = look.palette
       root.dataset.mode = look.dark ? 'dark' : 'light'
       for (const [name, value] of Object.entries(coloursOver(colours, look.dark))) root.style.setProperty(name, value)
@@ -492,10 +501,10 @@ export default function App() {
       else root.dataset.accent = colours.accent
     }
     apply()
-    if (shownTheme !== 'system' || !media) return
+    if (shownTheme !== 'device' || !media) return
     media.addEventListener('change', apply)
     return () => media.removeEventListener('change', apply)
-  }, [shownTheme, colours])
+  }, [shownTheme, colours, printing])
 
   // How big it is drawn: from the window, or as picked in Profile for this device.
   const [screen, setScreen] = useState(() => screenSize.get())

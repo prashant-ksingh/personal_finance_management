@@ -54,16 +54,18 @@ describe('profile', () => {
   })
 
   test('five looks; the device setting stays the default (owner 2026-12-17)', () => {
-    expect(THEMES).toEqual(['system', 'peach', 'light', 'plum', 'dark'])
+    expect(THEMES).toEqual(['system', 'peach', 'light', 'plum', 'dark', 'device'])
     expect(currentProfile([]).theme).toBe('system')
     for (const t of THEMES) expect(updateProfile(currentProfile([]), { theme: t }, T).theme).toBe(t)
     const plum = updateProfile(currentProfile([]), { theme: 'plum' }, T)
     expect(decodeAny(enc(plum), PROFILE_ID, 1)).toMatchObject({ theme: 'plum' })
   })
 
-  test('the device setting means Peach by day and Plum at night; a chosen look ignores the device', () => {
-    expect(lookOf('system', false)).toEqual({ palette: 'peach', dark: false })
-    expect(lookOf('system', true)).toEqual({ palette: 'plum', dark: true })
+  test('Black where none was picked; the device setting means Peach by day and Plum at night; a chosen look ignores the device', () => {
+    expect(lookOf('system', false)).toEqual({ palette: 'dark', dark: true })
+    expect(lookOf('system', true)).toEqual({ palette: 'dark', dark: true })
+    expect(lookOf('device', false)).toEqual({ palette: 'peach', dark: false })
+    expect(lookOf('device', true)).toEqual({ palette: 'plum', dark: true })
     expect(lookOf('peach', true)).toEqual({ palette: 'peach', dark: false })
     expect(lookOf('light', true)).toEqual({ palette: 'light', dark: false })
     expect(lookOf('plum', false)).toEqual({ palette: 'plum', dark: true })
