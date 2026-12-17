@@ -187,7 +187,10 @@ export default function App() {
   useEffect(() => {
     if (!find) return
     const card = document.getElementById(`rec-${find.card}`)
-    if (!card) return window.scrollTo(0, 0)
+    if (!card) {
+      window.scrollTo(0, 0) // never returned: newer browsers answer with a promise, and React would call it
+      return
+    }
     const shut = card.closest('details')
     if (shut) shut.open = true
     card.scrollIntoView({ block: 'center' })

@@ -47,7 +47,7 @@ function useBig(behind: Behind) {
   return { big: big || !!behind.onClose, open: () => setBig(true), close: () => (behind.onClose ? behind.onClose() : setBig(false)) }
 }
 
-export function Chart({ title, readout, children, table, behind = {}, at = '', step }: { title: string; readout: string; children: ReactNode; table: ReactNode; behind?: Behind; at?: string; step?: { before?: () => void; after?: () => void } }) {
+export function Chart({ title, readout, children, table, behind = {}, at = '', step }: { title: string; readout: string; children: (big: boolean) => ReactNode; table: ReactNode; behind?: Behind; at?: string; step?: { before?: () => void; after?: () => void } }) {
   const { big, open, close } = useBig(behind)
   const what = at && behind.what?.(at)
   const leave = (f: () => void) => { close(); f() }
@@ -72,7 +72,7 @@ export function Chart({ title, readout, children, table, behind = {}, at = '', s
     }>
       <div className="bigchart">
         <p className="readout" aria-live="polite">{readout}</p>
-        {children}
+        {children(true)}
         {step && (
           <div className="confirm-actions">
             <button type="button" className="ghost" disabled={!step.before} onClick={step.before}>‹ Previous</button>
@@ -102,7 +102,7 @@ export function Chart({ title, readout, children, table, behind = {}, at = '', s
         <div className="row"><h2>{title}</h2><button type="button" className="ghost no-print" aria-label={`Larger: ${title}`} onClick={open}>Larger</button></div>
         <p className="readout" aria-live="polite">{readout}</p>
       </figcaption>
-      {children}
+      {children(false)}
       {table}
       {dialog}
     </figure>
@@ -115,6 +115,9 @@ const steps = (active: number, n: number, set: (i: number) => void) => ({
   after: active < n - 1 ? () => set(active + 1) : undefined,
 })
 
+/** In the large view only a click or the buttons choose: the mouse crosses the bars on its way to the list. */
+const pickers = (big: boolean, pick: () => void) => (big ? { onClick: pick } : { tabIndex: 0, onMouseEnter: pick, onFocus: pick, onClick: pick })
+
 /** Vertical bars over time. The tallest and the latest bars carry their value. */
 export function BarChart({ title, bars, head, ...behind }: { title: string; bars: Bar[]; head: [string, string] } & Behind) {
   const first = bars.findIndex((b) => b.key === behind.start)
@@ -123,17 +126,14 @@ export function BarChart({ title, bars, head, ...behind }: { title: string; bars
   const top = bars.reduce((best, b, i) => (b.value > bars[best].value ? i : best), 0)
   return (
     <Chart title={title} behind={behind} at={bars[active]?.key} step={steps(active, bars.length, setActive)} readout={bars[active]?.text ?? ''} table={<TableView head={head} rows={bars.map((b) => [b.label, b.text.split(': ')[1] ?? b.text])} />}>
-      <div className={bars.length > 12 ? 'bars many' : 'bars'} role="list">
+      {(big) => <div className={bars.length > 12 ? 'bars many' : 'bars'} role="list">
         {bars.map((b, i) => (
           <div
             key={b.key}
             role="listitem"
-            tabIndex={0}
             aria-label={b.text}
             className={i === active ? 'bar-slot active' : 'bar-slot'}
-            onMouseEnter={() => setActive(i)}
-            onFocus={() => setActive(i)}
-            onClick={() => setActive(i)}
+            {...pickers(big, () => setActive(i))}
           >
             <span className="bar-value">{bars.length <= 12 && (i === top || i === bars.length - 1) && b.value > 0 ? (b.short ?? b.text.split(': ')[1]) : ''}</span>
             <span className="bar-col" style={{ height: `${(b.value / max) * 100}%` }} />
@@ -141,7 +141,7 @@ export function BarChart({ title, bars, head, ...behind }: { title: string; bars
             <span className={bars.length > 6 && (bars.length - 1 - i) % 2 === 1 ? 'bar-label thin' : 'bar-label'}>{bars.length > 12 && (bars.length - 1 - i) % 5 ? '' : b.label}</span>
           </div>
         ))}
-      </div>
+      </div>}
     </Chart>
   )
 }
@@ -164,9 +164,9 @@ export function RowChart({ title, rows, head, max: fixedMax, ...behind }: { titl
   const max = fixedMax ?? Math.max(1, ...rows.flatMap((r) => [r.value, r.mark ?? 0]))
   return (
     <Chart title={title} behind={behind} at={rows[active]?.key} step={steps(active, rows.length, setActive)} readout={rows[active]?.text ?? ''} table={<TableView head={head} rows={rows.map((r) => [r.label, r.text])} />}>
-      <ul className="rows">
+      {(big) => <ul className="rows">
         {rows.map((r, i) => (
-          <li key={r.key} className={i === active ? 'active' : undefined} tabIndex={0} aria-label={r.text} onMouseEnter={() => setActive(i)} onFocus={() => setActive(i)} onClick={() => setActive(i)}>
+          <li key={r.key} className={i === active ? 'active' : undefined} aria-label={r.text} {...pickers(big, () => setActive(i))}>
             <span className="row-label">{r.label}</span>
             <span className="row-track">
               <span className="row-fill" style={{ width: `${Math.min(100, (r.value / max) * 100)}%` }} />
@@ -175,7 +175,7 @@ export function RowChart({ title, rows, head, max: fixedMax, ...behind }: { titl
             <span className={r.flag ? 'row-flag over' : 'row-flag'}>{r.flag ?? ''}</span>
           </li>
         ))}
-      </ul>
+      </ul>}
     </Chart>
   )
 }
@@ -186,7 +186,7 @@ export function LineChart({ title, points, head, ...behind }: { title: string; p
   if (points.length < 2)
     return (
       <Chart title={title} readout={points[0]?.text ?? 'Not enough data yet.'} table={null}>
-        <p className="muted">Log at least two days to see a line.</p>
+        {() => <p className="muted">Log at least two days to see a line.</p>}
       </Chart>
     )
   const vals = points.map((p) => p.value)
@@ -201,11 +201,11 @@ export function LineChart({ title, points, head, ...behind }: { title: string; p
   }
   return (
     <Chart title={title} behind={behind} at={points[active].key} step={steps(active, points.length, setActive)} readout={points[active].text} table={<TableView head={head} rows={points.map((p) => [p.label, p.text.split(': ')[1] ?? p.text])} />}>
-      <div
+      {(big) => <><div
         className="line"
         role="img"
         aria-label={`${points[0].text}; ${points[points.length - 1].text}`}
-        onMouseMove={(e) => pick(e.clientX, e.currentTarget)}
+        onMouseMove={big ? undefined : (e) => pick(e.clientX, e.currentTarget)}
         onClick={(e) => pick(e.clientX, e.currentTarget)}
       >
         <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
@@ -217,7 +217,7 @@ export function LineChart({ title, points, head, ...behind }: { title: string; p
       <div className="line-ends">
         <span>{points[0].text}</span>
         <span>{points[points.length - 1].text}</span>
-      </div>
+      </div></>}
     </Chart>
   )
 }

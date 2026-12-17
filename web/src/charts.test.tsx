@@ -52,6 +52,18 @@ test('a chart opens large, steps from bar to bar, and a line opens its record', 
   expect(screen.queryByRole('dialog')).toBeNull()
 })
 
+test('in the large view only a click or the buttons choose a bar; hovering on the way to the list does not', () => {
+  render(<BarChart title="Spending" head={['Day', 'Spent']} bars={spendByDay(all, now)} what={(d) => spendsBehind(all, d)} />)
+  fireEvent.click(screen.getByRole('button', { name: 'Larger: Spending' }))
+  const d = within(screen.getByRole('dialog', { name: 'Spending' }))
+  const bar = d.getByRole('listitem', { name: '16 Dec: ₹850' })
+  expect(bar.hasAttribute('tabindex')).toBe(false) // the dialog would put the focus on the first bar
+  fireEvent.mouseOver(bar)
+  expect(d.getByText('Nothing written down.')).toBeTruthy()
+  fireEvent.click(bar)
+  expect(d.getByText('Dinner')).toBeTruthy()
+})
+
 test('Finance: a category opens on its last spend, with every one in the group', () => {
   render(<Money entries={all} limits={[]} now={now} onSave={vi.fn()} />)
   fireEvent.click(screen.getByRole('button', { name: 'See every spend on Food' }))
