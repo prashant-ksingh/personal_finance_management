@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../app_state.dart';
 import '../board.dart';
 import '../model.dart';
+import '../parts.dart';
 import '../pending.dart';
 import 'common.dart';
 import 'on_top.dart';
@@ -129,7 +130,7 @@ class _PendingSheetState extends State<PendingSheet> {
           final rows = [
             ('Kind', x.kindWords),
             if (isMoney) ...[('Amount', rupees(x.amount!)), ('Paid so far', rupees(x.paid)), ('Left', rupees(x.left))],
-            ('Person', s.people.where((y) => y.id == x.personId).firstOrNull?.name ?? 'Nobody'),
+            if (showPeople) ('Person', s.people.where((y) => y.id == x.personId).firstOrNull?.name ?? 'Nobody'),
             (isMoney ? 'Given on' : 'Promised on', dayWords(x.day, today)),
             ('Due', x.due == null ? 'No date' : '${dayWords(x.due!, today)}${x.lateOn(today) ? ', passed' : ''}'),
             if (isMoney) ('Paid by', methodLabel[x.method] ?? 'Not written'),
@@ -307,8 +308,8 @@ class _PendingFormState extends State<PendingForm> {
       const SizedBox(height: 12),
       Field(title, 'In short'),
       if (isMoney) ...[const SizedBox(height: 10), Field(amount, 'Amount (₹)', number: true)],
-      sheetLabel(context, 'Person'),
-      chipRow([('', 'Nobody'), for (final y in s.people) (y.id, y.name)], personId, (v) => setState(() => personId = v)),
+      if (showPeople) sheetLabel(context, 'Person'),
+      if (showPeople) chipRow([('', 'Nobody'), for (final y in s.people) (y.id, y.name)], personId, (v) => setState(() => personId = v)),
       const SizedBox(height: 12),
       Wrap(spacing: 8, runSpacing: 8, children: [
         QuickButton('${isMoney ? 'Given' : 'Promised'}: ${dayWords(day, today)}', onPressed: () async {

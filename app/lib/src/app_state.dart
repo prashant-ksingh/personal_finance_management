@@ -20,6 +20,7 @@ import 'life.dart';
 import 'model.dart';
 import 'notices.dart';
 import 'on_top.dart';
+import 'parts.dart';
 import 'pending.dart';
 import 'phone_health.dart';
 import 'phone_meter.dart';
@@ -325,7 +326,7 @@ class AppState extends ChangeNotifier {
         on: remindersOn,
         entries: latest,
         pending: others.whereType<Pending>(),
-        people: latestOf(others.whereType<Person>()).where((p) => p.status == 'active'),
+        people: !showPeople ? const [] : latestOf(others.whereType<Person>()).where((p) => p.status == 'active'),
         contacts: others.whereType<Contact>(),
       ),
       if (f != null && focusEnd(f).isAfter(now)) Alert(stableId('focus'), focusEnd(f), 'Time is up', latest.where((e) => e.id == f.taskId).firstOrNull?.text ?? 'Your focus time is over.'),
@@ -600,11 +601,11 @@ class AppState extends ChangeNotifier {
 
   /// The whole board, for what this phone measures and reminds of, hidden or not.
   Iterable<T> _whole<T extends Rec>() => _allOthers.whereType<T>();
-  List<Person> get people => latestOf(_of<Person>()).where((p) => p.status == 'active').toList()..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+  List<Person> get people => !showPeople ? [] : latestOf(_of<Person>()).where((p) => p.status == 'active').toList()..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
   /// Every kept version of one person, for the rating's history.
   List<Person> personVersions(String id) => _of<Person>().where((p) => p.id == id).toList();
   List<Pending> get pending => _of<Pending>().toList();
-  List<Contact> get contacts => _of<Contact>().toList();
+  List<Contact> get contacts => !showPeople ? [] : _of<Contact>().toList();
   List<Decision> get decisions => latestOf(_of<Decision>());
   List<Point> get points => _of<Point>().toList();
   List<Bylaw> get bylaws => inForce(_of<Bylaw>());

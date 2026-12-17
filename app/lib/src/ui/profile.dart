@@ -9,6 +9,7 @@ import '../day_alerts.dart';
 import '../app_state.dart';
 import '../autolock.dart';
 import '../model.dart';
+import '../parts.dart';
 import '../phone_health.dart';
 import '../tasks.dart';
 import 'common.dart';
@@ -142,7 +143,7 @@ class _ProfilePageState extends State<ProfilePage> {
                 const SizedBox(height: 10),
                 QuickButton('Edit profile', onPressed: _editName),
                 const SizedBox(height: 12),
-                Row(children: [stat('$open', 'Open tasks'), stat('${s.people.length}', 'People'), stat('$held', 'Reviews held')]),
+                Row(children: [stat('$open', 'Open tasks'), if (showPeople) stat('${s.people.length}', 'People'), stat('$held', 'Reviews held')]),
               ]),
             ),
           ]),

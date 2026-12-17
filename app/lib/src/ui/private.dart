@@ -109,7 +109,7 @@ class _PasswordDialogState extends State<_PasswordDialog> {
   @override
   Widget build(BuildContext context) => AlertDialog(
         title: const Text('Show private things'),
-        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [PasswordField(password, autofocus: true), ErrorText(error)]),
+        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [PasswordField(password, autofocus: true, busy: busy, onSubmitted: (_) => busy ? null : _show()), ErrorText(error)]),
         actions: [
           TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel')),
           FilledButton(onPressed: busy ? null : _show, child: Text(busy ? 'Checking…' : 'Show')),

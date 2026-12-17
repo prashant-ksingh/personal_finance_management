@@ -20,6 +20,7 @@ import 'package:prfc_app/src/inbox.dart';
 import 'package:prfc_app/src/life.dart';
 import 'package:prfc_app/src/model.dart';
 import 'package:prfc_app/src/ui/people.dart';
+import 'package:prfc_app/src/parts.dart';
 import 'package:prfc_app/src/pending.dart';
 import 'package:prfc_app/src/phone_health.dart';
 import 'package:prfc_app/src/phone_meter.dart';
@@ -31,6 +32,7 @@ import 'package:prfc_app/src/sync.dart';
 import 'package:prfc_app/src/tasks.dart';
 import 'package:prfc_app/src/ui/add.dart' show AddSheet;
 import 'package:prfc_app/src/ui/common.dart' show QuickButton;
+import 'package:prfc_app/src/ui/home.dart' show AppTab, HomeShell;
 import 'package:prfc_app/src/ui/life.dart' show MealSheet;
 import 'package:prfc_app/src/ui/search.dart' show openDoc;
 import 'package:prfc_app/src/ui/tasks_board.dart' show TaskCard;
@@ -187,6 +189,12 @@ void main() {
     await tester.ensureVisible(f);
     await tester.pump();
     await tester.tap(f);
+    await settle(tester);
+  }
+
+  /// People has no place in the bar at the bottom; with it shown, the menu leads there.
+  Future<void> openPeople(WidgetTester tester) async {
+    HomeShell.show(AppTab.people);
     await settle(tester);
   }
 
@@ -488,10 +496,43 @@ void main() {
     expect(s.latest.where((e) => e.text == 'Pay the electricity bill' && taskStatus(e) == 'todo'), hasLength(1));
   });
 
+  testWidgets('People is hidden in the app; Projects is in the bar; nothing of People is lost', (tester) async {
+    await phoneSize(tester);
+    final s = await board(tester);
+    final kept = s.people.length;
+    expect(kept, greaterThan(0));
+    showPeople = false;
+    addTearDown(() => showPeople = true);
+    HomeShell.show(AppTab.today);
+    await settle(tester);
+    expect(find.text('People'), findsNothing);
+    expect(find.text('Keep in touch'), findsNothing);
+    await check(tester, '72-no-people-today');
+    await tapIt(tester, find.text('Projects').last);
+    expect(find.text('New project'), findsOneWidget);
+    expect(find.byType(BackButton), findsNothing, reason: 'a tab, not a page on top');
+    await check(tester, '73-projects-tab');
+    await tester.tap(find.byTooltip('Open the menu'));
+    await settle(tester);
+    expect(find.text('Pending'), findsWidgets);
+    expect(find.text('People', skipOffstage: false), findsNothing);
+    Navigator.of(tester.element(find.byTooltip('Close the menu'))).pop();
+    await settle(tester);
+    await tester.tap(find.byTooltip('Add'));
+    await settle(tester);
+    await tapIt(tester, find.text('₹ Spend').last);
+    expect(find.text('Amount (₹)'), findsWidgets);
+    expect(find.text('Pick a person', skipOffstage: false), findsNothing);
+    await check(tester, '74-add-no-person');
+    expect([...s.people, ...s.contacts], isEmpty);
+    showPeople = true;
+    expect(s.people.length, kept);
+  });
+
   testWidgets('people: colours, limits, the person page with money history', (tester) async {
     await phoneSize(tester);
     final s = await board(tester);
-    await tapIt(tester, find.text('People').last);
+    await openPeople(tester);
     expect(find.text('Anita'), findsOneWidget);
     await check(tester, '08-people');
     await tapIt(tester, find.widgetWithText(ChoiceChip, 'Harmful 1'));
@@ -531,7 +572,7 @@ void main() {
     expect(currentReview(s.reviews, 'evening', now)!.status, 'done');
     expect(find.text('Review complete.'), findsOneWidget);
 
-    for (final (item, name) in [('Decisions', '15-decisions'), ('Projects', '16-projects'), ('Health', '17-health'), ('Bylaws', '18-bylaws'), ('Reports', '19-reports')]) {
+    for (final (item, name) in [('Decisions', '15-decisions'), ('Health', '17-health'), ('Bylaws', '18-bylaws'), ('Reports', '19-reports')]) {
       await openMenu(tester, item);
       await check(tester, name);
       await tester.pageBack();
@@ -610,7 +651,7 @@ void main() {
     expect(find.text('Record a payment'), findsOneWidget);
     Navigator.of(tester.element(find.text('Record a payment'))).pop();
     await settle(tester);
-    await tapIt(tester, find.text('People').last);
+    await openPeople(tester);
     await check(tester, '41-on-top-people');
     await tapIt(tester, find.text('Ravi · Rent help · ₹15,000'));
     expect(find.byType(PersonPage), findsOneWidget);
@@ -794,7 +835,7 @@ void main() {
     expect(find.textContaining('Private hidden'), findsOneWidget);
     await check(tester, '69-private-today');
     await expectLater(tester, meetsGuideline(textContrastGuideline));
-    await tapIt(tester, find.text('People').last);
+    await openPeople(tester);
     expect(find.text('People: private'), findsOneWidget);
     expect(find.textContaining('Ravi'), findsNothing);
     await check(tester, '70-private-people');
@@ -816,7 +857,8 @@ void main() {
     expect(find.textContaining("doesn't open this board"), findsOneWidget);
     expect(s.privateHidden, isTrue);
     await tester.enterText(find.descendant(of: find.byType(AlertDialog), matching: find.byType(TextField)), password);
-    await tapIt(tester, find.descendant(of: find.byType(AlertDialog), matching: find.widgetWithText(FilledButton, 'Show')));
+    // Enter on the keyboard sends it, like the button.
+    await tester.testTextInput.receiveAction(TextInputAction.done);
     await tester.runAsync(() => Future<void>.delayed(const Duration(seconds: 3)));
     await settle(tester);
     expect((s.privateHidden, s.people.length, s.entries.length), (false, people, whole));
@@ -953,7 +995,7 @@ void main() {
     await phoneSize(tester);
     final s = await board(tester);
     Person sunil() => s.people.singleWhere((x) => x.id == 'p-sunil');
-    await tapIt(tester, find.text('People').last);
+    await openPeople(tester);
     await tester.scrollUntilVisible(find.text('Sunil'), 250, scrollable: find.byType(Scrollable).first);
     await tapIt(tester, find.text('Sunil'));
     await tapIt(tester, find.text('Edit').first);
@@ -1638,12 +1680,12 @@ void main() {
   testWidgets('every list has its search box', (tester) async {
     await phoneSize(tester);
     await board(tester);
-    for (final tab in ['Finance', 'People', 'Reviews']) {
-      await tapIt(tester, find.text(tab).last);
+    for (final tab in ['Finance', 'Projects', 'People', 'Reviews']) {
+      tab == 'People' ? await openPeople(tester) : await tapIt(tester, find.text(tab).last);
       expect(find.text('Search $tab'), findsOneWidget);
       await check(tester, '38-box-${tab.toLowerCase()}');
     }
-    for (final (item, tab) in [('Tasks board', 'Tasks'), ('Inbox', 'Inbox'), ('Decisions', 'Decisions'), ('Projects', 'Projects'), ('Health', 'Health'), ('Bylaws', 'Bylaws')]) {
+    for (final (item, tab) in [('Tasks board', 'Tasks'), ('Inbox', 'Inbox'), ('Decisions', 'Decisions'), ('Health', 'Health'), ('Bylaws', 'Bylaws')]) {
       await openMenu(tester, item);
       expect(find.text('Search $tab'), findsOneWidget);
       await check(tester, '39-box-${tab.toLowerCase()}');

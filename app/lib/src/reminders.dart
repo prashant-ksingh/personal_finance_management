@@ -15,6 +15,9 @@ class PhoneReminders implements Reminders {
   bool _ready = false;
   bool _exact = false;
 
+  /// Planned while still starting: sent as soon as it is ready, not lost.
+  List<Alert>? _early;
+
   Future<void> init() async {
     tzdata.initializeTimeZones();
     try {
@@ -28,6 +31,9 @@ class PhoneReminders implements Reminders {
     await android?.requestNotificationsPermission();
     _exact = await android?.canScheduleExactNotifications() ?? false;
     _ready = true;
+    final early = _early;
+    _early = null;
+    if (early != null) await replaceAll(early);
   }
 
   static const _details = NotificationDetails(
@@ -44,7 +50,10 @@ class PhoneReminders implements Reminders {
 
   @override
   Future<void> replaceAll(List<Alert> alerts) async {
-    if (!_ready) return;
+    if (!_ready) {
+      _early = alerts;
+      return;
+    }
     await _n.cancelAll();
     for (final a in alerts.take(60)) {
       await _n.zonedSchedule(

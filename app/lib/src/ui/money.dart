@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../app_state.dart';
 import '../board.dart';
+import '../parts.dart';
 import '../periods.dart';
 import 'add.dart';
 import 'chart.dart';
@@ -126,7 +127,7 @@ class _MoneyPageState extends State<MoneyPage> {
           Line(lead: const Disc('?'), title: rupees(need.unanswered), sub: 'Not answered yet · the evening review asks', divider: false),
         ]),
         Panel(children: [
-          PanelHead(words == null ? period.label : upFirst(words), sub: '${spends.length} entries', trailing: QuickButton(period.span == 'year' ? 'By month' : 'By day', onPressed: () => openSpendChart(context, s, period: period))),
+          PanelHead(words == null ? period.label : upFirst(words), sub: '${spends.length} ${spends.length == 1 ? 'entry' : 'entries'}', trailing: QuickButton(period.span == 'year' ? 'By month' : 'By day', onPressed: () => openSpendChart(context, s, period: period))),
           if (spends.isEmpty) Text('Nothing yet.', style: TextStyle(color: p.muted, fontSize: 15)),
           for (final e in spends.take(40))
             Line(
@@ -272,8 +273,8 @@ class _MoneyFormState extends State<_MoneyForm> {
       chipRow([for (final a in areas) (a, areaLabel[a]!)], area, (v) => setState(() => area = v)),
       sheetLabel(context, 'Paid by'),
       chipRow([('', 'Not written'), for (final m in methods) (m, methodLabel[m]!)], method, (v) => setState(() => method = v)),
-      sheetLabel(context, 'Person'),
-      chipRow([('', 'Nobody'), for (final x in s.people) (x.id, x.name)], personId, (v) => setState(() => personId = v)),
+      if (showPeople) sheetLabel(context, 'Person'),
+      if (showPeople) chipRow([('', 'Nobody'), for (final x in s.people) (x.id, x.name)], personId, (v) => setState(() => personId = v)),
       if (!got) ...[sheetLabel(context, 'Needed?'), chipRow([(true, 'Yes'), (false, 'No')], necessary, (v) => setState(() => necessary = v))],
       const SizedBox(height: 14),
       Field(why, 'Reason: why was it paid?', lines: 2),

@@ -1,6 +1,8 @@
 // What is new, and what is left to set up (owner 2026-12-17, D10). The same as web/src/tour.ts, with
 // the phone's own steps. Seen and hidden are kept on this phone.
 
+import 'parts.dart';
+
 /// Change it with every update that has something to show; the button then comes back once.
 const tour = '2026-12-17';
 const tourSteps = [
@@ -15,6 +17,6 @@ List<SetupStep> setupSteps({required bool? fingerprint, required bool budget, re
       (key: 'link', title: 'Phone linked', sub: 'To your board on the website', done: true),
       if (fingerprint != null) (key: 'finger', title: 'Fingerprint', sub: 'Open the board without typing', done: fingerprint),
       (key: 'budget', title: 'First monthly budget', sub: 'On Finance, Set budget', done: budget),
-      (key: 'person', title: 'First person', sub: 'Someone you want to keep in touch with', done: person),
+      if (showPeople) (key: 'person', title: 'First person', sub: 'Someone you want to keep in touch with', done: person),
       (key: 'spend', title: 'First spend', sub: 'What you paid, and if it was needed', done: spend),
     ];

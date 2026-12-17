@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../app_state.dart';
 import '../board.dart';
 import '../model.dart';
+import '../parts.dart';
 import '../smart.dart';
 import '../tasks.dart';
 import 'common.dart';
@@ -240,8 +241,8 @@ class _AddSheetState extends State<AddSheet> {
             Field(amount, 'Amount (₹)', number: true),
             const SizedBox(height: 10),
             Field(comment, 'Comment (optional)'),
-            _label(kind == 'spend' ? 'GIVEN TO (OPTIONAL)' : 'FROM WHOM (OPTIONAL)'),
-            Row(children: [
+            if (showPeople) _label(kind == 'spend' ? 'GIVEN TO (OPTIONAL)' : 'FROM WHOM (OPTIONAL)'),
+            if (showPeople) Row(children: [
               Expanded(
                 child: OutlinedButton.icon(
                   style: OutlinedButton.styleFrom(alignment: Alignment.centerLeft, side: BorderSide(color: person == null ? p.line : pc.fg)),

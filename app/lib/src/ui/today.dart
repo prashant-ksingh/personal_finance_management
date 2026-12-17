@@ -93,7 +93,7 @@ class TodayPage extends StatelessWidget {
             'apps': AppTiles([
               (Icons.view_kanban_outlined, 'Tasks', () => openPage(context, s, (x) => TasksBoardPage(state: x))),
               (Icons.hourglass_empty, 'Pending', () => openPage(context, s, (x) => PendingPage(state: x))),
-              (Icons.timeline, 'Projects', () => openPage(context, s, (x) => ProjectsPage(state: x))),
+              (Icons.timeline, 'Projects', () => go(AppTab.projects)),
               (Icons.favorite_border, 'Health', () => openPage(context, s, (x) => orPrivate(x, 'Health', HealthPage(state: x)))),
               (Icons.gavel, 'Decisions', () => openPage(context, s, (x) => DecisionsPage(state: x))),
               (Icons.inbox_outlined, 'Inbox', () => openPage(context, s, (x) => InboxPage(state: x))),

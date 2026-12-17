@@ -1,5 +1,5 @@
 // The unlocked app (approved sample, 2026-12-15): a header with the menu, the brand and the
-// profile; four tabs at the bottom (Today, Money, People, Reviews) around a round Add button;
+// profile; four tabs at the bottom (Today, Finance, Projects, Reviews) around a round Add button;
 // everything else from the side menu.
 
 import 'package:material_ui/material_ui.dart';
@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../app_state.dart';
 import '../board.dart';
 import '../model.dart';
+import '../parts.dart';
 import '../pending.dart';
 import '../tasks.dart';
 import 'add.dart';
@@ -25,7 +26,7 @@ import 'private.dart';
 import 'theme.dart';
 import 'today.dart';
 
-enum AppTab { today, money, people, reviews }
+enum AppTab { today, money, projects, people, reviews }
 
 class HomeShell extends StatefulWidget {
   const HomeShell({super.key, required this.state});
@@ -78,6 +79,7 @@ class _HomeShellState extends State<HomeShell> {
     final body = switch (tab) {
       AppTab.today => TodayPage(state: s, go: go),
       AppTab.money => MoneyPage(state: s),
+      AppTab.projects => ProjectsPage(state: s, inTab: true),
       AppTab.people => s.privateHidden ? PrivatePage('People', state: s) : PeoplePage(state: s),
       AppTab.reviews => s.privateHidden ? PrivatePage('Reviews', state: s) : ReviewsPage(state: s),
     };
@@ -118,7 +120,7 @@ class _HomeShellState extends State<HomeShell> {
                 ),
               ),
             ),
-            _NavItem('People', Icons.person_outline, tab == AppTab.people, () => go(AppTab.people)),
+            _NavItem('Projects', Icons.timeline, tab == AppTab.projects, () => go(AppTab.projects)),
             _NavItem('Reviews', Icons.schedule, tab == AppTab.reviews, () => go(AppTab.reviews)),
           ]),
         ),
@@ -283,7 +285,7 @@ void openPage(BuildContext context, AppState state, Widget Function(AppState) pa
 
 /// A pushed screen: back arrow, then a scrolling list.
 class SubPage extends StatelessWidget {
-  const SubPage({super.key, required this.title, required this.children, this.kicker, this.fab, this.search});
+  const SubPage({super.key, required this.title, required this.children, this.kicker, this.fab, this.search, this.inTab = false});
   final String title;
   final String? kicker;
   final List<Widget> children;
@@ -291,9 +293,12 @@ class SubPage extends StatelessWidget {
 
   /// The search box of this list, above it.
   final Widget? search;
+
+  /// Below the tabs, where the app's own header is already there.
+  final bool inTab;
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(toolbarHeight: 60, leading: const BackButton(), title: const Brand(), centerTitle: true),
+        appBar: inTab ? null : AppBar(toolbarHeight: 60, leading: const BackButton(), title: const Brand(), centerTitle: true),
         floatingActionButton: fab,
         body: ListView(
           padding: const EdgeInsets.fromLTRB(14, 4, 14, 96),
@@ -375,11 +380,11 @@ class AppDrawer extends StatelessWidget {
           item(Icons.home_outlined, 'Today', () => go(AppTab.today)),
           item(Icons.schedule, 'Reviews', () => go(AppTab.reviews)),
           item(Icons.gavel, 'Decisions', () => openPage(context, state, (s) => DecisionsPage(state: s))),
-          item(Icons.timeline, 'Projects', () => openPage(context, state, (s) => ProjectsPage(state: s))),
+          item(Icons.timeline, 'Projects', () => go(AppTab.projects)),
           group('Life'),
           item(Icons.currency_rupee, 'Finance', () => go(AppTab.money)),
           item(Icons.hourglass_empty, 'Pending', () => openPage(context, state, (s) => PendingPage(state: s)), badge: latePending == 0 ? null : '$latePending'),
-          item(Icons.person_outline, 'People', () => go(AppTab.people)),
+          if (showPeople) item(Icons.person_outline, 'People', () => go(AppTab.people)),
           item(Icons.favorite_border, 'Health', () => openPage(context, state, (s) => orPrivate(s, 'Health', HealthPage(state: s)))),
           group('Board'),
           item(state.privateHidden ? Icons.visibility_outlined : Icons.visibility_off_outlined, state.privateHidden ? 'Show private things' : 'Hide private things',

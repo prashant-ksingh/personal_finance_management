@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../app_state.dart';
 import '../board.dart';
 import '../model.dart';
+import '../parts.dart';
 import '../tasks.dart';
 import 'chart.dart';
 import 'common.dart';
@@ -301,8 +302,8 @@ class _DecisionSheetState extends State<_DecisionSheet> {
           Wrap(spacing: 8, runSpacing: 8, children: [
             for (final a in areas) ChoiceChip(showCheckmark: false, label: Text(areaLabel[a]!), selected: area == a, onSelected: (_) => setState(() => area = a)),
           ]),
-          label('ABOUT A PERSON (OPTIONAL)'),
-          Wrap(spacing: 8, runSpacing: 8, children: [
+          if (showPeople) label('ABOUT A PERSON (OPTIONAL)'),
+          if (showPeople) Wrap(spacing: 8, runSpacing: 8, children: [
             ChoiceChip(showCheckmark: false, label: const Text('Nobody'), selected: personId == null, onSelected: (_) => setState(() => personId = null)),
             for (final x in s.people) ChoiceChip(showCheckmark: false, label: Text(x.name), selected: personId == x.id, onSelected: (_) => setState(() => personId = x.id)),
           ]),
@@ -330,8 +331,9 @@ class _DecisionSheetState extends State<_DecisionSheet> {
 // ------------------------------------------------------------------ projects
 
 class ProjectsPage extends StatefulWidget {
-  const ProjectsPage({super.key, required this.state});
+  const ProjectsPage({super.key, required this.state, this.inTab = false});
   final AppState state;
+  final bool inTab;
   @override
   State<ProjectsPage> createState() => _ProjectsPageState();
 }
@@ -350,6 +352,7 @@ class _ProjectsPageState extends State<ProjectsPage> {
     final shown = list.where((x) => tab == 'all' || x.status == tab).toList();
     return SubPage(
       title: 'Projects',
+      inTab: widget.inTab,
       search: SearchField(state: s, tab: 'projects'),
       kicker: '${active.length} running',
       fab: FloatingActionButton.extended(heroTag: 'newproject', onPressed: () => _newProject(context, s), icon: const Icon(Icons.add), label: const Text('New project')),
