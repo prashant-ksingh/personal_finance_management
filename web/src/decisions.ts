@@ -26,6 +26,14 @@ export type StoredStatus = 'cooling' | 'withdrawn' | 'overturned' | 'completed'
 export type Status = 'cooling' | 'binding' | 'withdrawn' | 'overturned' | 'completed' | 'expired'
 export const CLOSED: Status[] = ['withdrawn', 'overturned', 'completed', 'expired']
 
+/** Where a binding decision was put: carried out, or sent to become a bylaw (owner 2026-12-17, D24). */
+export const PLACES = ['implemented', 'bylaw'] as const
+export type Place = (typeof PLACES)[number]
+
+/** The parts of the Decisions page. A decision is in exactly one of them. */
+export const DECISION_SECTIONS = ['review', 'pending', 'locked', 'placed', 'closed'] as const
+export type DecisionSection = (typeof DECISION_SECTIONS)[number]
+
 export interface Decision {
   type: 'decision'
   id: string
@@ -44,6 +52,13 @@ export interface Decision {
   note?: string
   /** The person this decision is about, if any. */
   personId?: string
+  /** Put in place: how, and the day it takes effect (YYYY-MM-DD). Always both or neither. */
+  placed?: Place
+  effective?: string
+  /** The bylaw it became, once the monthly review wrote it. */
+  bylawId?: string
+  /** Marked to be talked about in the next evening review. */
+  review?: true
 }
 
 export interface Point {
@@ -118,7 +133,23 @@ export function statusOf(d: Decision, now: Date): Status {
   return 'binding'
 }
 
-export type Action = 'change' | 'withdraw' | 'point' | 'complete' | 'overturn'
+/** Closed, still cooling, marked for review, put in place, or locked. */
+export function sectionOf(d: Decision, now: Date): DecisionSection {
+  const s = statusOf(d, now)
+  if (CLOSED.includes(s)) return 'closed'
+  if (s === 'cooling') return 'pending'
+  if (d.review) return 'review'
+  return d.placed ? 'placed' : 'locked'
+}
+
+/** Binding decisions sent to the bylaws that the monthly review has not written yet. */
+export function waitingForBylaws(all: Decision[], now: Date): Decision[] {
+  return latest(all)
+    .filter((d) => statusOf(d, now) === 'binding' && d.placed === 'bylaw' && !d.bylawId)
+    .sort((a, b) => (a.effective ?? '').localeCompare(b.effective ?? ''))
+}
+
+export type Action = 'change' | 'withdraw' | 'point' | 'complete' | 'overturn' | 'place' | 'review'
 export interface Context {
   now: Date
   inEveningReview: boolean
@@ -136,6 +167,11 @@ export function allowed(d: Decision, action: Action, ctx: Context): Verdict {
       return s === 'cooling' ? { ok: true } : { ok: false, why: 'It is binding now. Only the evening review can overturn it.' }
     case 'complete':
       return s === 'binding' ? { ok: true } : { ok: false, why: 'It is still cooling.' }
+    case 'review':
+      return s === 'binding' ? { ok: true } : { ok: false, why: 'It is still cooling: change or withdraw it instead.' }
+    case 'place':
+      if (s !== 'binding') return { ok: false, why: 'It is still cooling.' }
+      return d.bylawId ? { ok: false, why: 'It is a bylaw now. Bylaws change only in the monthly review.' } : { ok: true }
     case 'overturn':
       if (s === 'cooling') return { ok: false, why: 'It is still cooling: change or withdraw it instead.' }
       return ctx.inEveningReview ? { ok: true } : { ok: false, why: 'Only the evening review can overturn a binding decision.' }
@@ -173,6 +209,25 @@ export function complete(d: Decision, now: Date): Decision {
 export function overturn(d: Decision, conclusion: string, ctx: Context): Decision {
   must(allowed(d, 'overturn', ctx))
   return next(d, ctx.now, { status: 'overturned', note: need(conclusion, 'The conclusion', MAX_TEXT) })
+}
+
+/** Carried out, or sent to the bylaws, from a day on. It stays binding. A review mark is cleared. */
+export function place(d: Decision, how: Place, effective: string, now: Date): Decision {
+  must(allowed(d, 'place', { now, inEveningReview: false }))
+  if (!DAY.test(effective)) throw new Error('Pick the day it takes effect.')
+  return next(d, now, { placed: how, effective, review: undefined })
+}
+
+export function markReview(d: Decision, on: boolean, now: Date): Decision {
+  must(allowed(d, 'review', { now, inEveningReview: false }))
+  return next(d, now, { review: on ? true : undefined })
+}
+
+/** The monthly review wrote it as a bylaw. */
+export function becameBylaw(d: Decision, bylawId: string, now: Date): Decision {
+  must(allowed(d, 'place', { now, inEveningReview: false }))
+  if (d.placed !== 'bylaw') throw new Error('It was not sent to the bylaws.')
+  return next(d, now, { bylawId })
 }
 
 export function newPoint(decisionId: string, text: string, now: Date, id: string): Point {
@@ -246,7 +301,10 @@ export function decodeAny(bytes: Uint8Array, id: string, version: number): Board
         (v.endDate === undefined || (typeof v.endDate === 'string' && DAY.test(v.endDate))) &&
         ['cooling', 'withdrawn', 'overturned', 'completed'].includes(v.status as string) &&
         (v.note === undefined || isStr(v.note, MAX_TEXT)) &&
-        (v.personId === undefined || isStr(v.personId, 100))
+        (v.personId === undefined || isStr(v.personId, 100)) &&
+        (v.placed === undefined ? v.effective === undefined : PLACES.includes(v.placed as Place) && typeof v.effective === 'string' && DAY.test(v.effective)) &&
+        (v.bylawId === undefined || (v.placed === 'bylaw' && isStr(v.bylawId, 100))) &&
+        (v.review === undefined || v.review === true)
       return ok ? (v as unknown as Decision) : null
     }
     case 'point':

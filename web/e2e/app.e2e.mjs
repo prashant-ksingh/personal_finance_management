@@ -1098,6 +1098,25 @@ test('reviews: periods hold, absent needs a reason, overturn and bylaw edits onl
   const sweets = p.getByRole('article', { name: 'No sweets this month' });
   await sweets.getByText('Binding', { exact: true }).waitFor();
   assert.equal(await sweets.getByRole('button', { name: 'Overturn' }).count(), 0, 'no overturn outside the evening review');
+  // D24: tabs, put in place from a day, marked for review.
+  const tabs = p.getByRole('group', { name: 'Show decisions' });
+  await tabs.getByRole('button', { name: 'Locked 1' }).click();
+  await sweets.getByRole('button', { name: 'Put in place' }).click();
+  for (const [name, [width, height]] of Object.entries(VIEWPORTS)) {
+    await p.setViewportSize({ width, height });
+    assert.deepEqual(await check(`${name} decision tabs`, p), []);
+    await p.screenshot({ path: `${SHOTS}/${name}-decision-tabs.png`, fullPage: true });
+  }
+  await p.setViewportSize({ width: 1440, height: 900 });
+  await sweets.getByLabel('How').selectOption('bylaw');
+  await sweets.getByLabel('In effect from').fill('2027-01-01');
+  await sweets.getByRole('button', { name: 'Save' }).click();
+  await tabs.getByRole('button', { name: 'In place 1' }).click();
+  await sweets.getByText(/Sent to the bylaws, in effect from 1 Jan 2027/).waitFor();
+  await sweets.getByRole('button', { name: 'Mark for review' }).click();
+  await tabs.getByRole('button', { name: 'For review 1' }).click();
+  await sweets.getByRole('button', { name: 'Review done' }).waitFor();
+  await tabs.getByRole('button', { name: /^All/ }).click();
   await p.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Bylaws' }).click();
   assert.equal(await p.getByRole('button', { name: 'Amend' }).count(), 0, 'no bylaw edits outside the monthly review');
 

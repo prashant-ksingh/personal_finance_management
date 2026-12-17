@@ -260,7 +260,7 @@ class _ReviewsPageState extends State<ReviewsPage> {
     final open = tasks.where((e) => taskStatus(e) != 'done').toList();
     final spends = latest.where((e) => e.kind == 'spend' && e.day == today).toList()..sort((a, b) => a.created.compareTo(b.created));
     final spent = spends.fold<int>(0, (n, e) => n + (e.amount ?? 0));
-    final decisions = s.decisions.where((d) => d.statusAt(now) == 'cooling' || d.statusAt(now) == 'binding').toList()..sort((a, b) => b.startedAt.compareTo(a.startedAt));
+    final decisions = s.decisions.where((d) => d.statusAt(now) == 'cooling' || d.statusAt(now) == 'binding').toList()..sort((a, b) => a.review != b.review ? (a.review ? -1 : 1) : b.startedAt.compareTo(a.startedAt));
     final tomorrow = nextDay(today);
     final plan = [
       ...scheduleFor(latest, tomorrow),
@@ -324,7 +324,7 @@ class _ReviewsPageState extends State<ReviewsPage> {
             Line(
               lead: Disc('§', bg: p.goldSoft, fg: p.gold),
               title: d.title,
-              sub: d.statusAt(now) == 'cooling' ? 'Cooling · binds ${dayWords(localDay(d.bindingAt.toLocal()), today)} ${two(d.bindingAt.toLocal().hour)}:${two(d.bindingAt.toLocal().minute)}' : 'Binding',
+              sub: d.statusAt(now) == 'cooling' ? 'Cooling · binds ${dayWords(localDay(d.bindingAt.toLocal()), today)} ${two(d.bindingAt.toLocal().hour)}:${two(d.bindingAt.toLocal().minute)}' : (d.review ? 'Binding · marked for review' : 'Binding'),
               divider: false,
             ),
             Wrap(spacing: 8, runSpacing: 8, children: [

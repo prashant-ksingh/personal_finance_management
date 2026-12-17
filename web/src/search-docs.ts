@@ -148,6 +148,9 @@ export function searchDocs(records: BoardRecord[], now: Date): BoardDoc[] {
       ...say('Person', d.personId && names.get(d.personId)),
       ...show('Binding from', dayWords(localDay(bindingAt(d)))),
       ...show('Until', d.endDate && dayWords(d.endDate)),
+      ...say('Put in place', d.placed && (d.placed === 'bylaw' ? 'Bylaws' : 'Implemented')),
+      ...show('In effect from', d.effective && dayWords(d.effective)),
+      ...say('Review', d.review && 'Marked for review'),
       ...say('Conclusion', d.note),
       ...say('Area', AREA_LABEL[d.area]),
     ])

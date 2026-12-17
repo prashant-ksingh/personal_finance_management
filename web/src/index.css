@@ -3201,3 +3201,9 @@ label.check.stx > span { color: var(--text); font-size: 0.9rem; }
 :root:is([data-theme='peach'], [data-theme='plum']) .cloud::after { background: linear-gradient(180deg, #f0a283, #c9653d); }
 :root[data-theme='peach'] .drop { background: linear-gradient(180deg, #fff7f1, #fde6d9); border-color: #d9a98f; }
 :root[data-theme='plum'] .drop { background: linear-gradient(180deg, #2f2134, #241828); border-color: #6b4a66; }
+
+/* Decisions sent to the bylaws (2026-12-17) */
+.waiting { list-style: none; margin: 0; padding: 0; }
+.waiting li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 1rem; padding: 0.5rem 0; border-top: 1px solid var(--line); }
+.waiting li:first-child { border-top: 0; }
+.waiting span { min-width: 0; overflow-wrap: anywhere; }

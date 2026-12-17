@@ -22,6 +22,7 @@ test('every kind of record can be found, each on its own tab', async () => {
   expect(docs.map((d) => `${d.tab}: ${d.type}: ${d.title}`).sort()).toEqual([
     'bylaws: Bylaw: Savings first',
     'decisions: Decision: Lend at most 2,000',
+    'decisions: Decision: Savings first',
     'decisions: Point: Asked again today',
     'health: Food: Dal and rice',
     'health: Grocery: Milk',

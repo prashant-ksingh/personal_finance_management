@@ -139,6 +139,9 @@ List<BoardDoc> searchDocs(Iterable<Entry> entries, Iterable<Limit> limits, Itera
       ..._say('Person', names[d.personId]),
       ..._show('Binding from', _dayWords(localDay(d.bindingAt.toLocal()))),
       ..._show('Until', d.endDate == null ? null : _dayWords(d.endDate!)),
+      ..._say('Put in place', d.placed == null ? null : (d.placed == 'bylaw' ? 'Bylaws' : 'Implemented')),
+      ..._show('In effect from', d.effective == null ? null : _dayWords(d.effective!)),
+      ..._say('Review', d.review ? 'Marked for review' : null),
       ..._say('Conclusion', d.note),
       ..._say('Area', areaLabel[d.area]),
     ]);

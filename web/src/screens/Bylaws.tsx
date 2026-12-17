@@ -1,20 +1,25 @@
 import { useState, type FormEvent } from 'react'
-import { amendBylaw, canEditBylaws, FOUNDING_HOURS, inForce, latest, MAX_TITLE, newBylaw, repealBylaw, type BoardRecord, type Bylaw } from '../decisions'
+import { amendBylaw, becameBylaw, canEditBylaws, FOUNDING_HOURS, inForce, latest, MAX_TITLE, newBylaw, repealBylaw, waitingForBylaws, type BoardRecord, type Bylaw, type Decision } from '../decisions'
 
 interface Props {
   bylaws: Bylaw[]
+  /** Those sent to the bylaws wait here until they are written. */
+  decisions?: Decision[]
   /** A monthly review is open now: bylaws can be changed. */
   inMonthlyReview?: boolean
   now: Date
   onSave: (r: BoardRecord) => Promise<void>
 }
 
-export function Bylaws({ bylaws, inMonthlyReview = false, now, onSave }: Props) {
+export function Bylaws({ bylaws, decisions = [], inMonthlyReview = false, now, onSave }: Props) {
   const current = inForce(bylaws)
   const all = latest(bylaws)
   const repealed = all.filter((b) => b.status === 'repealed').sort((a, b) => a.number - b.number)
   const edit = canEditBylaws(all, { inMonthlyReview, now })
   const founding = edit.ok
+  const waiting = waitingForBylaws(decisions, now)
+  const [fromId, setFromId] = useState('')
+  const from = waiting.find((d) => d.id === fromId)
 
   return (
     <main className="home">
@@ -40,7 +45,21 @@ export function Bylaws({ bylaws, inMonthlyReview = false, now, onSave }: Props) 
       </section>
 
       {inMonthlyReview && <p className="card notice" role="status">The monthly review is open: bylaws can be added, amended or repealed until it ends.</p>}
-      {founding && <FoundingForm next={Math.max(0, ...all.map((b) => b.number)) + 1} first={all.length === 0} monthly={inMonthlyReview} onSave={onSave} />}
+      {waiting.length > 0 && (
+        <section className="card stack" aria-labelledby="waiting-title">
+          <h2 id="waiting-title">Sent from Decisions</h2>
+          <ul className="waiting">
+            {waiting.map((d) => (
+              <li key={d.id}>
+                <span><strong>{d.title}</strong><br /><span className="muted">In effect from {dayLabel(d.effective!)}</span></span>
+                {founding && <button className="ghost" aria-label={`Write ${d.title} as a bylaw`} aria-pressed={from?.id === d.id} onClick={() => setFromId(d.id)}>Write as a bylaw</button>}
+              </li>
+            ))}
+          </ul>
+          <p className="muted">{founding ? 'Pick one to fill in the form below, then adopt it.' : 'They are written in the monthly review.'}</p>
+        </section>
+      )}
+      {founding && <FoundingForm key={from?.id ?? ''} from={from} next={Math.max(0, ...all.map((b) => b.number)) + 1} first={all.length === 0} monthly={inMonthlyReview} onSave={onSave} />}
 
       {repealed.length > 0 && (
         <details className="card closed">
@@ -59,9 +78,11 @@ export function Bylaws({ bylaws, inMonthlyReview = false, now, onSave }: Props) 
   )
 }
 
-function FoundingForm({ next, first, monthly, onSave }: { next: number; first: boolean; monthly: boolean; onSave: Props['onSave'] }) {
-  const [title, setTitle] = useState('')
-  const [text, setText] = useState('')
+const dayLabel = (day: string) => new Date(`${day}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
+
+function FoundingForm({ from, next, first, monthly, onSave }: { from?: Decision; next: number; first: boolean; monthly: boolean; onSave: Props['onSave'] }) {
+  const [title, setTitle] = useState(from?.title ?? '')
+  const [text, setText] = useState(from ? `${from.reason || from.title}\nIn effect from ${dayLabel(from.effective!)}.` : '')
   const [error, setError] = useState('')
 
   async function submit(e: FormEvent) {
@@ -69,7 +90,10 @@ function FoundingForm({ next, first, monthly, onSave }: { next: number; first: b
     if (!title.trim() || !text.trim()) return setError('Give the bylaw a title and its text.')
     setError('')
     try {
-      await onSave(newBylaw(next, title, text, new Date(), crypto.randomUUID()))
+      const b = newBylaw(next, title, text, new Date(), crypto.randomUUID())
+      const placed = from && becameBylaw(from, b.id, new Date()) // refused before anything is saved
+      await onSave(b)
+      if (placed) await onSave(placed)
       setTitle('')
       setText('')
     } catch {

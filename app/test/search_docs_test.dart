@@ -20,6 +20,7 @@ void main() {
     final all = docs(oneOfEveryKind(now, id));
     expect([for (final d in all) '${d.tab}: ${d.type}: ${d.title}']..sort(), [
       'decisions: Decision: No phone at meals',
+      'decisions: Decision: Savings first',
       'decisions: Point: Weekends too?',
       'health: Food: Roti and paneer',
       'health: Grocery: Eggs',

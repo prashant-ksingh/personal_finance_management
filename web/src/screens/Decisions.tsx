@@ -5,20 +5,26 @@ import {
   change,
   complete,
   COOLING_HOURS,
+  DECISION_SECTIONS,
   latest,
+  markReview,
   MAX_TITLE,
   newDecision,
   newPoint,
   overturn,
+  place,
+  sectionOf,
   statusOf,
   withdraw,
   type BoardRecord,
   type CoolingHours,
   type Decision,
+  type DecisionSection,
+  type Place,
   type Point,
   type Status,
 } from '../decisions'
-import { AREA_LABEL, AREAS, MAX_TEXT, type Area } from '../records'
+import { AREA_LABEL, AREAS, localDay, MAX_TEXT, type Area } from '../records'
 
 interface Props {
   decisions: Decision[]
@@ -27,9 +33,21 @@ interface Props {
   people?: { id: string; name: string }[]
   /** An evening review is open now: binding decisions can be overturned. */
   inEveningReview?: boolean
+  /** Set when search opens a decision: every section shows again, so it cannot be hidden. */
+  find?: object | null
   now: Date
   onSave: (r: BoardRecord) => Promise<void>
 }
+
+const SECTION: Record<DecisionSection, { tab: string; title: string; none: string }> = {
+  review: { tab: 'For review', title: 'Marked for review', none: 'Nothing is marked for review.' },
+  pending: { tab: 'Pending', title: 'Pending: can still be changed or withdrawn', none: 'Nothing cooling.' },
+  locked: { tab: 'Locked', title: 'Locked', none: 'No locked decisions.' },
+  placed: { tab: 'In place', title: 'In the bylaws or implemented', none: 'Nothing put in place yet.' },
+  closed: { tab: 'Closed', title: 'Closed', none: 'No closed decisions.' },
+}
+/** The order of the tabs: the way a decision moves. */
+const TABS = ['pending', 'locked', 'placed', 'review', 'closed'] as const
 
 const STATUS_LABEL: Record<Status, string> = {
   cooling: 'Cooling',
@@ -40,30 +58,48 @@ const STATUS_LABEL: Record<Status, string> = {
   expired: 'Expired',
 }
 
+const dayLabel = (day: string) => new Date(`${day}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
 const when = (d: Date) => d.toLocaleString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false })
 
-export function Decisions({ decisions, points, people = [], inEveningReview = false, now, onSave }: Props) {
+export function Decisions({ decisions, points, people = [], inEveningReview = false, find = null, now, onSave }: Props) {
+  const [tab, setTab] = useState<DecisionSection | 'all'>('all')
+  const [msg, setMsg] = useState('')
+  const [seen, setSeen] = useState(find)
+  if (find !== seen) {
+    setSeen(find)
+    setTab('all')
+  }
   const current = latest(decisions).sort((a, b) => b.startedAt.localeCompare(a.startedAt))
-  const group = (s: Status[]) => current.filter((d) => s.includes(statusOf(d, now)))
-  const cooling = group(['cooling'])
-  const binding = group(['binding'])
-  const closed = group(['withdrawn', 'overturned', 'completed', 'expired'])
+  const group = (s: DecisionSection) => current.filter((d) => sectionOf(d, now) === s)
+  const closed = group('closed')
   const pointsFor = (id: string) => points.filter((p) => p.decisionId === id).sort((a, b) => a.created.localeCompare(b.created))
 
-  const card = (d: Decision) => <DecisionCard key={d.id} d={d} points={pointsFor(d.id)} now={now} inEveningReview={inEveningReview} onSave={onSave} />
+  const card = (d: Decision) => <DecisionCard key={d.id} d={d} points={pointsFor(d.id)} now={now} inEveningReview={inEveningReview} onSave={onSave} onDone={setMsg} />
 
   return (
     <main className="home">
       <NewDecision now={now} people={people} onSave={onSave} />
-      <section aria-labelledby="binding-title" className="stack">
-        <h2 id="binding-title">Binding</h2>
-        {binding.length ? binding.map(card) : <p className="muted">No binding decisions.</p>}
-      </section>
-      <section aria-labelledby="cooling-title" className="stack">
-        <h2 id="cooling-title">Cooling — can still be changed or withdrawn</h2>
-        {cooling.length ? cooling.map(card) : <p className="muted">Nothing cooling.</p>}
-      </section>
-      {closed.length > 0 && (
+      <div className="pfil" role="group" aria-label="Show decisions">
+        <button className={`chip ${tab === 'all' ? 'primary' : ''}`} aria-pressed={tab === 'all'} onClick={() => setTab('all')}>All {current.length}</button>
+        {TABS.map((s) => (
+          <button key={s} className={`chip ${tab === s ? 'primary' : ''}`} aria-pressed={tab === s} onClick={() => setTab(s)}>
+            {SECTION[s].tab} {group(s).length}
+          </button>
+        ))}
+      </div>
+      <p className="sr-live" role="status" aria-live="polite">{msg}</p>
+      {DECISION_SECTIONS.map((s) => {
+        const list = group(s)
+        // All: the closed ones stay folded below; the review and in-place parts show once they hold something.
+        if (tab === 'all' ? s === 'closed' || (!list.length && (s === 'review' || s === 'placed')) : tab !== s) return null
+        return (
+          <section key={s} aria-labelledby={`${s}-title`} className="stack">
+            <h2 id={`${s}-title`}>{SECTION[s].title}</h2>
+            {list.length ? list.map(card) : <p className="muted">{SECTION[s].none}</p>}
+          </section>
+        )
+      })}
+      {tab === 'all' && closed.length > 0 && (
         <details className="card closed">
           <summary>Closed decisions ({closed.length})</summary>
           <div className="stack">{closed.map(card)}</div>
@@ -142,7 +178,8 @@ function NewDecision({ now, people, onSave }: { now: Date; people: { id: string;
   )
 }
 
-function DecisionCard({ d, points, now, inEveningReview, onSave }: { d: Decision; points: Point[]; now: Date; inEveningReview: boolean; onSave: Props['onSave'] }) {
+function DecisionCard({ d, points, now, inEveningReview, onSave, onDone }: { d: Decision; points: Point[]; now: Date; inEveningReview: boolean; onSave: Props['onSave']; onDone: (msg: string) => void }) {
+  const [placing, setPlacing] = useState(false)
   const [editing, setEditing] = useState(false)
   const [confirmWithdraw, setConfirmWithdraw] = useState(false)
   const [title, setTitle] = useState(d.title)
@@ -154,10 +191,11 @@ function DecisionCard({ d, points, now, inEveningReview, onSave }: { d: Decision
   const ctx = { now, inEveningReview }
   const can = (a: Parameters<typeof allowed>[1]) => allowed(d, a, ctx).ok
 
-  async function save(make: () => BoardRecord) {
+  async function save(make: () => BoardRecord, done = '') {
     setError('')
     try {
       await onSave(make())
+      onDone(done)
       return true
     } catch (e) {
       setError(e instanceof Error ? e.message : 'It was not saved.')
@@ -203,6 +241,7 @@ function DecisionCard({ d, points, now, inEveningReview, onSave }: { d: Decision
       <p className="when">
         {status === 'cooling' && <>Binding from {when(bindingAt(d))}</>}
         {status === 'binding' && <>Binding since {when(bindingAt(d))}{d.endDate && <>, until {d.endDate}</>}</>}
+        {status === 'binding' && d.placed && <><br />{placeWords(d)}</>}
         {status === 'overturned' && <>Overturned in the evening review: {d.note}</>}
         {status === 'expired' && <>Ended {d.endDate}</>}
       </p>
@@ -212,12 +251,28 @@ function DecisionCard({ d, points, now, inEveningReview, onSave }: { d: Decision
           {can('change') && <button className="ghost" onClick={() => setEditing(true)}>Change</button>}
           {can('withdraw') &&
             (confirmWithdraw ? (
-              <button className="ghost warn" onClick={() => save(() => withdraw(d, new Date()))}>Confirm withdraw</button>
+              <button className="ghost warn" onClick={() => save(() => withdraw(d, new Date()), 'Withdrawn. It is under Closed.')}>Confirm withdraw</button>
             ) : (
               <button className="ghost" onClick={() => setConfirmWithdraw(true)}>Withdraw</button>
             ))}
-          {can('complete') && <button className="ghost" onClick={() => save(() => complete(d, new Date()))}>Mark completed</button>}
+          {can('complete') && <button className="ghost" onClick={() => save(() => complete(d, new Date()), 'Completed. It is under Closed.')}>Mark completed</button>}
+          {can('place') && !placing && <button className="ghost" onClick={() => setPlacing(true)}>{d.placed ? 'Change how or when' : 'Put in place'}</button>}
+          {can('review') && (
+            <button className="ghost" onClick={() => save(() => markReview(d, !d.review, new Date()), d.review ? 'No longer marked for review.' : 'Marked. It is under For review.')}>
+              {d.review ? 'Review done' : 'Mark for review'}
+            </button>
+          )}
         </div>
+      )}
+      {placing && can('place') && (
+        <PlaceForm
+          d={d}
+          now={now}
+          onCancel={() => setPlacing(false)}
+          onPlace={async (how, day) => {
+            if (await save(() => place(d, how, day, new Date()), how === 'bylaw' ? 'Sent to the bylaws. It is under In place.' : 'Implemented. It is under In place.')) setPlacing(false)
+          }}
+        />
       )}
       {status === 'binding' && !can('overturn') && <p className="muted">Only the evening review can overturn it, after a discussion.</p>}
       {can('overturn') && (
@@ -270,5 +325,39 @@ function DecisionCard({ d, points, now, inEveningReview, onSave }: { d: Decision
       )}
       {error && <p role="alert" className="error">{error}</p>}
     </article>
+  )
+}
+
+function placeWords(d: Decision): string {
+  const day = dayLabel(d.effective!)
+  if (d.placed === 'implemented') return `Implemented, in effect from ${day}`
+  return d.bylawId ? `In the bylaws, in effect from ${day}` : `Sent to the bylaws, in effect from ${day}. The monthly review writes it.`
+}
+
+/** Carried out, or sent to the bylaws, and from which day. */
+function PlaceForm({ d, now, onPlace, onCancel }: { d: Decision; now: Date; onPlace: (how: Place, day: string) => Promise<void>; onCancel: () => void }) {
+  const [how, setHow] = useState<Place>(d.placed ?? 'implemented')
+  const [day, setDay] = useState(d.effective ?? localDay(now))
+  return (
+    <form className="stack" aria-label={`Put in place: ${d.title}`} noValidate onSubmit={(e) => { e.preventDefault(); void onPlace(how, day) }}>
+      <div className="field-row">
+        <label>
+          How
+          <select value={how} onChange={(e) => setHow(e.target.value as Place)}>
+            <option value="implemented">Implemented</option>
+            <option value="bylaw">Send to the bylaws</option>
+          </select>
+        </label>
+        <label>
+          In effect from
+          <input type="date" value={day} onChange={(e) => setDay(e.target.value)} />
+        </label>
+      </div>
+      {how === 'bylaw' && <p className="muted">It waits on the Bylaws page until the monthly review writes it.</p>}
+      <div className="dialog-actions">
+        <button type="button" className="ghost" onClick={onCancel}>Cancel</button>
+        <button className="primary">Save</button>
+      </div>
+    </form>
   )
 }

@@ -1,7 +1,7 @@
 // One of every record the website can save, made by the real factories (tests only).
 // Nothing in the app imports this file.
 
-import { amendBylaw, change, newBylaw, newDecision, newPoint, type BoardRecord } from './decisions'
+import { amendBylaw, change, markReview, newBylaw, newDecision, newPoint, place, type BoardRecord } from './decisions'
 import { newFile } from './files'
 import { newLimit } from './finance'
 import { newHealthLog, newHealthTarget, removeLog } from './health'
@@ -20,6 +20,7 @@ export async function oneOfEveryKind(now: Date, id: () => string = () => crypto.
   const task = entry({ area: 'professional', kind: 'task', text: 'Send the invoice' })
   const lunch = entry({ area: 'personal', kind: 'spend', text: 'Lunch', amount: 25000, category: 'food', necessary: true })
   const person = newPerson({ name: 'Ravi', relation: 'Cousin', notes: '', keepInTouchDays: 14 }, now, id())
+  const settled = newDecision({ area: 'both', title: 'Savings first', reason: '', coolingHours: 24 }, new Date(now.getTime() - 3 * 86_400_000), id())
   const decision = newDecision({ area: 'personal', title: 'No lending this month', reason: 'Savings goal', coolingHours: 24 }, now, id())
   const bylaw = newBylaw(1, 'Savings first', 'Save 20% before any spending.', now, id())
   const project = newProject({ name: 'New kitchen', area: 'both', start: '2026-12-13', due: '2026-12-23' }, now, id())
@@ -48,6 +49,8 @@ export async function oneOfEveryKind(now: Date, id: () => string = () => crypto.
     decision,
     change(decision, { title: 'Lend at most 2,000' }, now),
     newPoint(decision.id, 'Asked again today', now, id()),
+    settled,
+    markReview(place(settled, 'bylaw', '2027-01-01', now), true, now),
     bylaw,
     amendBylaw(bylaw, 'Savings first', 'Save 25% before any spending.', now),
     project,

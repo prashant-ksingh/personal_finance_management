@@ -25,18 +25,34 @@ const decisionStatusLabel = {
   'expired': 'Expired',
 };
 
-class DecisionsPage extends StatelessWidget {
+/// The parts of the page: the tab, the heading, and the words when it is empty.
+const _sections = {
+  'review': ('For review', 'MARKED FOR REVIEW', 'Nothing is marked for review.'),
+  'pending': ('Pending', 'PENDING', 'Nothing cooling.'),
+  'locked': ('Locked', 'LOCKED', 'No locked decisions.'),
+  'placed': ('In place', 'IN THE BYLAWS OR IMPLEMENTED', 'Nothing put in place yet.'),
+  'closed': ('Closed', 'CLOSED', 'No closed decisions.'),
+};
+const _decisionTabs = ['pending', 'locked', 'placed', 'review', 'closed'];
+
+class DecisionsPage extends StatefulWidget {
   const DecisionsPage({super.key, required this.state});
   final AppState state;
+  @override
+  State<DecisionsPage> createState() => _DecisionsPageState();
+}
+
+class _DecisionsPageState extends State<DecisionsPage> {
+  String tab = 'all';
 
   @override
   Widget build(BuildContext context) {
-    final s = state;
+    final s = widget.state;
     final p = Pal.of(context);
     final now = s.clock();
     final all = s.decisions..sort((a, b) => b.startedAt.compareTo(a.startedAt));
     final live = all.where((d) => !d.closedAt(now)).toList();
-    final closed = all.where((d) => d.closedAt(now)).toList();
+    List<Decision> group(String k) => all.where((d) => d.sectionAt(now) == k).toList();
     return SubPage(
       title: 'Decisions',
       search: SearchField(state: s, tab: 'decisions'),
@@ -47,19 +63,25 @@ class DecisionsPage extends StatelessWidget {
           Text('A new decision cools for 24 or 48 hours. While it cools you can change or withdraw it; then it binds, and only the evening review can overturn it.',
               style: TextStyle(fontSize: 15, color: p.muted)),
         ]),
-        if (live.isEmpty) Panel(children: [Text('No decisions yet.', style: TextStyle(color: p.muted, fontSize: 15))]),
-        for (final d in live) _DecisionCard(state: s, d: d),
-        if (closed.isNotEmpty) ...[
-          Padding(padding: const EdgeInsets.fromLTRB(6, 8, 6, 8), child: Text('CLOSED', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: p.muted))),
-          for (final d in closed.take(20)) _DecisionCard(state: s, d: d),
-        ],
+        Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: chipRow([('all', 'All ${all.length}'), for (final k in _decisionTabs) (k, '${_sections[k]!.$1} ${group(k).length}')], tab, (v) => setState(() => tab = v)),
+        ),
+        if (tab == 'all' && all.isEmpty) Panel(children: [Text('No decisions yet.', style: TextStyle(color: p.muted, fontSize: 15))]),
+        for (final k in _sections.keys)
+          if (tab == k || (tab == 'all' && group(k).isNotEmpty)) ...[
+            Padding(padding: const EdgeInsets.fromLTRB(6, 8, 6, 8), child: Text(_sections[k]!.$2, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: p.muted))),
+            if (group(k).isEmpty) Panel(children: [Text(_sections[k]!.$3, style: TextStyle(color: p.muted, fontSize: 15))]),
+            // All shows the newest 20 closed ones; the Closed tab shows every one.
+            for (final d in tab == 'all' && k == 'closed' ? group(k).take(20) : group(k)) _DecisionCard(key: ValueKey(d.id), state: s, d: d),
+          ],
       ],
     );
   }
 }
 
 class _DecisionCard extends StatelessWidget {
-  const _DecisionCard({required this.state, required this.d});
+  const _DecisionCard({super.key, required this.state, required this.d});
   final AppState state;
   final Decision d;
 
@@ -106,6 +128,18 @@ class _DecisionCard extends StatelessWidget {
       ),
       if (d.reason.isNotEmpty) Padding(padding: const EdgeInsets.only(top: 6), child: Text(d.reason, style: TextStyle(fontSize: 15, color: p.text))),
       if (d.note != null) Padding(padding: const EdgeInsets.only(top: 6), child: Text('Conclusion: ${d.note}', style: TextStyle(fontSize: 15, color: p.muted))),
+      if (d.placed != null && st == 'binding')
+        Padding(
+          padding: const EdgeInsets.only(top: 6),
+          child: Text(
+            switch ((d.placed, d.bylawId)) {
+              ('implemented', _) => 'Implemented, in effect from ${dayWords(d.effective!, today)}',
+              (_, null) => 'Sent to the bylaws, in effect from ${dayWords(d.effective!, today)}. The monthly review on the website writes it.',
+              _ => 'In the bylaws, in effect from ${dayWords(d.effective!, today)}',
+            },
+            style: TextStyle(fontSize: 15, color: p.text),
+          ),
+        ),
       for (final x in points) Padding(padding: const EdgeInsets.only(top: 6), child: Text('• ${x.text}', style: TextStyle(fontSize: 15, color: p.text))),
       if (!d.closedAt(now)) ...[
         const SizedBox(height: 8),
@@ -121,7 +155,11 @@ class _DecisionCard extends StatelessWidget {
             }),
             QuickButton('Withdraw', onPressed: () => _do(context, () => d.withdrawn(state.clock()), 'Withdrawn')),
           ],
-          if (st == 'binding') QuickButton('Mark completed', onPressed: () => _do(context, () => d.completed(state.clock()), 'Completed')),
+          if (st == 'binding') ...[
+            QuickButton('Mark completed', onPressed: () => _do(context, () => d.completed(state.clock()), 'Completed')),
+            if (d.refusal('place', now) == null) QuickButton(d.placed == null ? 'Put in place' : 'Change how or when', onPressed: () => openSheet(context, _PlaceSheet(state: state, d: d))),
+            QuickButton(d.review ? 'Review done' : 'Mark for review', onPressed: () => _do(context, () => d.marked(!d.review, state.clock()), d.review ? 'No longer marked' : 'Marked for review')),
+          ],
         ]),
       ],
     ]);
@@ -135,6 +173,50 @@ class _DecisionCard extends StatelessWidget {
       if (context.mounted) toast(context, '${e.message}');
     }
   }
+}
+
+/// Carried out, or sent to the bylaws, and from which day.
+class _PlaceSheet extends StatefulWidget {
+  const _PlaceSheet({required this.state, required this.d});
+  final AppState state;
+  final Decision d;
+  @override
+  State<_PlaceSheet> createState() => _PlaceSheetState();
+}
+
+class _PlaceSheetState extends State<_PlaceSheet> {
+  late String how = widget.d.placed ?? 'implemented';
+  late String day = widget.d.effective ?? localDay(widget.state.clock());
+  String error = '';
+
+  Future<void> _save() async {
+    try {
+      await widget.state.save(widget.d.put(how, day, widget.state.clock()));
+      doneFeel();
+      if (mounted) Navigator.of(context).pop();
+    } catch (e) {
+      if (mounted) setState(() => error = whyNot(e));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => SheetBody('Put in place', [
+        Text(widget.d.title, style: TextStyle(fontSize: 16, color: Pal.of(context).text)),
+        sheetLabel(context, 'How'),
+        chipRow([('implemented', 'Implemented'), ('bylaw', 'Send to the bylaws')], how, (v) => setState(() => how = v)),
+        sheetLabel(context, 'In effect from'),
+        Align(
+          alignment: Alignment.centerLeft,
+          child: QuickButton(dayWords(day, localDay(widget.state.clock())), onPressed: () async {
+            final d = await showDatePicker(context: context, initialDate: DateTime.parse(day), firstDate: DateTime(2020), lastDate: DateTime(2100));
+            if (d != null && mounted) setState(() => day = localDay(d));
+          }),
+        ),
+        if (how == 'bylaw') Padding(padding: const EdgeInsets.only(top: 10), child: Text('It waits until the monthly review on the website writes it.', style: TextStyle(fontSize: 14, color: Pal.of(context).muted))),
+        ErrorText(error),
+        const SizedBox(height: 14),
+        FilledButton(onPressed: _save, child: const Text('Save')),
+      ]);
 }
 
 Future<String?> _ask(BuildContext context, String title, String label, {String initial = ''}) {

@@ -554,6 +554,29 @@ void main() {
     expect(tester.widgetList<ChoiceChip>(find.descendant(of: find.byType(BottomSheet), matching: find.widgetWithText(ChoiceChip, 'Professional'))).every((c) => c.selected), isTrue);
   });
 
+  testWidgets('decisions: tabs, mark for review, put in place from a day', (tester) async {
+    await phoneSize(tester);
+    final s = await board(tester);
+    final d = s.decisions.singleWhere((x) => x.title == 'No more loans to Sunil');
+    expect(d.sectionAt(s.clock()), 'locked', reason: 'the sample board has one locked decision');
+    await openMenu(tester, 'Decisions');
+    await tapIt(tester, find.widgetWithText(ChoiceChip, 'Locked 1'));
+    expect(find.text('No more loans to Sunil'), findsOneWidget);
+    expect(find.text('No new clients until March'), findsNothing);
+    await tapIt(tester, find.text('Mark for review'));
+    expect(find.text('No locked decisions.'), findsOneWidget);
+    await tapIt(tester, find.widgetWithText(ChoiceChip, 'For review 1'));
+    await tapIt(tester, find.text('Put in place'));
+    await check(tester, '29-decision-place');
+    await tapIt(tester, find.text('Send to the bylaws'));
+    await tapIt(tester, find.widgetWithText(FilledButton, 'Save'));
+    await tapIt(tester, find.widgetWithText(ChoiceChip, 'In place 1'));
+    expect(find.textContaining('Sent to the bylaws'), findsOneWidget);
+    await check(tester, '30-decision-tabs');
+    final n = s.decisions.singleWhere((x) => x.id == d.id);
+    expect((n.placed, n.review, n.effective), ('bylaw', false, localDay(s.clock())));
+  });
+
   testWidgets('finance: a row opens its details; the reason and how it was paid are written and kept', (tester) async {
     await phoneSize(tester);
     final s = await board(tester);

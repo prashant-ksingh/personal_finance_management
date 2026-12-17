@@ -2,18 +2,23 @@ import { describe, expect, test } from 'vitest'
 import {
   allowed,
   amendBylaw,
+  becameBylaw,
   bindingAt,
   canEditBylaws,
   change,
   complete,
   decodeAny,
   inForce,
+  markReview,
   newBylaw,
   newDecision,
   newPoint,
   overturn,
+  place,
   repealBylaw,
+  sectionOf,
   statusOf,
+  waitingForBylaws,
   withdraw,
   type Decision,
 } from './decisions'
@@ -26,6 +31,47 @@ const evening = (h: number) => ({ now: hours(h), inEveningReview: true })
 
 const make = (over: Partial<Parameters<typeof newDecision>[0]> = {}) =>
   newDecision({ area: 'personal', title: 'No lending money this month', reason: 'Savings goal', coolingHours: 24, ...over }, T0, 'd-1')
+
+describe('where a decision is (owner 2026-12-17, D24)', () => {
+  const read = (d: object, v: number) => decodeAny(new TextEncoder().encode(JSON.stringify(d)), 'd-1', v)
+
+  test('pending, locked, for review, in place, closed', () => {
+    const d = make()
+    expect(sectionOf(d, hours(1))).toBe('pending')
+    expect(sectionOf(d, hours(25))).toBe('locked')
+    const r = markReview(d, true, hours(25))
+    expect(sectionOf(r, hours(26))).toBe('review')
+    expect(sectionOf(markReview(r, false, hours(26)), hours(26))).toBe('locked')
+    const p = place(r, 'implemented', '2027-01-01', hours(26))
+    expect([sectionOf(p, hours(26)), statusOf(p, hours(26)), p.review]).toEqual(['placed', 'binding', undefined])
+    expect(sectionOf(markReview(p, true, hours(27)), hours(27))).toBe('review')
+    expect(sectionOf(overturn(p, 'Changed our mind', evening(27)), hours(27))).toBe('closed')
+  })
+
+  test('refused while cooling, when closed, without a day, and once it is a bylaw', () => {
+    const d = make()
+    expect(() => place(d, 'bylaw', '2027-01-01', hours(1))).toThrow(/cooling/)
+    expect(() => markReview(d, true, hours(1))).toThrow(/cooling/)
+    expect(() => place(withdraw(d, hours(1)), 'bylaw', '2027-01-01', hours(25))).toThrow(/closed/)
+    expect(() => place(d, 'bylaw', '', hours(25))).toThrow(/Pick the day/)
+    const sent = place(d, 'bylaw', '2027-01-01', hours(25))
+    expect(waitingForBylaws([d, sent], hours(26)).map((x) => x.id)).toEqual(['d-1'])
+    const law = becameBylaw(sent, 'b-9', hours(26))
+    expect(waitingForBylaws([d, sent, law], hours(27))).toEqual([])
+    expect(() => place(law, 'implemented', '2027-01-01', hours(27))).toThrow(/bylaw now/)
+    expect(() => becameBylaw(place(d, 'implemented', '2027-01-01', hours(25)), 'b-9', hours(26))).toThrow(/not sent/)
+  })
+
+  test('stored form: kept as written; half-filled or unknown is refused', () => {
+    const sent = place(make(), 'bylaw', '2027-01-01', hours(25))
+    expect(read(sent, 2)).toEqual(JSON.parse(JSON.stringify(sent)))
+    expect(read({ ...sent, effective: undefined }, 2)).toBeNull()
+    expect(read({ ...sent, placed: undefined }, 2)).toBeNull()
+    expect(read({ ...sent, placed: 'shelf' }, 2)).toBeNull()
+    expect(read({ ...sent, placed: 'implemented', bylawId: 'b' }, 2)).toBeNull()
+    expect(read({ ...sent, review: false }, 2)).toBeNull()
+  })
+})
 
 describe('decision lifecycle', () => {
   test('a new decision cools for 24 hours, then binds', () => {

@@ -11,6 +11,7 @@ import 'package:prfc_app/src/usage.dart';
 List<Object> oneOfEveryKind(DateTime now, String Function() id) {
   final task = newEntry(area: 'professional', kind: 'task', text: 'Call the bank', now: now, id: id());
   final person = Person.fresh(name: 'Anita', relation: 'Friend', now: now, id: id(), keepInTouchDays: 30);
+  final settled = Decision.fresh(area: 'both', title: 'Savings first', reason: '', coolingHours: 24, now: now.subtract(const Duration(days: 3)), id: id());
   final decision = Decision.fresh(area: 'both', title: 'No phone at dinner', reason: 'Family time', coolingHours: 24, now: now, id: id());
   final project = newProject(name: 'Balcony garden', area: 'personal', start: '2026-12-10', due: '2026-12-30', now: now, id: id());
   final review = Review.fresh('evening', now, id());
@@ -35,6 +36,8 @@ List<Object> oneOfEveryKind(DateTime now, String Function() id) {
     person.update(now, colour: 'blue'),
     Contact.fresh(personId: person.id, day: '2026-12-17', how: 'met', note: 'Tea', now: now, id: id()),
     decision,
+    settled,
+    settled.put('bylaw', '2027-01-01', now).marked(true, now),
     decision.changed(now, title: 'No phone at meals'),
     Point.fresh(decision.id, 'Weekends too?', now, id()),
     project,

@@ -9,6 +9,24 @@ final now = DateTime.utc(2026, 12, 16, 4);
 List<int> bytes(Map<String, Object?> m) => utf8.encode(jsonEncode(m));
 
 void main() {
+  test('decisions: the section, put in place, marked for review, and what is refused (D24)', () {
+    final t = DateTime(2026, 12, 15, 20);
+    final later = t.add(const Duration(hours: 25));
+    final d = Decision.fresh(area: 'personal', title: 'No loans', reason: '', coolingHours: 24, now: t, id: 'd');
+    expect((d.sectionAt(t), d.sectionAt(later)), ('pending', 'locked'));
+    expect(() => d.put('implemented', '2027-01-01', t), throwsArgumentError);
+    expect(() => d.put('implemented', '', later), throwsArgumentError);
+    final m = d.marked(true, later);
+    expect(m.sectionAt(later), 'review');
+    final p = m.put('bylaw', '2027-01-01', later);
+    expect((p.sectionAt(later), p.review, p.effective, p.statusAt(later)), ('placed', false, '2027-01-01', 'binding'));
+    expect(Decision.valid(p.m), isTrue);
+    expect(Decision.valid({...p.m, 'effective': null}), isFalse);
+    expect(Decision.valid({...p.m, 'placed': 'shelf'}), isFalse);
+    final law = Decision({...p.m, 'bylawId': 'b1'});
+    expect(law.refusal('place', later), contains('bylaw now'));
+  });
+
   group('time stamps', () {
     test('written like the website: milliseconds and Z', () {
       expect(isoOf(DateTime.utc(2026, 12, 16, 4, 0, 0, 123, 456)), '2026-12-16T04:00:00.123Z');

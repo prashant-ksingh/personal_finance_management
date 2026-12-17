@@ -234,12 +234,23 @@ class Decision extends Rec {
   String? get note => m['note'] as String?;
   String? get personId => m['personId'] as String?;
 
+  /// Put in place (owner 2026-12-17, D24): 'implemented' or 'bylaw', and the day it takes effect.
+  String? get placed => m['placed'] as String?;
+  String? get effective => m['effective'] as String?;
+  String? get bylawId => m['bylawId'] as String?;
+  bool get review => m['review'] == true;
+
   static bool valid(Json v) =>
       areas.contains(v['area']) && _str(v['title'], 200) && (v['title'] as String).trim().isNotEmpty &&
       _str(v['reason'], maxText) && _iso(v['startedAt']) && (v['coolingHours'] == 24 || v['coolingHours'] == 48) &&
       (v['endDate'] == null || (v['endDate'] is String && _dayRe.hasMatch(v['endDate'] as String))) &&
       const ['cooling', 'withdrawn', 'overturned', 'completed'].contains(v['status']) &&
-      (v['note'] == null || _str(v['note'], maxText)) && (v['personId'] == null || _str(v['personId'], 100));
+      (v['note'] == null || _str(v['note'], maxText)) && (v['personId'] == null || _str(v['personId'], 100)) &&
+      (v['placed'] == null
+          ? v['effective'] == null
+          : const ['implemented', 'bylaw'].contains(v['placed']) && v['effective'] is String && _dayRe.hasMatch(v['effective'] as String)) &&
+      (v['bylawId'] == null || (v['placed'] == 'bylaw' && _str(v['bylawId'], 100))) &&
+      (v['review'] == null || v['review'] == true);
 
   static Decision fresh({required String area, required String title, required String reason, required int coolingHours, required DateTime now, required String id, String? endDate, String? personId}) {
     if (coolingHours != 24 && coolingHours != 48) throw ArgumentError('Cooling is 24 or 48 hours.');
@@ -266,6 +277,14 @@ class Decision extends Rec {
 
   bool closedAt(DateTime now) => const ['withdrawn', 'overturned', 'completed', 'expired'].contains(statusAt(now));
 
+  /// The part of the Decisions page it is in: closed, pending, review, placed or locked.
+  String sectionAt(DateTime now) {
+    if (closedAt(now)) return 'closed';
+    if (statusAt(now) == 'cooling') return 'pending';
+    if (review) return 'review';
+    return placed == null ? 'locked' : 'placed';
+  }
+
   /// Why an action is refused, or null when it is allowed.
   String? refusal(String action, DateTime now, {bool inEveningReview = false}) {
     final s = statusAt(now);
@@ -278,6 +297,11 @@ class Decision extends Rec {
         return s == 'cooling' ? null : 'It is binding now. Only the evening review can overturn it.';
       case 'complete':
         return s == 'binding' ? null : 'It is still cooling.';
+      case 'review':
+        return s == 'binding' ? null : 'It is still cooling: change or withdraw it instead.';
+      case 'place':
+        if (s != 'binding') return 'It is still cooling.';
+        return bylawId == null ? null : 'It is a bylaw now. Bylaws change only in the monthly review.';
       case 'overturn':
         if (s == 'cooling') return 'It is still cooling: change or withdraw it instead.';
         return inEveningReview ? null : 'Only the evening review can overturn a binding decision.';
@@ -293,6 +317,15 @@ class Decision extends Rec {
 
   Decision withdrawn(DateTime now) => _act('withdraw', now, {'status': 'withdrawn'});
   Decision completed(DateTime now) => _act('complete', now, {'status': 'completed'});
+
+  /// Carried out, or sent to the bylaws, from a day on. It stays binding; a review mark is cleared.
+  Decision put(String how, String day, DateTime now) {
+    if (!const ['implemented', 'bylaw'].contains(how)) throw ArgumentError('Pick how it is put in place.');
+    if (!_dayRe.hasMatch(day)) throw ArgumentError('Pick the day it takes effect.');
+    return _act('place', now, {'placed': how, 'effective': day, 'review': null});
+  }
+
+  Decision marked(bool on, DateTime now) => _act('review', now, {'review': on ? true : null});
   Decision overturned(String conclusion, DateTime now, {required bool inEveningReview}) =>
       _act('overturn', now, {'status': 'overturned', 'note': _need(conclusion, 'The conclusion', maxText)}, inEveningReview: inEveningReview);
 

@@ -146,9 +146,9 @@ export function buildTables(records: BoardRecord[], o: ExportOptions, now: Date)
   }
 
   if (want('decisions'))
-    add('decisions', 'Decisions', ['Recorded', 'Column', 'Decision', 'Why', 'Status', 'Cooling (h)', 'Ends', 'About', 'Overturn conclusion'],
+    add('decisions', 'Decisions', ['Recorded', 'Column', 'Decision', 'Why', 'Status', 'Cooling (h)', 'Ends', 'About', 'Overturn conclusion', 'Put in place', 'In effect from', 'Marked for review'],
       latest(of<Decision>(records, 'decision')).filter((d) => inRange(d.startedAt.slice(0, 10)) && inCols(d.area)).sort((a, b) => a.startedAt.localeCompare(b.startedAt)).map((d) => [
-        d.startedAt.slice(0, 10), d.area, d.title, d.reason, statusOf(d, now), String(d.coolingHours), d.endDate ?? '', nameOf(d.personId), d.note ?? '',
+        d.startedAt.slice(0, 10), d.area, d.title, d.reason, statusOf(d, now), String(d.coolingHours), d.endDate ?? '', nameOf(d.personId), d.note ?? '', d.placed ? (d.placed === 'bylaw' ? 'Bylaws' : 'Implemented') : '', d.effective ?? '', d.review ? 'Yes' : '',
       ]))
 
   if (want('bylaws'))

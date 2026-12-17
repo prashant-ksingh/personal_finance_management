@@ -252,6 +252,7 @@ function Agenda({ r, data, now, onSave, onAdd, onGo }: { r: Review; data: Review
           </Step>
           <Step n={3} title="Decisions">
             <p>{binding.length} binding · {cooling.length} cooling</p>
+            {binding.some((d) => d.review) && <p>Marked for review: {binding.filter((d) => d.review).map((d) => d.title).join(', ')}</p>}
             {binding.length > 0 && (
               <p>
                 While this review is open, a binding decision can be overturned after discussion.{' '}
