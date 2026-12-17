@@ -430,6 +430,7 @@ test('decisions cool then bind; bylaws close after the founding day (fake clock)
 
   // Record, change (the appeal), add a point, withdraw another.
   await p.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Decisions' }).click();
+  await p.getByRole('button', { name: 'Record a decision' }).click();
   await p.getByLabel('What was decided').fill('No lending money this month');
   await p.getByLabel('Why').fill('Savings goal');
   await p.getByRole('button', { name: 'Record decision' }).click();
@@ -444,7 +445,8 @@ test('decisions cool then bind; bylaws close after the founding day (fake clock)
   await capped.getByRole('button', { name: 'Add point' }).click();
   await capped.getByText('Cousin asked again today').waitFor();
 
-  await p.getByLabel('What was decided').first().fill('Skip sweets on weekdays');
+  await p.getByRole('button', { name: 'Record a decision' }).click();
+  await p.getByLabel('What was decided').fill('Skip sweets on weekdays');
   await p.getByRole('button', { name: 'Record decision' }).click();
   const sweets = p.getByRole('article', { name: 'Skip sweets on weekdays' });
   await sweets.getByRole('button', { name: 'Withdraw' }).click();
@@ -713,6 +715,7 @@ test('people: last contact, keep in touch, helping against a binding decision ne
   await p.getByRole('button', { name: '‹ People' }).click();
 
   await p.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Decisions' }).click();
+  await p.getByRole('button', { name: 'Record a decision' }).click();
   await p.getByLabel('What was decided').fill('Do not lend Ravi money again');
   await p.getByLabel('About a person (optional)').selectOption({ label: 'Ravi' });
   await p.getByRole('button', { name: 'Record decision' }).click();
@@ -1105,6 +1108,7 @@ test('reviews: periods hold, absent needs a reason, overturn and bylaw edits onl
   await p.getByRole('button', { name: 'Adopt bylaw 1' }).click();
   await p.getByRole('heading', { name: 'Sleep by eleven' }).waitFor();
   await p.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Decisions' }).click();
+  await p.getByRole('button', { name: 'Record a decision' }).click();
   await p.getByLabel('What was decided').fill('No sweets this month');
   await p.getByRole('button', { name: 'Record decision' }).click();
   await p.getByRole('article', { name: 'No sweets this month' }).waitFor();
@@ -1923,6 +1927,7 @@ test('every kind of record syncs; a second browser reads it; trouble is said in 
   await p.getByRole('button', { name: 'Save', exact: true }).last().click();
   await p.getByText('Got ₹400 · saved').waitFor();
   await section(p, 'Decisions');
+  await p.getByRole('button', { name: 'Record a decision' }).click();
   await p.getByLabel('What was decided').fill('No lending this month');
   await p.getByRole('button', { name: 'Record decision' }).click();
   const lending = p.getByRole('article', { name: 'No lending this month' });

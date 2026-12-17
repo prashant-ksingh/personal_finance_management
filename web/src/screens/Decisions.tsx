@@ -64,6 +64,7 @@ const when = (d: Date) => d.toLocaleString('en-IN', { weekday: 'short', day: 'nu
 export function Decisions({ decisions, points, people = [], inEveningReview = false, find = null, now, onSave }: Props) {
   const [tab, setTab] = useState<DecisionSection | 'all'>('all')
   const [msg, setMsg] = useState('')
+  const [adding, setAdding] = useState(false)
   const [seen, setSeen] = useState(find)
   if (find !== seen) {
     setSeen(find)
@@ -78,7 +79,9 @@ export function Decisions({ decisions, points, people = [], inEveningReview = fa
 
   return (
     <main className="home">
-      <NewDecision now={now} people={people} onSave={onSave} />
+      {adding
+        ? <NewDecision now={now} people={people} onSave={onSave} onDone={(m) => { setAdding(false); setMsg(m) }} />
+        : <div><button className="primary" onClick={() => setAdding(true)}>Record a decision</button></div>}
       <div className="pfil" role="group" aria-label="Show decisions">
         <button className={`chip ${tab === 'all' ? 'primary' : ''}`} aria-pressed={tab === 'all'} onClick={() => setTab('all')}>All {current.length}</button>
         {TABS.map((s) => (
@@ -109,7 +112,7 @@ export function Decisions({ decisions, points, people = [], inEveningReview = fa
   )
 }
 
-function NewDecision({ now, people, onSave }: { now: Date; people: { id: string; name: string }[]; onSave: Props['onSave'] }) {
+function NewDecision({ now, people, onSave, onDone }: { now: Date; people: { id: string; name: string }[]; onSave: Props['onSave']; onDone: (msg: string) => void }) {
   const [title, setTitle] = useState('')
   const [reason, setReason] = useState('')
   const [area, setArea] = useState<Area>('personal')
@@ -124,10 +127,7 @@ function NewDecision({ now, people, onSave }: { now: Date; people: { id: string;
     setError('')
     try {
       await onSave(newDecision({ area, title, reason, coolingHours: cooling, endDate: endDate || undefined, personId: personId || undefined }, new Date(), crypto.randomUUID()))
-      setTitle('')
-      setReason('')
-      setEndDate('')
-      setPersonId('')
+      onDone('Recorded. It is under Pending.')
     } catch {
       setError('It was not saved. Try again.')
     }
@@ -138,7 +138,7 @@ function NewDecision({ now, people, onSave }: { now: Date; people: { id: string;
       <h2 id="new-decision-title">Record a decision</h2>
       <label>
         What was decided
-        <input value={title} maxLength={MAX_TITLE} onChange={(e) => setTitle(e.target.value)} />
+        <input value={title} maxLength={MAX_TITLE} autoFocus onChange={(e) => setTitle(e.target.value)} />
       </label>
       <label>
         Why
@@ -173,7 +173,10 @@ function NewDecision({ now, people, onSave }: { now: Date; people: { id: string;
       </div>
       {error && <p role="alert" className="error">{error}</p>}
       <p className="muted">It becomes binding after the cooling time. Until then you can change or withdraw it.</p>
-      <button className="primary">Record decision</button>
+      <div className="dialog-actions">
+        <button type="button" className="ghost" onClick={() => onDone('')}>Cancel</button>
+        <button className="primary">Record decision</button>
+      </div>
     </form>
   )
 }

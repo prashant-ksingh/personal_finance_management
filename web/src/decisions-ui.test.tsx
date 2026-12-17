@@ -75,3 +75,15 @@ describe('Bylaws: decisions sent to them wait, and are written only when bylaws 
     expect((saved[1] as Decision).bylawId).toBe(saved[0].id)
   })
 })
+
+test('the form opens from its button, and closes once the decision is recorded', async () => {
+  const onSave = vi.fn(async (r: BoardRecord) => void r)
+  render(<Decisions decisions={[]} points={[]} now={now} onSave={onSave} />)
+  expect(screen.queryByLabelText('What was decided')).toBeNull()
+  fireEvent.click(screen.getByRole('button', { name: 'Record a decision' }))
+  fireEvent.change(screen.getByLabelText('What was decided'), { target: { value: 'No sweets' } })
+  fireEvent.click(screen.getByRole('button', { name: 'Record decision' }))
+  await vi.waitFor(() => expect(screen.queryByLabelText('What was decided')).toBeNull())
+  expect(onSave).toHaveBeenCalledWith(expect.objectContaining({ title: 'No sweets', status: 'cooling' }))
+  expect(screen.getByText('Recorded. It is under Pending.')).toBeTruthy()
+})
