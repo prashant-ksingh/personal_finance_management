@@ -1,25 +1,51 @@
 import { useState, type FormEvent } from 'react'
 import { latest, type BoardRecord } from '../decisions'
 import type { InboxItem } from '../inbox'
-import { expectedProgress, explainBehind, isBehind, needsReason, newProject, setProgress, setStatus, type Project } from '../projects'
-import { AREA_LABEL, AREAS, localDay, MAX_TEXT, type Area } from '../records'
+import { expectedProgress, explainBehind, isBehind, needsReason, newProject, PROJECT_STATUS_LABEL, PROJECT_STATUSES, setProgress, setStatus, type Project, type ProjectStatus } from '../projects'
+import { AREA_LABEL, AREAS, latestVersions, localDay, MAX_TEXT, type Area, type Entry, type NewEntry } from '../records'
+import { projectWork } from '../tasks'
+import { useFound } from '../use-found'
 import { Filed } from './Inbox'
+import { BlockForm, WorkItems } from './Tasks'
 
 interface Props {
   projects: Project[]
   /** Links filed under a project from the Inbox. */
   inbox: InboxItem[]
+  /** All entries (every version): tasks can belong to a project. */
+  entries?: Entry[]
+  /** Set when search opens a project: the list shows everything again. */
+  find?: object | null
   now: Date
   onSave: (r: BoardRecord) => Promise<void>
+  onAdd?: (e: NewEntry) => Promise<void>
 }
+
+/** Work that is going on or still to start; the rest is folded away under All. */
+const RUNNING: ProjectStatus[] = ['backlog', 'todo', 'active', 'blocked']
 
 const niceDay = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
 
-export function Projects({ projects, inbox, now, onSave }: Props) {
+export function Projects({ projects, inbox, entries = [], find = null, now, onSave, onAdd = async () => {} }: Props) {
+  const [tab, setTab] = useState<ProjectStatus | 'all'>('all')
+  const [openId, setOpenId] = useState('')
+  useFound(find, () => { setTab('all'); setOpenId('') })
   const all = latest(projects).sort((a, b) => a.due.localeCompare(b.due))
-  const active = all.filter((p) => p.status === 'active')
-  const behind = active.filter((p) => isBehind(p, now))
-  const rest = all.filter((p) => p.status !== 'active')
+  const running = all.filter((p) => RUNNING.includes(p.status))
+  const behind = all.filter((p) => isBehind(p, now))
+  const rest = all.filter((p) => !RUNNING.includes(p.status))
+  const count = (s: ProjectStatus) => all.filter((p) => p.status === s).length
+  const tasks = latestVersions(entries)
+  const card = (p: Project) => <ProjectCard key={p.id} p={p} inbox={inbox} work={projectWork(tasks, p.id)} now={now} onSave={onSave} onOpen={() => { setOpenId(p.id); window.scrollTo(0, 0) }} />
+  const open = all.find((p) => p.id === openId)
+  if (open)
+    return (
+      <main className="home">
+        <button className="backbtn" onClick={() => setOpenId('')}>‹ Projects</button>
+        <ProjectCard p={open} inbox={inbox} work={projectWork(tasks, open.id)} now={now} onSave={onSave} />
+        <WorkItems project={open} entries={entries} now={now} onSave={onSave} onAdd={onAdd} />
+      </main>
+    )
 
   return (
     <main className="home">
@@ -28,15 +54,28 @@ export function Projects({ projects, inbox, now, onSave }: Props) {
           <strong>Behind: {behind.length}.</strong> {behind.map((p) => p.name).join(', ')}
         </p>
       )}
-      <section className="stack" aria-labelledby="active-title">
-        <h2 id="active-title">Active projects</h2>
-        {active.length ? active.map((p) => <ProjectCard key={p.id} p={p} inbox={inbox} now={now} onSave={onSave} />) : <p className="muted">No active projects.</p>}
-      </section>
+      <div className="pfil" role="group" aria-label="Show by status">
+        <button className={`chip ${tab === 'all' ? 'primary' : ''}`} aria-pressed={tab === 'all'} onClick={() => setTab('all')}>All {all.length}</button>
+        {PROJECT_STATUSES.filter((s) => s !== 'paused' || count(s) > 0 || tab === s).map((s) => (
+          <button key={s} className={`chip ${tab === s ? 'primary' : ''}`} aria-pressed={tab === s} onClick={() => setTab(s)}>{PROJECT_STATUS_LABEL[s]} {count(s)}</button>
+        ))}
+      </div>
+      {tab === 'all' ? (
+        <section className="stack" aria-labelledby="active-title">
+          <h2 id="active-title">Active projects</h2>
+          {running.length ? running.map(card) : <p className="muted">No active projects.</p>}
+        </section>
+      ) : (
+        <section className="stack" aria-labelledby="active-title">
+          <h2 id="active-title">{PROJECT_STATUS_LABEL[tab]}</h2>
+          {count(tab) ? all.filter((p) => p.status === tab).map(card) : <p className="muted">Nothing here.</p>}
+        </section>
+      )}
       <NewProject now={now} onSave={onSave} />
-      {rest.length > 0 && (
+      {tab === 'all' && rest.length > 0 && (
         <details className="card closed">
-          <summary>Paused and done ({rest.length})</summary>
-          <div className="stack">{rest.map((p) => <ProjectCard key={p.id} p={p} inbox={inbox} now={now} onSave={onSave} />)}</div>
+          <summary>Paused, done and cancelled ({rest.length})</summary>
+          <div className="stack">{rest.map(card)}</div>
         </details>
       )}
     </main>
@@ -93,7 +132,8 @@ function NewProject({ now, onSave }: { now: Date; onSave: Props['onSave'] }) {
   )
 }
 
-function ProjectCard({ p, inbox, now, onSave }: { p: Project; inbox: InboxItem[]; now: Date; onSave: Props['onSave'] }) {
+function ProjectCard({ p, inbox, work, now, onSave, onOpen }: { p: Project; inbox: InboxItem[]; work: { done: number; total: number }; now: Date; onSave: Props['onSave']; onOpen?: () => void }) {
+  const [blocking, setBlocking] = useState(false)
   const [value, setValue] = useState(String(p.progress))
   const [reason, setReason] = useState('')
   const [error, setError] = useState('')
@@ -119,11 +159,12 @@ function ProjectCard({ p, inbox, now, onSave }: { p: Project; inbox: InboxItem[]
   return (
     <article id={`rec-${p.id}`} className={behind ? 'card project behind' : 'card project'} aria-label={p.name}>
       <div className="decision-head">
-        <span className={behind ? 'status behind' : 'status'}>{behind ? 'Behind' : p.status === 'active' ? 'On track' : p.status === 'paused' ? 'Paused' : 'Done'}</span>
+        <span className={behind ? 'status behind' : 'status'}>{behind ? 'Behind' : p.status === 'active' ? 'On track' : PROJECT_STATUS_LABEL[p.status]}</span>
         <span className="tag">{AREA_LABEL[p.area]}</span>
       </div>
       <h3>{p.name}</h3>
       <p className="muted">{niceDay(p.start)} → {niceDay(p.due)}</p>
+      {p.blockedReason && <p className="blockedby">Blocked: {p.blockedReason}</p>}
       <div className="bar" role="img" aria-label={`${p.progress}% done; expected about ${expected}%`}>
         <div className="bar-fill" style={{ width: `${p.progress}%` }} />
         {p.status === 'active' && <div className="bar-mark" style={{ left: `${expected}%` }} />}
@@ -156,7 +197,18 @@ function ProjectCard({ p, inbox, now, onSave }: { p: Project; inbox: InboxItem[]
       <div className="decision-actions">
         {p.status === 'active' && <button className="ghost" onClick={() => onSave(setStatus(p, 'paused', new Date()))}>Pause</button>}
         {p.status === 'paused' && <button className="ghost" onClick={() => onSave(setStatus(p, 'active', new Date()))}>Resume</button>}
+        <label className="tchip">
+          <select aria-label={`Status of ${p.name}`} value={p.status} onChange={(e) => {
+            const s = e.target.value as ProjectStatus
+            if (s === 'blocked') return setBlocking(true)
+            void onSave(setStatus(p, s, new Date()))
+          }}>
+            {PROJECT_STATUSES.map((s) => <option key={s} value={s}>{PROJECT_STATUS_LABEL[s]}</option>)}
+          </select>
+        </label>
+        {onOpen && <button className="ghost" aria-label={`Work items of ${p.name}`} onClick={onOpen}>Work items{work.total ? ` ${work.done} of ${work.total}` : ''} ›</button>}
       </div>
+      {blocking && <BlockForm name={p.name} onCancel={() => setBlocking(false)} onBlock={(r) => { setBlocking(false); void onSave(setStatus(p, 'blocked', new Date(), r)) }} />}
     </article>
   )
 }

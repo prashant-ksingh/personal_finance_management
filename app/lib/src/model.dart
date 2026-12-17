@@ -416,6 +416,9 @@ List<Bylaw> inForce(Iterable<Bylaw> all) => latestOf(all).where((b) => b.status 
 
 const behindBy = 10;
 
+/// 'active' is shown as In progress. Blocked always says why (owner 2026-12-17, D21).
+const projectStatusLabel = {'backlog': 'Backlog', 'todo': 'Todo', 'active': 'In progress', 'blocked': 'Blocked', 'paused': 'Paused', 'done': 'Done', 'cancelled': 'Cancelled'};
+
 class Project extends Rec {
   Project(super.m);
   String get name => m['name'] as String;
@@ -425,6 +428,10 @@ class Project extends Rec {
   int get progress => m['progress'] as int;
   String get status => m['status'] as String;
   String? get behindReason => m['behindReason'] as String?;
+  String? get blockedReason => m['blockedReason'] as String?;
+
+  /// Still to be finished: work and links can be filed under it.
+  bool get open => status != 'done' && status != 'cancelled';
 
   static bool valid(Json v) =>
       v['name'] is String && (v['name'] as String).trim().isNotEmpty && (v['name'] as String).length <= 200 &&
@@ -432,7 +439,8 @@ class Project extends Rec {
       v['start'] is String && _dayRe.hasMatch(v['start'] as String) &&
       v['due'] is String && _dayRe.hasMatch(v['due'] as String) && (v['due'] as String).compareTo(v['start'] as String) >= 0 &&
       v['progress'] is int && (v['progress'] as int) >= 0 && (v['progress'] as int) <= 100 &&
-      const ['active', 'paused', 'done'].contains(v['status']) &&
+      projectStatusLabel.containsKey(v['status']) &&
+      (v['status'] == 'blocked' ? _str(v['blockedReason'], maxBlocked) && (v['blockedReason'] as String).isNotEmpty : v['blockedReason'] == null) &&
       (v['behindReason'] == null || _str(v['behindReason'], maxText));
 
   /// Where progress should be today, rising evenly from start (0) to due date (100).
@@ -453,6 +461,13 @@ class Project extends Rec {
     final late = dayNumber(localDay(now)) - dayNumber(due);
     if (late > 0) return '$late day${late == 1 ? '' : 's'} past the due date.';
     return 'At $progress%; should be about ${expected(now)}%.';
+  }
+
+  Project withStatus(String status, DateTime now, {String? blockedBy}) {
+    if (!projectStatusLabel.containsKey(status)) throw ArgumentError('Pick a status.');
+    final r = blockedBy?.trim() ?? '';
+    if (status == 'blocked' && (r.isEmpty || r.length > maxBlocked)) throw ArgumentError('Say what is blocking it.');
+    return Project(bump(now, {'status': status, 'behindReason': null, 'blockedReason': status == 'blocked' ? r : null}));
   }
 
   Project withProgress(int value, DateTime now, {String? reason}) {

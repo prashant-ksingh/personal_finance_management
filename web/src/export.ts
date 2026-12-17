@@ -102,9 +102,9 @@ export function buildTables(records: BoardRecord[], o: ExportOptions, now: Date)
   }
 
   if (want('projects'))
-    add('projects', 'Projects', ['Name', 'Column', 'Start', 'Due', 'Progress (%)', 'Status', 'Why behind'],
+    add('projects', 'Projects', ['Name', 'Column', 'Start', 'Due', 'Progress (%)', 'Status', 'Why behind', 'Blocked by'],
       latest(of<Project>(records, 'project')).filter((p) => p.start <= o.to && p.due >= o.from && inCols(p.area)).map((p) => [
-        p.name, p.area, p.start, p.due, String(p.progress), p.status, p.behindReason ?? '',
+        p.name, p.area, p.start, p.due, String(p.progress), p.status, p.behindReason ?? '', p.blockedReason ?? '',
       ]))
 
   if (want('people')) {

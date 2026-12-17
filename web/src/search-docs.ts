@@ -12,7 +12,7 @@ import { PERIOD_LABEL, type Review } from './reviews'
 import { AREA_LABEL, CATEGORY_LABEL, METHOD_LABEL, formatRupees, KIND_LABEL, localDay, type Entry } from './records'
 import type { Doc } from './search'
 import { PRIORITY_LABEL, STATUS_LABEL, taskStatus } from './tasks'
-import type { ProjectStatus } from './projects'
+import { PROJECT_STATUS_LABEL } from './projects'
 
 export interface Row {
   label: string
@@ -30,7 +30,6 @@ export interface BoardDoc extends Doc {
 }
 
 const DECISION_STATUS: Record<Status, string> = { cooling: 'Cooling', binding: 'Binding', withdrawn: 'Withdrawn', overturned: 'Overturned', completed: 'Completed', expired: 'Expired' }
-const PROJECT_STATUS: Record<ProjectStatus, string> = { active: 'Active', paused: 'Paused', done: 'Done' }
 const REVIEW_STATUS: Record<Review['status'], string> = { scheduled: 'Scheduled', open: 'Open', done: 'Done', absent: 'Absent' }
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
@@ -95,6 +94,8 @@ export function searchDocs(records: BoardRecord[], now: Date): BoardDoc[] {
         ...(e.priority && e.priority !== 'none' ? say('Priority', PRIORITY_LABEL[e.priority]) : []),
         ...show('Due', e.due && dayWords(e.due)),
         ...say('Label', e.label),
+        ...say('Blocked by', e.blockedReason),
+        ...say('Project', e.projectId && projects.get(e.projectId)),
         ...area,
       ])
     } else if (e.kind === 'note' || e.kind === 'schedule') {
@@ -165,10 +166,11 @@ export function searchDocs(records: BoardRecord[], now: Date): BoardDoc[] {
   }
   for (const p of of<Of<'project'>>('project')) {
     put(p, 'projects', 'Project', p.name, p.start, [
-      ...say('Status', PROJECT_STATUS[p.status]),
+      ...say('Status', PROJECT_STATUS_LABEL[p.status]),
       ...show('Progress', `${p.progress}%`),
       ...show('Due', dayWords(p.due)),
       ...say('Why it is behind', p.behindReason),
+      ...say('Blocked by', p.blockedReason),
       ...say('Area', AREA_LABEL[p.area]),
     ])
   }

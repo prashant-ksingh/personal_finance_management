@@ -50,6 +50,7 @@ export async function oneOfEveryKind(now: Date, id: () => string = () => crypto.
     decision,
     change(decision, { title: 'Lend at most 2,000' }, now),
     newPoint(decision.id, 'Asked again today', now, id()),
+    updateTask(updateTask(task, { status: 'progress' }, now), { status: 'blocked', blockedReason: 'Waiting for the bank', projectId: 'p-1' }, now),
     settled,
     markReview(place(settled, 'bylaw', '2027-01-01', now), true, now),
     bylaw,

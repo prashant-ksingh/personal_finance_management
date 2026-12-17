@@ -4,7 +4,7 @@ import { lockMinutes, watchForLock, type LockChoice } from './lock'
 import { inviteUrl, PLACE, ROOT, startStore } from './place'
 import { inForce, latest, type BoardRecord, type Bylaw, type Decision, type Point } from './decisions'
 import type { Limit } from './finance'
-import type { Project } from './projects'
+import { projectOpen, type Project } from './projects'
 import type { Contact, Person } from './people'
 import { currentLogs, type HealthLog, type HealthTarget } from './health'
 import { inboxList, type InboxItem } from './inbox'
@@ -561,8 +561,8 @@ export default function App() {
             />
           )}
           {view === 'money' && <Money people={latest(records.filter(isType<Person>('person')))} entries={records.filter(isEntry)} limits={records.filter(isType<Limit>('limit'))} now={now} onSave={save} bills={bills} statements={statements} onUpload={(mode, spendId) => setUpload({ mode, spendId })} onShow={setViewing} load={loadFile} />}
-          {view === 'tasks' && <Tasks entries={records.filter(isEntry)} now={now} onSave={save} onAdd={add} />}
-          {view === 'projects' && <Projects inbox={inbox} projects={records.filter(isType<Project>('project'))} now={now} onSave={save} />}
+          {view === 'tasks' && <Tasks entries={records.filter(isEntry)} projects={latest(records.filter(isType<Project>('project')))} find={find} now={now} onSave={save} onAdd={add} />}
+          {view === 'projects' && <Projects inbox={inbox} projects={records.filter(isType<Project>('project'))} entries={records.filter(isEntry)} find={find} now={now} onSave={save} onAdd={add} />}
           {view === 'people' && <People people={records.filter(isType<Person>('person'))} entries={records.filter(isEntry)} contacts={records.filter(isType<Contact>('contact'))} decisions={records.filter(isType<Decision>('decision'))} now={now} onSave={save} />}
           {view === 'health' && <Health logs={records.filter(isType<HealthLog>('health'))} targets={records.filter(isType<HealthTarget>('healthTarget'))} now={now} onSave={save} find={find} onStore={storeFile} onShow={setViewing} usage={{ usage: records.filter(isType<Usage>('usage')), limits: records.filter(isType<UsageLimit>('usageLimit')) }} life={{
             habits: records.filter(isType<Habit>('habit')),
@@ -576,7 +576,7 @@ export default function App() {
             limits: records.filter(isType<Limit>('limit')),
             photos: filesOf(records.filter(isType<FileMeta>('file')), 'photo'),
           }} />}
-          {view === 'inbox' && <Inbox items={inbox} projects={latest(records.filter(isType<Project>('project'))).filter((p) => p.status !== 'done')} now={now} onSave={save} findId={find?.tab === 'inbox' ? find.id : undefined} />}
+          {view === 'inbox' && <Inbox items={inbox} projects={latest(records.filter(isType<Project>('project'))).filter(projectOpen)} now={now} onSave={save} findId={find?.tab === 'inbox' ? find.id : undefined} />}
           {view === 'decisions' && <Decisions decisions={records.filter(isType<Decision>('decision'))} points={records.filter(isType<Point>('point'))} people={latestPeople(records)} find={find} inEveningReview={inReview(reviews, 'evening', now)} now={now} onSave={save} />}
           {view === 'bylaws' && <Bylaws bylaws={records.filter(isType<Bylaw>('bylaw'))} decisions={records.filter(isType<Decision>('decision'))} inMonthlyReview={inReview(reviews, 'monthly', now)} now={now} onSave={save} />}
           {view === 'reports' && <Reports records={records} now={now} hideNamesDefault={profile.hideNames} />}

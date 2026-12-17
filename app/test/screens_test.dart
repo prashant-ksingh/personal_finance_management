@@ -465,6 +465,8 @@ void main() {
     await openMenu(tester, 'Tasks board');
     expect(find.text('Tasks board'), findsOneWidget);
     expect(find.textContaining('Todo  3'), findsOneWidget);
+    final chosen = tester.getRect(find.textContaining('Todo  3'));
+    expect(chosen.left >= 0 && chosen.right <= tester.view.physicalSize.width / tester.view.devicePixelRatio, isTrue, reason: 'the chosen tab is on the screen');
     await check(tester, '06-board');
     await tapIt(tester, find.bySemanticsLabel(RegExp(r'^Status of T-2')));
     await check(tester, '07-board-picker');
@@ -552,6 +554,35 @@ void main() {
     await tester.scrollUntilVisible(find.text('Add anything'), 300, scrollable: find.byType(Scrollable).first);
     await tapIt(tester, find.text('Add anything'));
     expect(tester.widgetList<ChoiceChip>(find.descendant(of: find.byType(BottomSheet), matching: find.widgetWithText(ChoiceChip, 'Professional'))).every((c) => c.selected), isTrue);
+  });
+
+  testWidgets('projects: status tabs, Blocked asks why, and a project opens its own work', (tester) async {
+    await phoneSize(tester);
+    final s = await board(tester);
+    await openMenu(tester, 'Projects');
+    final x = s.projects.where((x) => x.status == 'active').first;
+    Project now() => s.projects.singleWhere((y) => y.id == x.id);
+    final status = find.text('Status: In progress').first;
+    await tester.ensureVisible(status);
+    await tapIt(tester, status);
+    await tapIt(tester, find.text('Blocked').last);
+    await tester.enterText(find.widgetWithText(TextField, 'The reason'), 'Waiting for the permit');
+    await tapIt(tester, find.text('Save as blocked'));
+    expect(s.projects.where((y) => y.status == 'blocked').single.blockedReason, 'Waiting for the permit');
+    await tester.scrollUntilVisible(find.widgetWithText(ChoiceChip, 'Blocked 1'), -300, scrollable: find.byType(Scrollable).first);
+    await tapIt(tester, find.widgetWithText(ChoiceChip, 'Blocked 1'));
+    expect(find.text('Blocked: Waiting for the permit'), findsOneWidget);
+    await check(tester, '33-projects-blocked');
+    final id = s.projects.singleWhere((y) => y.status == 'blocked').id;
+    await tapIt(tester, find.text('Work items ›'));
+    expect(find.text('Nothing here yet.'), findsOneWidget);
+    await tapIt(tester, find.byType(FloatingActionButton).last);
+    await tester.enterText(find.widgetWithText(TextField, 'The task'), 'Ask at the office');
+    await tapIt(tester, find.text('Add task'));
+    expect(s.latest.singleWhere((e) => e.text == 'Ask at the office').projectId, id);
+    expect(find.text('Ask at the office'), findsOneWidget);
+    await check(tester, '34-project-work');
+    expect(now().name, x.name);
   });
 
   testWidgets('people: the record is edited; a rating says what it sets, and is saved only by Save', (tester) async {

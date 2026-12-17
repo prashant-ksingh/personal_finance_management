@@ -1,18 +1,19 @@
-// The tasks board, like a work tracker (owner 2026-12-16): five columns (Backlog, Todo, In
-// progress, Done, Cancelled). On the phone one column fills the screen and you swipe between
+// The tasks board, like a work tracker (owner 2026-12-16): All, then a column for each status
+// (Backlog, Todo, In progress, Blocked, Done, Cancelled). With a project it shows only its work. On the phone one column fills the screen and you swipe between
 // them; each card shows its T-number, priority, due day and label as chips that open a picker.
 
 import 'package:material_ui/material_ui.dart';
 
 import '../app_state.dart';
 import '../board.dart';
+import '../model.dart';
 import '../tasks.dart';
 import 'common.dart';
 import 'search.dart';
 import 'theme.dart';
 
-const statusIcon = {'backlog': '◌', 'todo': '○', 'progress': '◐', 'done': '●', 'cancelled': '⊘'};
-const statusColour = {'backlog': Color(0xFF8A94A6), 'todo': Color(0xFF5B6575), 'progress': Color(0xFFD97706), 'done': Color(0xFF1E8E3E), 'cancelled': Color(0xFFC5221F)};
+const statusIcon = {'backlog': '◌', 'todo': '○', 'progress': '◐', 'blocked': '■', 'done': '●', 'cancelled': '⊘'};
+const statusColour = {'backlog': Color(0xFF8A94A6), 'todo': Color(0xFF5B6575), 'progress': Color(0xFFD97706), 'blocked': Color(0xFF8E24AA), 'done': Color(0xFF1E8E3E), 'cancelled': Color(0xFFC5221F)};
 const priorityColour = {'urgent': Color(0xFFC5221F), 'high': Color(0xFFD97706), 'medium': Color(0xFFB08900), 'low': Color(0xFF2F6FB5), 'none': Color(0xFF8A94A6)};
 
 /// Signal bars for priority (urgent is a filled square with "!").
@@ -44,16 +45,34 @@ class PriorityMark extends StatelessWidget {
 }
 
 class TasksBoardPage extends StatefulWidget {
-  const TasksBoardPage({super.key, required this.state});
+  const TasksBoardPage({super.key, required this.state, this.projectId});
   final AppState state;
+
+  /// Only this project's work items (D21).
+  final String? projectId;
   @override
   State<TasksBoardPage> createState() => _TasksBoardPageState();
 }
 
 class _TasksBoardPageState extends State<TasksBoardPage> {
-  final pages = PageController(initialPage: 1);
-  int column = 1;
+  // All is first; a project opens on All, the whole board on Todo.
+  static const tabs = ['all', ...taskStatuses];
+  late int column = widget.projectId == null ? tabs.indexOf('todo') : 0;
+  late final pages = PageController(initialPage: column);
   String filter = 'all';
+  final tabKeys = [for (final _ in tabs) GlobalKey()];
+
+  /// Keeps the chosen tab on the screen, also after a swipe.
+  void _showTab() => WidgetsBinding.instance.addPostFrameCallback((_) {
+        final c = tabKeys[column].currentContext;
+        if (c != null && c.mounted) Scrollable.ensureVisible(c, alignment: 0.5, duration: const Duration(milliseconds: 200));
+      });
+
+  @override
+  void initState() {
+    super.initState();
+    _showTab();
+  }
 
   @override
   void dispose() {
@@ -71,17 +90,21 @@ class _TasksBoardPageState extends State<TasksBoardPage> {
   Widget build(BuildContext context) {
     final s = widget.state;
     final p = Pal.of(context);
-    final latest = s.latest.where((e) => filter == 'all' || e.area == filter || e.area == 'both').toList();
-    final cols = board(latest);
+    final project = s.projects.where((x) => x.id == widget.projectId).firstOrNull;
+    final latest = s.latest.where((e) => (widget.projectId == null || e.projectId == widget.projectId) && (filter == 'all' || e.area == filter || e.area == 'both')).toList();
+    final byStatus = board(latest);
+    final cols = {'all': [for (final x in taskStatuses) ...byStatus[x]!], ...byStatus};
+    // A new task cannot start as blocked: that needs a reason.
+    final newStatus = const ['all', 'blocked'].contains(tabs[column]) ? 'todo' : tabs[column];
     final refs = taskRefs(s.entries);
-    final open = cols['backlog']!.length + cols['todo']!.length + cols['progress']!.length;
+    final open = openStatuses.fold<int>(0, (n, x) => n + cols[x]!.length);
     return Scaffold(
-      appBar: AppBar(toolbarHeight: 60, leading: const BackButton(), title: const Text('Tasks board', style: TextStyle(fontWeight: FontWeight.w800))),
+      appBar: AppBar(toolbarHeight: 60, leading: const BackButton(), title: Text(project?.name ?? 'Tasks board', style: const TextStyle(fontWeight: FontWeight.w800))),
       floatingActionButton: FloatingActionButton.extended(
         heroTag: 'newtask',
-        onPressed: () => editTask(context, s, null, status: taskStatuses[column], area: filter == 'all' ? 'both' : filter),
+        onPressed: () => editTask(context, s, null, status: newStatus, area: filter != 'all' ? filter : (project?.area ?? 'both'), projectId: widget.projectId),
         icon: const Icon(Icons.add),
-        label: Text('New task in ${statusLabel[taskStatuses[column]]}'),
+        label: Text('New task in ${statusLabel[newStatus]}'),
       ),
       body: Column(children: [
         Padding(padding: const EdgeInsets.symmetric(horizontal: 14), child: SearchField(state: s, tab: 'tasks')),
@@ -106,13 +129,14 @@ class _TasksBoardPageState extends State<TasksBoardPage> {
         ),
         SizedBox(
           height: 56,
-          child: ListView(
+          child: SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.symmetric(horizontal: 10),
-            children: [
-              for (var i = 0; i < taskStatuses.length; i++)
+            child: Row(children: [
+              for (var i = 0; i < tabs.length; i++)
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+                  key: tabKeys[i],
                   child: Semantics(
                     selected: column == i,
                     button: true,
@@ -124,33 +148,36 @@ class _TasksBoardPageState extends State<TasksBoardPage> {
                         alignment: Alignment.center,
                         decoration: BoxDecoration(
                           color: column == i ? p.surface : Colors.transparent,
-                          border: Border.all(color: column == i ? statusColour[taskStatuses[i]]! : p.line, width: column == i ? 2 : 1),
+                          border: Border.all(color: column == i ? (statusColour[tabs[i]] ?? p.blue) : p.line, width: column == i ? 2 : 1),
                           borderRadius: BorderRadius.circular(999),
                         ),
                         child: Text(
-                          '${statusIcon[taskStatuses[i]]} ${statusLabel[taskStatuses[i]]}  ${cols[taskStatuses[i]]!.length}',
+                          i == 0 ? 'All  ${cols['all']!.length}' : '${statusIcon[tabs[i]]} ${statusLabel[tabs[i]]}  ${cols[tabs[i]]!.length}',
                           style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: column == i ? p.text : p.muted),
                         ),
                       ),
                     ),
                   ),
                 ),
-            ],
+            ]),
           ),
         ),
         Expanded(
           child: PageView(
             controller: pages,
-            onPageChanged: (i) => setState(() => column = i),
+            onPageChanged: (i) {
+              setState(() => column = i);
+              _showTab();
+            },
             children: [
-              for (final st in taskStatuses)
+              for (final st in tabs)
                 ListView(
                   padding: const EdgeInsets.fromLTRB(14, 6, 14, 96),
                   children: [
                     if (cols[st]!.isEmpty)
                       Padding(
                         padding: const EdgeInsets.symmetric(vertical: 30),
-                        child: Text('Nothing in ${statusLabel[st]}.', textAlign: TextAlign.center, style: TextStyle(color: p.muted, fontSize: 15)),
+                        child: Text(st == 'all' ? 'Nothing here yet.' : 'Nothing in ${statusLabel[st]}.', textAlign: TextAlign.center, style: TextStyle(color: p.muted, fontSize: 15)),
                       ),
                     for (final e in cols[st]!) TaskCard(state: s, entry: e, ref: refs[e.id] ?? ''),
                   ],
@@ -175,7 +202,7 @@ class TaskCard extends StatelessWidget {
     if (!context.mounted) return;
     toast(context, message, undo: () {
       state.save(updateTask(next, state.clock(),
-          status: taskStatus(before), priority: before.priority ?? 'none', due: before.due, clearDue: before.due == null, label: before.label, clearLabel: before.label == null));
+          status: taskStatus(before), priority: before.priority ?? 'none', due: before.due, clearDue: before.due == null, label: before.label, clearLabel: before.label == null, blockedReason: before.blockedReason, projectId: before.projectId, clearProject: before.projectId == null));
     });
   }
 
@@ -185,7 +212,7 @@ class TaskCard extends StatelessWidget {
     final st = taskStatus(entry);
     final pr = entry.priority ?? 'none';
     final today = localDay(state.clock());
-    final late = entry.due != null && entry.due!.compareTo(today) < 0 && (st == 'todo' || st == 'progress' || st == 'backlog');
+    final late = entry.due != null && entry.due!.compareTo(today) < 0 && openStatuses.contains(st);
     Widget chip(String text, VoidCallback onTap, {Widget? lead, Color? colour, String? semantic}) => Semantics(
           button: true,
           label: semantic,
@@ -225,12 +252,16 @@ class TaskCard extends StatelessWidget {
             const SizedBox(height: 6),
             Text(entry.text,
                 style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: st == 'done' || st == 'cancelled' ? p.muted : p.text, decoration: st == 'cancelled' ? TextDecoration.lineThrough : null)),
+            if (entry.blockedReason != null) Padding(padding: const EdgeInsets.only(top: 4), child: Text('Blocked: ${entry.blockedReason}', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: p.red))),
             Wrap(children: [
               chip(statusLabel[st]!, () async {
                 final v = await pickOne<String>(context, title: 'Status of $ref', current: st, options: [
                   for (final x in taskStatuses) (x, statusLabel[x]!, Text(statusIcon[x]!, style: TextStyle(fontSize: 18, color: statusColour[x]))),
                 ]);
-                if (v != null && v != st && context.mounted) _change(context, updateTask(entry, state.clock(), status: v), 'Moved to ${statusLabel[v]}');
+                if (v == null || v == st || !context.mounted) return;
+                final why = v == 'blocked' ? await askBlocked(context) : null;
+                if ((v == 'blocked' && why == null) || !context.mounted) return;
+                _change(context, updateTask(entry, state.clock(), status: v, blockedReason: why), 'Moved to ${statusLabel[v]}');
               }, lead: Text(statusIcon[st]!, style: TextStyle(color: statusColour[st], fontSize: 15)), semantic: 'Status of $ref: ${statusLabel[st]}'),
               chip(priorityLabel[pr]!, () async {
                 final v = await pickOne<String>(context, title: 'Priority of $ref', current: pr, options: [for (final x in priorities) (x, priorityLabel[x]!, PriorityMark(x))]);
@@ -254,6 +285,25 @@ class TaskCard extends StatelessWidget {
   }
 }
 
+/// What is blocking it, or null when closed or left empty.
+Future<String?> askBlocked(BuildContext context) async {
+  final t = TextEditingController();
+  final v = await showDialog<String>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: const Text('What is blocking it?'),
+      content: Field(t, 'The reason', lines: 2, autofocus: true, maxLength: maxBlocked),
+      actions: [
+        TextButton(onPressed: () => Navigator.of(ctx).pop(), child: const Text('Cancel')),
+        FilledButton(onPressed: () => Navigator.of(ctx).pop(t.text.trim()), child: const Text('Save as blocked')),
+      ],
+    ),
+  );
+  if (v == null) return null;
+  if (v.isEmpty && context.mounted) toast(context, 'Say what is blocking it.');
+  return v.isEmpty ? null : v;
+}
+
 /// Returns a YYYY-MM-DD day, '' to remove the due day, or null when closed.
 Future<String?> pickDue(BuildContext context, String? current, String today) async {
   final v = await pickOne<String>(context, title: 'Due day', current: current ?? '', options: [
@@ -269,21 +319,22 @@ Future<String?> pickDue(BuildContext context, String? current, String today) asy
 }
 
 /// The full task: words, status, priority, due day, label, area. [entry] null makes a new task.
-Future<void> editTask(BuildContext context, AppState s, Entry? entry, {String status = 'todo', String area = 'both'}) {
+Future<void> editTask(BuildContext context, AppState s, Entry? entry, {String status = 'todo', String area = 'both', String? projectId}) {
   tapFeel();
   return showModalBottomSheet<void>(
     context: context,
     isScrollControlled: true,
     useSafeArea: true,
-    builder: (_) => _TaskSheet(state: s, entry: entry, status: status, area: area),
+    builder: (_) => _TaskSheet(state: s, entry: entry, status: status, area: area, projectId: projectId),
   );
 }
 
 class _TaskSheet extends StatefulWidget {
-  const _TaskSheet({required this.state, required this.entry, required this.status, required this.area});
+  const _TaskSheet({required this.state, required this.entry, required this.status, required this.area, this.projectId});
   final AppState state;
   final Entry? entry;
   final String status, area;
+  final String? projectId;
   @override
   State<_TaskSheet> createState() => _TaskSheetState();
 }
@@ -295,6 +346,8 @@ class _TaskSheetState extends State<_TaskSheet> {
   late String? due = widget.entry?.due;
   late String? label = widget.entry?.label;
   late String area = widget.entry?.area ?? widget.area;
+  late String? projectId = widget.entry == null ? widget.projectId : widget.entry!.projectId;
+  late String? blocked = widget.entry?.blockedReason;
   String error = '';
   bool busy = false;
 
@@ -305,8 +358,8 @@ class _TaskSheetState extends State<_TaskSheet> {
     try {
       final e = widget.entry;
       final next = e == null
-          ? newEntry(area: area, kind: 'task', text: text.text, now: now, id: s.newId(), status: status, priority: priority == 'none' ? null : priority, due: due, label: label)
-          : updateTask(e, now, text: text.text, status: status, priority: priority, due: due, clearDue: due == null, label: label, clearLabel: label == null);
+          ? newEntry(area: area, kind: 'task', text: text.text, now: now, id: s.newId(), status: status, priority: priority == 'none' ? null : priority, due: due, label: label, blockedReason: blocked, projectId: projectId)
+          : updateTask(e, now, text: text.text, status: status, priority: priority, due: due, clearDue: due == null, label: label, clearLabel: label == null, blockedReason: blocked, projectId: projectId, clearProject: projectId == null);
       setState(() => busy = true);
       await s.save(next);
       doneFeel();
@@ -325,6 +378,7 @@ class _TaskSheetState extends State<_TaskSheet> {
   Widget build(BuildContext context) {
     final p = Pal.of(context);
     final today = localDay(widget.state.clock());
+    final List<Project> choices = widget.state.projects.where((x) => x.open || x.id == projectId).toList()..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
     final ref = widget.entry == null ? 'New task' : (taskRefs(widget.state.entries)[widget.entry!.id] ?? 'Task');
     return Padding(
       padding: EdgeInsets.fromLTRB(18, 0, 18, 18 + MediaQuery.viewInsetsOf(context).bottom),
@@ -335,8 +389,15 @@ class _TaskSheetState extends State<_TaskSheet> {
           Field(text, 'The task', lines: 2, autofocus: widget.entry == null, maxLength: maxText),
           _row('Status', statusLabel[status]!, Text(statusIcon[status]!, style: TextStyle(fontSize: 18, color: statusColour[status])), () async {
             final v = await pickOne<String>(context, title: 'Status', current: status, options: [for (final x in taskStatuses) (x, statusLabel[x]!, Text(statusIcon[x]!, style: TextStyle(fontSize: 18, color: statusColour[x])))]);
-            if (v != null) setState(() => status = v);
+            if (v == null || !context.mounted) return;
+            final why = v == 'blocked' ? await askBlocked(context) : null;
+            if ((v == 'blocked' && why == null) || !mounted) return;
+            setState(() {
+              status = v;
+              blocked = why;
+            });
           }),
+          if (status == 'blocked' && blocked != null) Padding(padding: const EdgeInsets.only(left: 40, bottom: 6), child: Text('Blocked: $blocked', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: p.red))),
           _row('Priority', priorityLabel[priority]!, PriorityMark(priority), () async {
             final v = await pickOne<String>(context, title: 'Priority', current: priority, options: [for (final x in priorities) (x, priorityLabel[x]!, PriorityMark(x))]);
             if (v != null) setState(() => priority = v);
@@ -349,6 +410,11 @@ class _TaskSheetState extends State<_TaskSheet> {
             final v = await pickOne<String>(context, title: 'Label', current: label ?? '', options: [('', 'No label', null), for (final l in suggestedLabels) (l, l, const Icon(Icons.label_outline))]);
             if (v != null) setState(() => label = v.isEmpty ? null : v);
           }),
+          if (choices.isNotEmpty)
+            _row('Project', choices.where((x) => x.id == projectId).firstOrNull?.name ?? 'None', const Icon(Icons.flag_outlined), () async {
+              final v = await pickOne<String>(context, title: 'Project', current: projectId ?? '', options: [('', 'No project', null), for (final x in choices) (x.id, x.name, const Icon(Icons.flag_outlined))]);
+              if (v != null) setState(() => projectId = v.isEmpty ? null : v);
+            }),
           if (widget.entry == null)
             _row('Area', areaLabel[area]!, const Icon(Icons.layers_outlined), () async {
               final v = await pickOne<String>(context, title: 'Area', current: area, options: [for (final a in areas) (a, areaLabel[a]!, null)]);

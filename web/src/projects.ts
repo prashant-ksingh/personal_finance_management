@@ -1,9 +1,16 @@
 // Projects: named, with a timeline and progress. The board works out where a
 // project should be by now and asks why when it is behind. Pure functions.
 
-import { AREAS, localDay, MAX_TEXT, type Area } from './records'
+import { AREAS, localDay, MAX_BLOCKED, MAX_TEXT, type Area } from './records'
 
-export type ProjectStatus = 'active' | 'paused' | 'done'
+/** 'active' is shown as In progress. Blocked always says why (owner 2026-12-17, D21). */
+export const PROJECT_STATUSES = ['backlog', 'todo', 'active', 'blocked', 'paused', 'done', 'cancelled'] as const
+export type ProjectStatus = (typeof PROJECT_STATUSES)[number]
+export const PROJECT_STATUS_LABEL: Record<ProjectStatus, string> = {
+  backlog: 'Backlog', todo: 'Todo', active: 'In progress', blocked: 'Blocked', paused: 'Paused', done: 'Done', cancelled: 'Cancelled',
+}
+/** Still to be finished: work and links can be filed under it. */
+export const projectOpen = (p: Project) => p.status !== 'done' && p.status !== 'cancelled'
 
 export interface Project {
   type: 'project'
@@ -21,6 +28,8 @@ export interface Project {
   status: ProjectStatus
   /** Given with this update, when the project was behind. */
   behindReason?: string
+  /** What is blocking it; only with status 'blocked'. */
+  blockedReason?: string
 }
 
 /** Points below the expected progress before a project counts as behind. */
@@ -79,9 +88,15 @@ export function setProgress(p: Project, value: number, now: Date, reason?: strin
   return next
 }
 
-export function setStatus(p: Project, status: ProjectStatus, now: Date): Project {
+export function setStatus(p: Project, status: ProjectStatus, now: Date, blockedBy?: string): Project {
   const next: Project = { ...p, version: p.version + 1, created: now.toISOString(), status }
   delete next.behindReason
+  delete next.blockedReason
+  if (status === 'blocked') {
+    const r = blockedBy?.trim()
+    if (!r || r.length > MAX_BLOCKED) throw new Error('Say what is blocking it.')
+    next.blockedReason = r
+  }
   return next
 }
 
@@ -92,7 +107,8 @@ export function decodeProject(v: Record<string, unknown>): Project | null {
     typeof v.start === 'string' && DAY.test(v.start) &&
     typeof v.due === 'string' && DAY.test(v.due) && v.due >= v.start &&
     Number.isInteger(v.progress) && (v.progress as number) >= 0 && (v.progress as number) <= 100 &&
-    ['active', 'paused', 'done'].includes(v.status as string) &&
+    PROJECT_STATUSES.includes(v.status as ProjectStatus) &&
+    (v.status === 'blocked' ? typeof v.blockedReason === 'string' && v.blockedReason.length >= 1 && v.blockedReason.length <= MAX_BLOCKED : v.blockedReason === undefined) &&
     (v.behindReason === undefined || (typeof v.behindReason === 'string' && v.behindReason.length <= MAX_TEXT))
   return ok ? (v as unknown as Project) : null
 }

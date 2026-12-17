@@ -3,16 +3,18 @@
 
 import 'board.dart';
 
-const statusLabel = {'backlog': 'Backlog', 'todo': 'Todo', 'progress': 'In progress', 'done': 'Done', 'cancelled': 'Cancelled'};
+const statusLabel = {'backlog': 'Backlog', 'todo': 'Todo', 'progress': 'In progress', 'blocked': 'Blocked', 'done': 'Done', 'cancelled': 'Cancelled'};
 const priorityLabel = {'urgent': 'Urgent', 'high': 'High', 'medium': 'Medium', 'low': 'Low', 'none': 'None'};
 const suggestedLabels = ['Bank', 'Health', 'Home', 'Clients', 'Papers', 'Family'];
 
+/// Not finished and not cancelled.
+const openStatuses = ['backlog', 'todo', 'progress', 'blocked'];
 String taskStatus(Entry e) => e.status ?? 'todo';
 int _rank(Entry e) => priorities.indexOf(e.priority ?? 'none');
 String _dueOf(Entry e) => e.due ?? e.day;
 
 /// The next version of a task.
-Entry updateTask(Entry e, DateTime now, {String? text, String? status, String? priority, String? due, String? label, bool clearDue = false, bool clearLabel = false}) {
+Entry updateTask(Entry e, DateTime now, {String? text, String? status, String? priority, String? due, String? label, String? blockedReason, String? projectId, bool clearDue = false, bool clearLabel = false, bool clearProject = false}) {
   if (e.kind != 'task') throw ArgumentError('Only tasks change this way.');
   final t = text?.trim();
   if (t != null && (t.isEmpty || t.length > maxText)) throw ArgumentError('Write the task.');
@@ -21,7 +23,10 @@ Entry updateTask(Entry e, DateTime now, {String? text, String? status, String? p
   if (due != null && !RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(due)) throw ArgumentError('A due day is YYYY-MM-DD.');
   final l = label?.trim();
   if (l != null && (l.isEmpty || l.length > maxLabel)) throw ArgumentError('A label is 1 to 40 letters.');
-  return e.next(now, text: t, status: status, priority: priority, due: clearDue ? '' : due, label: clearLabel ? '' : l);
+  final r = (blockedReason ?? e.blockedReason)?.trim() ?? '';
+  if ((status ?? taskStatus(e)) == 'blocked' && (r.isEmpty || r.length > maxBlocked)) throw ArgumentError('Say what is blocking it.');
+  if (projectId != null && (projectId.isEmpty || projectId.length > 100)) throw ArgumentError('Pick a project.');
+  return e.next(now, text: t, status: status, priority: priority, due: clearDue ? '' : due, label: clearLabel ? '' : l, blockedReason: r, projectId: clearProject ? '' : projectId);
 }
 
 String nextDay(String day) {
@@ -41,7 +46,7 @@ Map<String, String> taskRefs(Iterable<Entry> all) {
   return {for (var i = 0; i < order.length; i++) order[i].key: 'T-${i + 1}'};
 }
 
-/// Latest versions in, five columns out: open ones most urgent first, closed ones newest first.
+/// Latest versions in, one column for each status out: open ones most urgent first, closed ones newest first.
 Map<String, List<Entry>> board(Iterable<Entry> latest) {
   final out = {for (final s in taskStatuses) s: <Entry>[]};
   for (final e in latest) {
@@ -69,7 +74,13 @@ Map<String, List<Entry>> board(Iterable<Entry> latest) {
 List<Entry> todayTasks(Iterable<Entry> latest, String day) {
   final b = board(latest);
   return [
-    ...[...b['todo']!, ...b['progress']!].where((e) => _dueOf(e).compareTo(day) <= 0),
+    ...[...b['todo']!, ...b['progress']!, ...b['blocked']!].where((e) => _dueOf(e).compareTo(day) <= 0),
     ...b['done']!.where((e) => _dueOf(e) == day),
   ];
+}
+
+/// A project's work items, and how many are done. Cancelled ones do not count.
+({List<Entry> items, int done, int total}) projectWork(Iterable<Entry> latest, String projectId) {
+  final items = latest.where((e) => e.kind == 'task' && e.projectId == projectId).toList();
+  return (items: items, done: items.where((e) => taskStatus(e) == 'done').length, total: items.where((e) => taskStatus(e) != 'cancelled').length);
 }

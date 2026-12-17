@@ -9,6 +9,30 @@ final now = DateTime.utc(2026, 12, 16, 4);
 List<int> bytes(Map<String, Object?> m) => utf8.encode(jsonEncode(m));
 
 void main() {
+  test('projects and tasks: Blocked needs a reason; a task can belong to a project (D21)', () {
+    final t = DateTime(2026, 12, 17, 9);
+    final p = newProject(name: 'Kitchen', area: 'personal', start: '2026-12-10', due: '2027-02-01', now: t, id: 'k');
+    expect(() => p.withStatus('blocked', t), throwsArgumentError);
+    final b = p.withStatus('blocked', t, blockedBy: ' No permit ');
+    expect((b.blockedReason, b.open, Project.valid(b.m)), ('No permit', true, true));
+    expect(b.withStatus('active', t).blockedReason, isNull);
+    expect(Project.valid({...p.m, 'status': 'blocked'}), isFalse);
+    for (final old in ['active', 'paused', 'done']) {
+      expect(Project.valid({...p.m, 'status': old}), isTrue);
+    }
+    final a = newEntry(area: 'personal', kind: 'task', text: 'Tiles', now: t, id: 'a', projectId: 'k', due: '2026-12-17');
+    expect(() => updateTask(a, t, status: 'blocked'), throwsArgumentError);
+    final c = updateTask(a, t, status: 'blocked', blockedReason: 'Shop is shut');
+    expect((c.blockedReason, c.projectId, updateTask(c, t, priority: 'high').blockedReason), ('Shop is shut', 'k', 'Shop is shut'));
+    expect(todayTasks([c], '2026-12-17'), [c]);
+    final d = updateTask(c, t, status: 'done');
+    expect((d.blockedReason, d.projectId), (null, 'k'));
+    expect(updateTask(d, t, clearProject: true).projectId, isNull);
+    expect((projectWork([d], 'k').done, projectWork([d], 'k').total), (1, 1));
+    expect(Entry.fromJson({...c.toJson(), 'blockedReason': null}, 'a', 2), isNull);
+    expect(Entry.fromJson(c.toJson(), 'a', 2)!.projectId, 'k');
+  });
+
   test('people: the full record, the rating and its history (D25, D26)', () {
     final t = DateTime(2026, 12, 17, 9);
     final a = Person.fresh(name: 'Ravi', relation: 'friend', now: t, id: 'p');

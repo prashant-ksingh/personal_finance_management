@@ -218,7 +218,7 @@ Sitdown sitdown(WeeklyData d, String kind, DateTime now, {String Function(String
   final tasks = entries.where((e) => e.kind == 'task').toList();
   final ended = _doneOn(d.entries);
   final finished = tasks.where((e) => ended[e.id] != null && within(ended[e.id]!)).length;
-  final open = tasks.where((e) => taskStatus(e) == 'todo' || taskStatus(e) == 'progress').toList();
+  final open = tasks.where((e) => const ['todo', 'progress', 'blocked'].contains(taskStatus(e))).toList();
   final late = open.where((e) => (e.due ?? e.day).compareTo(today) < 0).length;
   lines['tasks']!.addAll(['Done: $finished.', 'Open now: ${open.length}${late > 0 ? ', $late past ${late == 1 ? 'its' : 'their'} day' : ''}.']);
 

@@ -626,8 +626,29 @@ test('projects: behind is named, an update that stays behind needs a reason', as
     await p.screenshot({ path: `${SHOTS}/${name}-projects.png`, fullPage: true });
   }
   await p.setViewportSize({ width: 1440, height: 900 });
+  // D21: a project opens its work; a blocked item says why; list, board and tabs fit every size.
+  await p.getByRole('button', { name: 'Work items of PRFC v1.0' }).click();
+  await p.getByLabel('New task in Todo').fill('Write the release notes');
+  await p.getByLabel('New task in Todo').press('Enter');
+  await p.getByLabel('Status of T-1').selectOption('blocked');
+  await p.getByRole('button', { name: 'Save as blocked' }).click();
+  await p.getByText('Say what is blocking it.').waitFor();
+  await p.getByLabel('What is blocking it?').fill('The domain is not bought yet');
+  await p.getByRole('button', { name: 'Save as blocked' }).click();
+  await p.getByText('Blocked: The domain is not bought yet').waitFor();
+  for (const mode of ['List', 'Board']) {
+    await p.getByRole('button', { name: mode, exact: true }).click();
+    for (const [name, [width, height]] of Object.entries(VIEWPORTS)) {
+      await p.setViewportSize({ width, height });
+      assert.deepEqual(await check(`${name} work items ${mode}`, p), []);
+      await p.screenshot({ path: `${SHOTS}/${name}-work-${mode.toLowerCase()}.png`, fullPage: true });
+    }
+  }
+  await p.setViewportSize({ width: 1440, height: 900 });
+  await p.getByRole('button', { name: '‹ Projects' }).click();
+  await p.getByRole('button', { name: 'Work items of PRFC v1.0' }).getByText('0 of 1').waitFor();
   await prfc.getByRole('button', { name: 'Pause' }).click();
-  await p.getByText('Paused and done (1)').waitFor();
+  await p.getByText('Paused, done and cancelled (1)').waitFor();
   await ctx.close();
   assert.deepEqual(problems, []);
 });
@@ -1694,7 +1715,7 @@ test('tasks: a work board with status, priority, due day and label; today ticks 
   await p.getByLabel('Status of T-3').selectOption('progress');
   await p.getByRole('region', { name: 'In progress' }).getByRole('article', { name: 'T-3 Renew the car insurance' }).waitFor();
   assert.equal(await p.getByRole('region', { name: 'Backlog' }).getByRole('article').count(), 0);
-  await p.getByRole('link', { name: /Done 0/ }).waitFor();
+  await p.getByRole('button', { name: /^●?\s*Done\s*0$/ }).waitFor();
   for (const [name, [width, height]] of Object.entries(VIEWPORTS)) {
     await p.setViewportSize({ width, height });
     assert.deepEqual(await check(`${name} tasks board`, p), []);

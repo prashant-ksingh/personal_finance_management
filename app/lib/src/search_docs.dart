@@ -35,7 +35,6 @@ class BoardDoc extends Doc {
 const tabLabel = {'home': 'Today', 'tasks': 'Tasks', 'inbox': 'Inbox', 'reviews': 'Reviews', 'money': 'Finance', 'projects': 'Projects', 'people': 'People', 'health': 'Health', 'decisions': 'Decisions', 'bylaws': 'Bylaws'};
 
 const _decisionStatus = {'cooling': 'Cooling', 'binding': 'Binding', 'withdrawn': 'Withdrawn', 'overturned': 'Overturned', 'completed': 'Completed', 'expired': 'Expired'};
-const _projectStatus = {'active': 'Active', 'paused': 'Paused', 'done': 'Done'};
 const _reviewStatus = {'scheduled': 'Scheduled', 'open': 'Open', 'done': 'Done', 'absent': 'Absent'};
 const _months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
@@ -94,6 +93,8 @@ List<BoardDoc> searchDocs(Iterable<Entry> entries, Iterable<Limit> limits, Itera
           if (e.priority != null && e.priority != 'none') ..._say('Priority', priorityLabel[e.priority]),
           ..._show('Due', e.due == null ? null : _dayWords(e.due!)),
           ..._say('Label', e.label),
+          ..._say('Blocked by', e.blockedReason),
+          ..._say('Project', of<Project>().where((p) => p.id == e.projectId).firstOrNull?.name),
           ...area,
         ]);
       case 'note' || 'schedule':
@@ -156,7 +157,7 @@ List<BoardDoc> searchDocs(Iterable<Entry> entries, Iterable<Limit> limits, Itera
   }
   for (final p in of<Project>()) {
     put(p.id, p.created, 'projects', 'Project', p.name, p.start, [
-      ..._say('Status', _projectStatus[p.status]),
+      ..._say('Status', projectStatusLabel[p.status]),
       ..._show('Progress', '${p.progress}%'),
       ..._show('Due', _dayWords(p.due)),
       ..._say('Why it is behind', p.behindReason),

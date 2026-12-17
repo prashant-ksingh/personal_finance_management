@@ -1,9 +1,11 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type FormEvent } from 'react'
 import { AREA_SHORT, inView } from '../area'
-import { latestVersions, localDay, PRIORITIES, TASK_STATUSES, type Area, type Entry, type NewEntry, type Priority, type TaskStatus } from '../records'
-import { board, nextDay, PRIORITY_LABEL, STATUS_LABEL, SUGGESTED_LABELS, taskRefs, todayTasks, updateTask, type TaskPatch } from '../tasks'
+import { projectOpen, type Project } from '../projects'
+import { latestVersions, localDay, MAX_BLOCKED, PRIORITIES, TASK_STATUSES, type Area, type Entry, type NewEntry, type Priority, type TaskStatus } from '../records'
+import { board, nextDay, OPEN_STATUSES, PRIORITY_LABEL, projectWork, STATUS_LABEL, SUGGESTED_LABELS, taskRefs, todayTasks, updateTask, type TaskPatch } from '../tasks'
+import { useFound } from '../use-found'
 
-const STATUS_ICON: Record<TaskStatus, string> = { backlog: '◌', todo: '○', progress: '◐', done: '●', cancelled: '⊘' }
+const STATUS_ICON: Record<TaskStatus, string> = { backlog: '◌', todo: '○', progress: '◐', blocked: '■', done: '●', cancelled: '⊘' }
 type Filter = 'all' | 'professional' | 'personal'
 
 /** The priority mark: "!" for urgent, otherwise one to three bars. */
@@ -27,14 +29,20 @@ function dueLabel(due: string | undefined, today: string): string {
 
 interface Props {
   entries: Entry[]
+  /** Latest versions, so a task can be put in a project. */
+  projects?: Project[]
+  /** Set when search opens a task: the tabs show everything again. */
+  find?: object | null
   now: Date
   onSave: (e: Entry) => Promise<void>
   onAdd: (e: NewEntry) => Promise<void>
 }
 
-/** Tasks as a work board: five status columns; every chip on a card changes it. */
-export function Tasks({ entries, now, onSave, onAdd }: Props) {
+/** Tasks as a work board: a column for each status; every chip on a card changes it. */
+export function Tasks({ entries, projects = [], find = null, now, onSave, onAdd }: Props) {
   const [filter, setFilter] = useState<Filter>('all')
+  const [tab, setTab] = useState<TaskStatus | 'all'>('all')
+  useFound(find, () => { setFilter('all'); setTab('all') })
   const [msg, setMsg] = useState('')
   const today = localDay(now)
   const latest = useMemo(() => latestVersions(entries), [entries])
@@ -44,7 +52,7 @@ export function Tasks({ entries, now, onSave, onAdd }: Props) {
     const b = board(latest)
     return Object.fromEntries(TASK_STATUSES.map((s) => [s, b[s].filter(keep)])) as Record<TaskStatus, Entry[]>
   }, [latest, filter])
-  const open = cols.backlog.length + cols.todo.length + cols.progress.length
+  const open = OPEN_STATUSES.reduce((n, s) => n + cols[s].length, 0)
 
   async function change(e: Entry, patch: TaskPatch, said: string) {
     try {
@@ -67,25 +75,19 @@ export function Tasks({ entries, now, onSave, onAdd }: Props) {
           ))}
         </div>
       </div>
-      <nav className="tjump" aria-label="Columns">
-        {TASK_STATUSES.map((s) => (
-          <a key={s} className="tj" href={`#col-${s}`} onClick={(ev) => { ev.preventDefault(); document.getElementById(`col-${s}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }) }}>
-            <span className={`st st-${s}`} aria-hidden="true">{STATUS_ICON[s]}</span>{STATUS_LABEL[s]}<b>{cols[s].length}</b>
-          </a>
-        ))}
-      </nav>
+      <StatusTabs cols={cols} tab={tab} onTab={setTab} />
       <p className="sr-live" role="status" aria-live="polite">{msg}</p>
-      <div className="tboard">
-        {TASK_STATUSES.map((s) => (
+      <div className={`tboard ${tab === 'all' ? '' : 'one'}`}>
+        {TASK_STATUSES.filter((s) => tab === 'all' || tab === s).map((s) => (
           <section key={s} className="tcol" id={`col-${s}`} aria-labelledby={`colh-${s}`}>
             <div className="tch">
               <span className={`st st-${s}`} aria-hidden="true">{STATUS_ICON[s]}</span>
               <h2 id={`colh-${s}`}>{STATUS_LABEL[s]}</h2>
               <span className="cnt">{cols[s].length}</span>
             </div>
-            {cols[s].map((e) => <TaskCard key={e.id} e={e} ref_={refs.get(e.id) ?? ''} today={today} onChange={change} />)}
+            {cols[s].map((e) => <TaskCard key={e.id} e={e} ref_={refs.get(e.id) ?? ''} today={today} projects={projects} onChange={change} />)}
             {cols[s].length === 0 && <p className="muted small">Nothing here.</p>}
-            <NewTask status={s} area={filter === 'all' ? 'both' : filter} today={today} onAdd={onAdd} />
+            {s !== 'blocked' && <NewTask status={s} area={filter === 'all' ? 'both' : filter} today={today} onAdd={onAdd} />}
           </section>
         ))}
       </div>
@@ -93,7 +95,124 @@ export function Tasks({ entries, now, onSave, onAdd }: Props) {
   )
 }
 
-function TaskCard({ e, ref_, today, onChange }: { e: Entry; ref_: string; today: string; onChange: (e: Entry, p: TaskPatch, said: string) => void }) {
+/** All, then each status with its count. */
+function StatusTabs({ cols, tab, onTab }: { cols: Record<TaskStatus, Entry[]>; tab: TaskStatus | 'all'; onTab: (t: TaskStatus | 'all') => void }) {
+  const all = TASK_STATUSES.reduce((n, s) => n + cols[s].length, 0)
+  return (
+    <div className="tjump" role="group" aria-label="Show by status">
+      <button className={`tj ${tab === 'all' ? 'on' : ''}`} aria-pressed={tab === 'all'} onClick={() => onTab('all')}>All<b>{all}</b></button>
+      {TASK_STATUSES.map((s) => (
+        <button key={s} className={`tj ${tab === s ? 'on' : ''}`} aria-pressed={tab === s} onClick={() => onTab(s)}>
+          <span className={`st st-${s}`} aria-hidden="true">{STATUS_ICON[s]}</span>{STATUS_LABEL[s]}<b>{cols[s].length}</b>
+        </button>
+      ))}
+    </div>
+  )
+}
+
+/** Blocked always says why: nothing changes until the reason is saved. */
+export function BlockForm({ name, onBlock, onCancel }: { name: string; onBlock: (reason: string) => void; onCancel: () => void }) {
+  const [reason, setReason] = useState('')
+  const [error, setError] = useState('')
+  function submit(ev: FormEvent) {
+    ev.preventDefault()
+    if (!reason.trim()) return setError('Say what is blocking it.')
+    onBlock(reason)
+  }
+  return (
+    <form className="stack blockform" onSubmit={submit} noValidate aria-label={`Block ${name}`}>
+      <label>What is blocking it?<input value={reason} maxLength={MAX_BLOCKED} spellCheck autoFocus onChange={(ev) => setReason(ev.target.value)} /></label>
+      {error && <p role="alert" className="error">{error}</p>}
+      <div className="dialog-actions">
+        <button type="button" className="ghost" onClick={onCancel}>Cancel</button>
+        <button className="primary">Save as blocked</button>
+      </div>
+    </form>
+  )
+}
+
+function StatusSelect({ status, ref_, onPick }: { status: TaskStatus; ref_: string; onPick: (s: TaskStatus) => void }) {
+  return (
+    <label className="tchip"><span className={`st st-${status}`} aria-hidden="true">{STATUS_ICON[status]}</span>
+      <select aria-label={`Status of ${ref_}`} value={status} onChange={(ev) => onPick(ev.target.value as TaskStatus)}>
+        {TASK_STATUSES.map((s) => <option key={s} value={s}>{STATUS_LABEL[s]}</option>)}
+      </select>
+    </label>
+  )
+}
+
+/** A project's tasks, as a list or as the board, with the same status tabs (D21). */
+export function WorkItems({ project, entries, now, onSave, onAdd }: { project: Project; entries: Entry[]; now: Date; onSave: Props['onSave']; onAdd: Props['onAdd'] }) {
+  const [mode, setMode] = useState<'list' | 'board'>('list')
+  const [tab, setTab] = useState<TaskStatus | 'all'>('all')
+  const [msg, setMsg] = useState('')
+  const today = localDay(now)
+  const refs = useMemo(() => taskRefs(entries), [entries])
+  const work = useMemo(() => projectWork(latestVersions(entries), project.id), [entries, project.id])
+  const cols = useMemo(() => board(work.items), [work])
+  const shown = TASK_STATUSES.filter((s) => tab === 'all' || tab === s)
+
+  async function change(e: Entry, patch: TaskPatch, said: string) {
+    try {
+      await onSave(updateTask(e, patch, new Date()))
+      setMsg(`${refs.get(e.id) ?? 'Task'} · ${said}`)
+    } catch (err) {
+      setMsg(err instanceof Error ? err.message : 'That did not save.')
+    }
+  }
+
+  return (
+    <section className="stack tasks" aria-labelledby="work-title">
+      <div className="headrow">
+        <div><h2 id="work-title">Work items</h2><p className="muted">{work.total ? `${work.done} of ${work.total} done` : 'Nothing yet. Add the first one below.'}</p></div>
+        <div className="chips" role="group" aria-label="Show as">
+          {(['list', 'board'] as const).map((m) => <button key={m} className={`chip ${mode === m ? 'primary' : ''}`} aria-pressed={mode === m} onClick={() => setMode(m)}>{m === 'list' ? 'List' : 'Board'}</button>)}
+        </div>
+      </div>
+      <StatusTabs cols={cols} tab={tab} onTab={setTab} />
+      <p className="sr-live" role="status" aria-live="polite">{msg}</p>
+      {mode === 'list' ? (
+        <ul className="card wlist">
+          {shown.flatMap((s) => cols[s]).map((e) => <WorkRow key={e.id} e={e} ref_={refs.get(e.id) ?? ''} today={today} onChange={change} />)}
+          {shown.every((s) => cols[s].length === 0) && <li className="muted">Nothing here.</li>}
+        </ul>
+      ) : (
+        <div className={`tboard ${tab === 'all' ? '' : 'one'}`}>
+          {shown.map((s) => (
+            <section key={s} className="tcol" aria-labelledby={`workh-${s}`}>
+              <div className="tch"><span className={`st st-${s}`} aria-hidden="true">{STATUS_ICON[s]}</span><h3 id={`workh-${s}`}>{STATUS_LABEL[s]}</h3><span className="cnt">{cols[s].length}</span></div>
+              {cols[s].map((e) => <TaskCard key={e.id} e={e} ref_={refs.get(e.id) ?? ''} today={today} projects={[]} onChange={change} />)}
+              {cols[s].length === 0 && <p className="muted small">Nothing here.</p>}
+            </section>
+          ))}
+        </div>
+      )}
+      <NewTask status={tab === 'all' || tab === 'blocked' ? 'todo' : tab} area={project.area} today={today} onAdd={(e) => onAdd({ ...e, projectId: project.id })} />
+    </section>
+  )
+}
+
+function WorkRow({ e, ref_, today, onChange }: { e: Entry; ref_: string; today: string; onChange: (e: Entry, p: TaskPatch, said: string) => void }) {
+  const [blocking, setBlocking] = useState(false)
+  const status = e.status ?? 'todo'
+  return (
+    <li aria-label={`${ref_} ${e.text}`}>
+      <div className="wrow">
+        <span className="tt">
+          <span className={status === 'done' || status === 'cancelled' ? 'strike' : ''}>{e.text}</span>
+          <span className="tmeta"><PriorityMark p={e.priority} />{[ref_, e.due && `due ${dueLabel(e.due, today)}`, e.label].filter(Boolean).join(' · ')}</span>
+          {e.blockedReason && <span className="blockedby">Blocked: {e.blockedReason}</span>}
+        </span>
+        <StatusSelect status={status} ref_={ref_} onPick={(s) => (s === 'blocked' ? setBlocking(true) : onChange(e, { status: s }, STATUS_LABEL[s]))} />
+      </div>
+      {blocking && <BlockForm name={ref_} onCancel={() => setBlocking(false)} onBlock={(r) => { setBlocking(false); onChange(e, { status: 'blocked', blockedReason: r }, 'Blocked') }} />}
+    </li>
+  )
+}
+
+function TaskCard({ e, ref_, today, projects, onChange }: { e: Entry; ref_: string; today: string; projects: Project[]; onChange: (e: Entry, p: TaskPatch, said: string) => void }) {
+  const [blocking, setBlocking] = useState(false)
+  const choices = projects.filter((p) => projectOpen(p) || p.id === e.projectId)
   const status = e.status ?? 'todo'
   const shut = status === 'done' || status === 'cancelled'
   const dueOpts = Array.from(new Set([today, nextDay(today), e.due].filter(Boolean) as string[]))
@@ -101,12 +220,10 @@ function TaskCard({ e, ref_, today, onChange }: { e: Entry; ref_: string; today:
     <article className="tcard" id={`rec-${e.id}`} aria-label={`${ref_} ${e.text}`}>
       <div className="tid"><span>{ref_}</span><span className={`atag ${e.area}`}>{AREA_SHORT[e.area]}</span></div>
       <div className={`ttl ${shut ? 'strike' : ''}`}>{e.text}</div>
+      {e.blockedReason && <p className="blockedby">Blocked: {e.blockedReason}</p>}
+      {blocking && <BlockForm name={ref_} onCancel={() => setBlocking(false)} onBlock={(r) => { setBlocking(false); onChange(e, { status: 'blocked', blockedReason: r }, 'Blocked') }} />}
       <div className="tchips">
-        <label className="tchip"><span className={`st st-${status}`} aria-hidden="true">{STATUS_ICON[status]}</span>
-          <select aria-label={`Status of ${ref_}`} value={status} onChange={(ev) => onChange(e, { status: ev.target.value as TaskStatus }, STATUS_LABEL[ev.target.value as TaskStatus])}>
-            {TASK_STATUSES.map((s) => <option key={s} value={s}>{STATUS_LABEL[s]}</option>)}
-          </select>
-        </label>
+        <StatusSelect status={status} ref_={ref_} onPick={(s) => (s === 'blocked' ? setBlocking(true) : onChange(e, { status: s }, STATUS_LABEL[s]))} />
         <label className="tchip"><PriorityMark p={e.priority} />
           <select aria-label={`Priority of ${ref_}`} value={e.priority ?? 'none'} onChange={(ev) => onChange(e, { priority: ev.target.value as Priority }, `${PRIORITY_LABEL[ev.target.value as Priority]} priority`)}>
             {PRIORITIES.map((p) => <option key={p} value={p}>{PRIORITY_LABEL[p]}</option>)}
@@ -125,6 +242,14 @@ function TaskCard({ e, ref_, today, onChange }: { e: Entry; ref_: string; today:
             {Array.from(new Set([...SUGGESTED_LABELS, ...(e.label ? [e.label] : [])])).map((l) => <option key={l} value={l}>{l}</option>)}
           </select>
         </label>
+        {choices.length > 0 && (
+          <label className="tchip"><span aria-hidden="true">▤</span>
+            <select aria-label={`Project of ${ref_}`} value={e.projectId ?? ''} onChange={(ev) => onChange(e, { projectId: ev.target.value || null }, choices.find((p) => p.id === ev.target.value)?.name ?? 'no project')}>
+              <option value="">No project</option>
+              {choices.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
+            </select>
+          </label>
+        )}
       </div>
     </article>
   )
@@ -174,7 +299,7 @@ export function TodayTasksCard({ entries, area = 'both', now, onSave, onBoard }:
                 onClick={async () => { await onSave(updateTask(e, { status: isDone ? 'todo' : 'done' }, new Date())); setMsg(isDone ? 'Back to Todo' : 'Done · nice') }}>
                 <span className="tbox" aria-hidden="true">✓</span>
               </button>
-              <span className="tt">{e.text}<span className="tmeta"><PriorityMark p={e.priority} />{refs.get(e.id)}{e.status === 'progress' ? ' · In progress' : ''}</span></span>
+              <span className="tt">{e.text}<span className="tmeta"><PriorityMark p={e.priority} />{refs.get(e.id)}{e.status === 'progress' ? ' · In progress' : e.status === 'blocked' ? ` · Blocked: ${e.blockedReason}` : ''}</span></span>
               <span className={`atag ${e.area}`}>{AREA_SHORT[e.area]}</span>
               {!isDone && <button className="later" aria-label={`Move to tomorrow: ${e.text}`} onClick={async () => { await onSave(updateTask(e, { due: nextDay(today) }, new Date())); setMsg('Moved to tomorrow') }}>Tomorrow</button>}
             </li>

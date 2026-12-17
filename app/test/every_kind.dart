@@ -36,6 +36,7 @@ List<Object> oneOfEveryKind(DateTime now, String Function() id) {
     person.update(now, colour: 'blue'),
     Contact.fresh(personId: person.id, day: '2026-12-17', how: 'met', note: 'Tea', now: now, id: id()),
     decision,
+    updateTask(updateTask(task, now, status: 'progress'), now, status: 'blocked', blockedReason: 'Waiting for the form', projectId: 'p-1'),
     settled,
     settled.put('bylaw', '2027-01-01', now).marked(true, now),
     decision.changed(now, title: 'No phone at meals'),

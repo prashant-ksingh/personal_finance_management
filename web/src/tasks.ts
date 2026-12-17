@@ -1,12 +1,13 @@
 // Tasks as a work board: status columns, priority, due day, label, short
 // numbers (T-1, T-2…). Pure functions. A change is always a new version.
 
-import { MAX_LABEL, MAX_TEXT, PRIORITIES, TASK_STATUSES, type Entry, type Priority, type TaskStatus } from './records'
+import { MAX_BLOCKED, MAX_LABEL, MAX_TEXT, PRIORITIES, TASK_STATUSES, type Entry, type Priority, type TaskStatus } from './records'
 
 export const STATUS_LABEL: Record<TaskStatus, string> = {
   backlog: 'Backlog',
   todo: 'Todo',
   progress: 'In progress',
+  blocked: 'Blocked',
   done: 'Done',
   cancelled: 'Cancelled',
 }
@@ -14,6 +15,8 @@ export const PRIORITY_LABEL: Record<Priority, string> = { urgent: 'Urgent', high
 /** Labels offered first; any short word is allowed. */
 export const SUGGESTED_LABELS = ['Bank', 'Health', 'Home', 'Clients', 'Papers', 'Family']
 
+/** Not finished and not cancelled. */
+export const OPEN_STATUSES: readonly TaskStatus[] = ['backlog', 'todo', 'progress', 'blocked']
 export const taskStatus = (e: Entry): TaskStatus => e.status ?? 'todo'
 const rank = (e: Entry) => PRIORITIES.indexOf(e.priority ?? 'none')
 
@@ -24,6 +27,10 @@ export interface TaskPatch {
   /** null clears it */
   due?: string | null
   label?: string | null
+  /** Needed to set Blocked; it goes when the task moves on. */
+  blockedReason?: string
+  /** null takes it out of its project */
+  projectId?: string | null
 }
 
 export function updateTask(e: Entry, patch: TaskPatch, now: Date): Entry {
@@ -53,6 +60,16 @@ export function updateTask(e: Entry, patch: TaskPatch, now: Date): Entry {
     if (!l || l.length > MAX_LABEL) throw new Error('A label is 1 to 40 letters.')
     next.label = l
   }
+  if (next.status === 'blocked') {
+    const r = (patch.blockedReason ?? next.blockedReason)?.trim()
+    if (!r || r.length > MAX_BLOCKED) throw new Error('Say what is blocking it.')
+    next.blockedReason = r
+  } else delete next.blockedReason
+  if (patch.projectId === null) delete next.projectId
+  else if (patch.projectId !== undefined) {
+    if (!patch.projectId || patch.projectId.length > 100) throw new Error('Pick a project.')
+    next.projectId = patch.projectId
+  }
   return next
 }
 
@@ -76,7 +93,7 @@ export function taskRefs(all: Entry[]): Map<string, string> {
 
 const dueOf = (e: Entry) => e.due ?? e.day
 
-/** Latest versions in, five columns out. Open columns: most urgent first, then soonest due.
+/** Latest versions in, one column for each status out. Open columns: most urgent first, then soonest due.
  *  Done and Cancelled: most recently changed first. */
 export function board(latest: Entry[]): Record<TaskStatus, Entry[]> {
   const out = Object.fromEntries(TASK_STATUSES.map((s) => [s, [] as Entry[]])) as Record<TaskStatus, Entry[]>
@@ -90,5 +107,11 @@ export function board(latest: Entry[]): Record<TaskStatus, Entry[]> {
 /** Today's list: open tasks due today or late, and tasks done today. */
 export function todayTasks(latest: Entry[], day: string): Entry[] {
   const b = board(latest)
-  return b.todo.concat(b.progress).filter((e) => dueOf(e) <= day).concat(b.done.filter((e) => dueOf(e) === day))
+  return b.todo.concat(b.progress, b.blocked).filter((e) => dueOf(e) <= day).concat(b.done.filter((e) => dueOf(e) === day))
+}
+
+/** A project's work items, and how many are done. Cancelled ones do not count. */
+export function projectWork(latest: Entry[], projectId: string): { items: Entry[]; done: number; total: number } {
+  const items = latest.filter((e) => e.kind === 'task' && e.projectId === projectId)
+  return { items, done: items.filter((e) => taskStatus(e) === 'done').length, total: items.filter((e) => taskStatus(e) !== 'cancelled').length }
 }

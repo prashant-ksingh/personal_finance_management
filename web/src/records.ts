@@ -21,12 +21,14 @@ export const KIND_LABEL: Record<Kind, string> = {
   received: 'Got money',
 };
 
-/** Where a task stands, like a work board: Backlog → Todo → In progress → Done (or Cancelled). */
-export const TASK_STATUSES = ['backlog', 'todo', 'progress', 'done', 'cancelled'] as const;
+/** Where a task stands, like a work board: Backlog → Todo → In progress → Done (or Cancelled).
+ *  Blocked always says what is blocking it (owner 2026-12-17, D21). */
+export const TASK_STATUSES = ['backlog', 'todo', 'progress', 'blocked', 'done', 'cancelled'] as const;
 export type TaskStatus = (typeof TASK_STATUSES)[number];
 export const PRIORITIES = ['urgent', 'high', 'medium', 'low', 'none'] as const;
 export type Priority = (typeof PRIORITIES)[number];
 export const MAX_LABEL = 40;
+export const MAX_BLOCKED = 200;
 
 /** Spending categories. Fixed, so reports and limits line up month to month. */
 export const CATEGORIES = ['food', 'transport', 'bills', 'family', 'health', 'work', 'shopping', 'other'] as const;
@@ -76,6 +78,9 @@ export interface Entry {
   priority?: Priority;
   due?: string;
   label?: string;
+  /** Tasks: what is blocking it (with status 'blocked'), and the project it belongs to. */
+  blockedReason?: string;
+  projectId?: string;
   /** Spends and money received: the person it was given to or got from. */
   personId?: string;
   /** Spends and money received: why it was paid, and how. */
@@ -84,7 +89,7 @@ export interface Entry {
 }
 
 export type NewEntry = Pick<Entry, 'area' | 'kind' | 'text'> &
-  Partial<Pick<Entry, 'day' | 'time' | 'amount' | 'category' | 'necessary' | 'important' | 'overReason' | 'status' | 'priority' | 'due' | 'label' | 'personId'>>;
+  Partial<Pick<Entry, 'day' | 'time' | 'amount' | 'category' | 'necessary' | 'important' | 'overReason' | 'status' | 'priority' | 'due' | 'label' | 'personId' | 'blockedReason' | 'projectId'>>;
 
 export const MAX_TEXT = 2000;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -105,12 +110,18 @@ export function newEntry(fields: NewEntry, now: Date, id: string): Entry {
   if (fields.important !== undefined) e.important = fields.important;
   if (fields.overReason !== undefined) e.overReason = fields.overReason;
   const isTask = fields.kind === 'task';
-  if ((fields.status !== undefined || fields.priority !== undefined || fields.due !== undefined || fields.label !== undefined) && !isTask)
-    throw new Error('Status, priority, due day and label are for tasks.');
+  if ((fields.status !== undefined || fields.priority !== undefined || fields.due !== undefined || fields.label !== undefined || fields.blockedReason !== undefined || fields.projectId !== undefined) && !isTask)
+    throw new Error('Status, priority, due day, label and project are for tasks.');
   if (fields.status !== undefined) { if (!TASK_STATUSES.includes(fields.status)) throw new Error('Pick a status.'); e.status = fields.status; }
   if (fields.priority !== undefined) { if (!PRIORITIES.includes(fields.priority)) throw new Error('Pick a priority.'); e.priority = fields.priority; }
   if (fields.due !== undefined) { if (!DAY.test(fields.due)) throw new Error('A due day is YYYY-MM-DD.'); e.due = fields.due; }
   if (fields.label !== undefined) { const l = fields.label.trim(); if (!l || l.length > MAX_LABEL) throw new Error('A label is 1 to 40 letters.'); e.label = l; }
+  if (fields.status === 'blocked') {
+    const r = fields.blockedReason?.trim();
+    if (!r || r.length > MAX_BLOCKED) throw new Error('Say what is blocking it.');
+    e.blockedReason = r;
+  }
+  if (fields.projectId !== undefined) { if (!fields.projectId || fields.projectId.length > 100) throw new Error('Pick a project.'); e.projectId = fields.projectId; }
   if (fields.personId !== undefined) {
     if (fields.kind !== 'spend' && fields.kind !== 'received') throw new Error('A person is named only on money.');
     if (!fields.personId || fields.personId.length > 100) throw new Error('Pick a person.');
@@ -256,6 +267,8 @@ export function decodeEntry(bytes: Uint8Array, id: string, version: number): Ent
     (e.priority === undefined || PRIORITIES.includes(e.priority as Priority)) &&
     (e.due === undefined || (typeof e.due === 'string' && DAY.test(e.due))) &&
     (e.label === undefined || (typeof e.label === 'string' && e.label.length >= 1 && e.label.length <= MAX_LABEL)) &&
+    (e.status === 'blocked' ? typeof e.blockedReason === 'string' && e.blockedReason.length >= 1 && e.blockedReason.length <= MAX_BLOCKED : e.blockedReason === undefined) &&
+    (e.projectId === undefined || (typeof e.projectId === 'string' && e.projectId.length >= 1 && e.projectId.length <= 100)) &&
     (e.personId === undefined || (typeof e.personId === 'string' && e.personId.length >= 1 && e.personId.length <= 100)) &&
     typeof e.text === 'string' && e.text.length <= MAX_TEXT &&
     (e.time === undefined || (typeof e.time === 'string' && TIME.test(e.time))) &&

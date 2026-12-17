@@ -94,7 +94,7 @@ class _ItemCard extends StatelessWidget {
   }
 
   Future<void> _file(BuildContext context) async {
-    final open = state.projects.where((x) => x.status != 'done').toList()..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+    final open = state.projects.where((x) => x.open).toList()..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
     if (open.isEmpty) return toast(context, 'No project yet. Make one in Projects first.');
     final id = await pickOne<String>(context, title: 'File under', current: i.projectId, options: [for (final x in open) (x.id, x.name, null)]);
     if (id == null || !context.mounted) return;

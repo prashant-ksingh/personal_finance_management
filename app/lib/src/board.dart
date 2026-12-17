@@ -23,7 +23,8 @@ const kinds = ['note', 'task', 'schedule', 'spend'];
 const kindLabel = {'note': 'Note', 'task': 'Task', 'schedule': 'Schedule', 'spend': 'Spend', 'budget': 'Budget', 'received': 'Got money'};
 
 /// Tasks as a work board (web/src/records.ts).
-const taskStatuses = ['backlog', 'todo', 'progress', 'done', 'cancelled'];
+const taskStatuses = ['backlog', 'todo', 'progress', 'blocked', 'done', 'cancelled'];
+const maxBlocked = 200;
 const priorities = ['urgent', 'high', 'medium', 'low', 'none'];
 const maxLabel = 40;
 
@@ -78,6 +79,8 @@ class Entry {
     this.personId,
     this.why,
     this.method,
+    this.blockedReason,
+    this.projectId,
   });
 
   final String id;
@@ -107,9 +110,13 @@ class Entry {
   final String? why;
   final String? method;
 
+  /// Tasks: what is blocking it (with status 'blocked'), and the project it belongs to.
+  final String? blockedReason;
+  final String? projectId;
+
   /// The next version, the same record with some fields changed. Pass a value of ''
-  /// for [due] or [label] to clear them.
-  Entry next(DateTime now, {String? text, String? status, String? priority, String? due, String? label, bool? necessary}) => Entry(
+  /// for [due], [label] or [projectId] to clear them. The reason goes when it is no longer blocked.
+  Entry next(DateTime now, {String? text, String? status, String? priority, String? due, String? label, bool? necessary, String? blockedReason, String? projectId}) => Entry(
         id: id,
         version: version + 1,
         created: isoOf(now),
@@ -130,6 +137,8 @@ class Entry {
         personId: personId,
         why: why,
         method: method,
+        blockedReason: (status ?? this.status) == 'blocked' ? (blockedReason ?? this.blockedReason) : null,
+        projectId: projectId == '' ? null : (projectId ?? this.projectId),
       );
 
   /// The next version of a spend or money received with something put right; '' clears the person,
@@ -184,6 +193,8 @@ class Entry {
         'personId': ?personId,
         'why': ?why,
         'method': ?method,
+        'blockedReason': ?blockedReason,
+        'projectId': ?projectId,
       };
 
   /// The record as the website reads it; null when it is not a valid entry.
@@ -209,7 +220,11 @@ class Entry {
         (e['important'] == null || e['important'] is bool) &&
         (e['overReason'] == null || (e['overReason'] is String && (e['overReason'] as String).length <= maxText)) &&
         (e['why'] == null || (e['why'] is String && (e['why'] as String).isNotEmpty && (e['why'] as String).length <= maxWhy)) &&
-        (e['method'] == null || methods.contains(e['method']));
+        (e['method'] == null || methods.contains(e['method'])) &&
+        (e['status'] == 'blocked'
+            ? e['blockedReason'] is String && (e['blockedReason'] as String).isNotEmpty && (e['blockedReason'] as String).length <= maxBlocked
+            : e['blockedReason'] == null) &&
+        (e['projectId'] == null || (e['projectId'] is String && (e['projectId'] as String).isNotEmpty && (e['projectId'] as String).length <= 100));
     if (!ok) return null;
     return Entry(
       id: id,
@@ -232,6 +247,8 @@ class Entry {
       personId: e['personId'] as String?,
       why: e['why'] as String?,
       method: e['method'] as String?,
+      blockedReason: e['blockedReason'] as String?,
+      projectId: e['projectId'] as String?,
     );
   }
 }
@@ -337,14 +354,19 @@ Entry newEntry({
   String? due,
   String? label,
   String? personId,
+  String? blockedReason,
+  String? projectId,
 }) {
   final t = text.trim();
   if (!areas.contains(area)) throw ArgumentError('Pick an area.');
   if (!kinds.contains(kind) && kind != 'received') throw ArgumentError('Pick what it is.');
   if (t.isEmpty && kind != 'spend' && kind != 'received') throw ArgumentError('Write something first.');
-  if ((status != null || priority != null || due != null || label != null) && kind != 'task') {
-    throw ArgumentError('Status, priority, due day and label are for tasks.');
+  if ((status != null || priority != null || due != null || label != null || projectId != null) && kind != 'task') {
+    throw ArgumentError('Status, priority, due day, label and project are for tasks.');
   }
+  final blocked = blockedReason?.trim() ?? '';
+  if (status == 'blocked' && (blocked.isEmpty || blocked.length > maxBlocked)) throw ArgumentError('Say what is blocking it.');
+  if (projectId != null && (projectId.isEmpty || projectId.length > 100)) throw ArgumentError('Pick a project.');
   if (status != null && !taskStatuses.contains(status)) throw ArgumentError('Pick a status.');
   if (priority != null && !priorities.contains(priority)) throw ArgumentError('Pick a priority.');
   if (due != null && !_day.hasMatch(due)) throw ArgumentError('A due day is YYYY-MM-DD.');
@@ -382,6 +404,8 @@ Entry newEntry({
     due: due,
     label: l,
     personId: personId,
+    blockedReason: status == 'blocked' ? blocked : null,
+    projectId: projectId,
   );
 }
 

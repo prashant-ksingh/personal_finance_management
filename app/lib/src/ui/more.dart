@@ -6,12 +6,14 @@ import 'package:material_ui/material_ui.dart';
 import '../app_state.dart';
 import '../board.dart';
 import '../model.dart';
+import '../tasks.dart';
 import 'common.dart';
 import 'home.dart';
 import 'inbox.dart';
 import 'life.dart';
 import 'money.dart';
 import 'search.dart';
+import 'tasks_board.dart';
 import 'theme.dart';
 
 // ------------------------------------------------------------------ decisions
@@ -318,17 +320,25 @@ class _DecisionSheetState extends State<_DecisionSheet> {
 
 // ------------------------------------------------------------------ projects
 
-class ProjectsPage extends StatelessWidget {
+class ProjectsPage extends StatefulWidget {
   const ProjectsPage({super.key, required this.state});
   final AppState state;
+  @override
+  State<ProjectsPage> createState() => _ProjectsPageState();
+}
+
+class _ProjectsPageState extends State<ProjectsPage> {
+  String tab = 'all';
 
   @override
   Widget build(BuildContext context) {
-    final s = state;
+    final s = widget.state;
     final p = Pal.of(context);
     final now = s.clock();
     final list = s.projects..sort((a, b) => a.due.compareTo(b.due));
-    final active = list.where((x) => x.status != 'done').toList();
+    final active = list.where((x) => x.open).toList();
+    int count(String k) => list.where((x) => x.status == k).length;
+    final shown = list.where((x) => tab == 'all' || x.status == tab).toList();
     return SubPage(
       title: 'Projects',
       search: SearchField(state: s, tab: 'projects'),
@@ -336,17 +346,35 @@ class ProjectsPage extends StatelessWidget {
       fab: FloatingActionButton.extended(heroTag: 'newproject', onPressed: () => _newProject(context, s), icon: const Icon(Icons.add), label: const Text('New project')),
       children: [
         if (list.isEmpty) Panel(children: [Text('No projects yet.', style: TextStyle(color: p.muted, fontSize: 15))]),
-        for (final x in list) _ProjectCard(state: s, x: x, now: now),
+        if (list.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: chipRow([
+              ('all', 'All ${list.length}'),
+              for (final k in projectStatusLabel.keys)
+                if (k != 'paused' || count(k) > 0 || tab == k) (k, '${projectStatusLabel[k]} ${count(k)}'),
+            ], tab, (v) => setState(() => tab = v)),
+          ),
+        if (list.isNotEmpty && shown.isEmpty) Panel(children: [Text('Nothing here.', style: TextStyle(color: p.muted, fontSize: 15))]),
+        for (final x in shown) _ProjectCard(key: ValueKey(x.id), state: s, x: x, now: now),
       ],
     );
   }
 }
 
 class _ProjectCard extends StatelessWidget {
-  const _ProjectCard({required this.state, required this.x, required this.now});
+  const _ProjectCard({super.key, required this.state, required this.x, required this.now});
   final AppState state;
   final Project x;
   final DateTime now;
+
+  Future<void> _status(BuildContext context) async {
+    final v = await pickOne<String>(context, title: 'Status of ${x.name}', current: x.status, options: [for (final k in projectStatusLabel.keys) (k, projectStatusLabel[k]!, null)]);
+    if (v == null || v == x.status || !context.mounted) return;
+    final why = v == 'blocked' ? await askBlocked(context) : null;
+    if ((v == 'blocked' && why == null) || !context.mounted) return;
+    await keepIt(context, () => state.save(x.withStatus(v, state.clock(), blockedBy: why)), '${x.name}: ${projectStatusLabel[v]}');
+  }
 
   Future<void> _progress(BuildContext context, int value) async {
     var reason = '';
@@ -366,14 +394,17 @@ class _ProjectCard extends StatelessWidget {
     final p = Pal.of(context);
     final behind = x.behind(now);
     final exp = x.expected(now);
+    final work = projectWork(state.latest, x.id);
     final today = localDay(now);
     return Panel(children: [
       Row(children: [
         Expanded(child: Text(x.name, style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: p.text))),
         if (x.status == 'done')
           Tag('Done', color: p.green, bg: p.greenSoft)
-        else if (x.status == 'paused')
-          Tag('Paused', color: p.muted, bg: p.soft)
+        else if (x.status == 'blocked')
+          Tag('Blocked', color: p.red, bg: p.redSoft)
+        else if (x.status != 'active')
+          Tag(projectStatusLabel[x.status]!, color: p.muted, bg: p.soft)
         else
           Tag(behind ? 'Behind' : 'On track', color: behind ? p.red : p.green, bg: behind ? p.redSoft : p.greenSoft),
       ]),
@@ -382,7 +413,8 @@ class _ProjectCard extends StatelessWidget {
       const SizedBox(height: 8),
       Bar(x.progress / 100, expected: exp / 100, bad: behind),
       if (behind) Padding(padding: const EdgeInsets.only(top: 6), child: Text(x.behindReason == null ? x.explainBehind(now) : 'Why: ${x.behindReason}', style: TextStyle(fontSize: 14, color: p.red))),
-      if (x.status != 'done') ...[
+      if (x.blockedReason != null) Padding(padding: const EdgeInsets.only(top: 6), child: Text('Blocked: ${x.blockedReason}', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: p.red))),
+      if (x.open) ...[
         const SizedBox(height: 10),
         Wrap(spacing: 8, runSpacing: 8, children: [
           QuickButton('＋5%', strong: true, onPressed: () => _progress(context, (x.progress + 5).clamp(0, 100))),
@@ -391,11 +423,15 @@ class _ProjectCard extends StatelessWidget {
             if (v != null && context.mounted) _progress(context, v);
           }),
           QuickButton(x.status == 'paused' ? 'Resume' : 'Pause', onPressed: () async {
-            final next = Project(x.bump(state.clock(), {'status': x.status == 'paused' ? 'active' : 'paused', 'behindReason': null}));
-            await state.save(next);
+            await state.save(x.withStatus(x.status == 'paused' ? 'active' : 'paused', state.clock()));
           }),
         ]),
       ],
+      const SizedBox(height: 8),
+      Wrap(spacing: 8, runSpacing: 8, children: [
+        QuickButton('Status: ${projectStatusLabel[x.status]}', onPressed: () => _status(context)),
+        QuickButton(work.total == 0 ? 'Work items ›' : 'Work items ${work.done} of ${work.total} ›', onPressed: () => openPage(context, state, (s) => TasksBoardPage(state: s, projectId: x.id))),
+      ]),
       FiledLinks(state: state, projectId: x.id),
     ]);
   }

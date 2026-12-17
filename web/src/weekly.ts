@@ -219,7 +219,7 @@ export function sitdown(d: WeeklyData, kind: SpanKind, now: Date, say: (words: s
   const tasks = entries.filter((e) => e.kind === 'task')
   const ended = doneOn(d.entries)
   const finished = tasks.filter((e) => ended.has(e.id) && within(ended.get(e.id)!)).length
-  const open = tasks.filter((e) => ['todo', 'progress'].includes(taskStatus(e)))
+  const open = tasks.filter((e) => ['todo', 'progress', 'blocked'].includes(taskStatus(e)))
   const late = open.filter((e) => (e.due ?? e.day) < localDay(now)).length
   lines.tasks.push(`Done: ${finished}.`, `Open now: ${open.length}${late ? `, ${late} past ${late === 1 ? 'its' : 'their'} day` : ''}.`)
 

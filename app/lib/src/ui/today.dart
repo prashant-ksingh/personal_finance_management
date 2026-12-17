@@ -198,7 +198,7 @@ class TaskTick extends StatelessWidget {
     await state.save(next);
     if (!context.mounted) return;
     toast(context, message, undo: () {
-      state.save(updateTask(next, state.clock(), status: taskStatus(before), due: before.due, clearDue: before.due == null));
+      state.save(updateTask(next, state.clock(), status: taskStatus(before), due: before.due, clearDue: before.due == null, blockedReason: before.blockedReason));
     });
   }
 
