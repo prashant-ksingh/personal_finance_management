@@ -114,8 +114,6 @@ export default function App() {
     const form = document.querySelector(`[aria-labelledby="${jump.to}"]`)
     form?.scrollIntoView({ block: 'center' })
     form?.querySelector<HTMLElement>('input, select, textarea')?.focus()
-    // Once: the next visit to the page starts as usual.
-    setJump(null)
   }, [jump])
   // How long the board stays open without use; a setting of this device (Profile, Security).
   const [lockAfter, setLockAfter] = useState<LockChoice>(() => lockMinutes.get())
@@ -546,6 +544,7 @@ export default function App() {
         setFind(null)
         setAbout('')
         setQuickSpend(0)
+        setJump(null)
       }
       const goToRecord = (d: BoardDoc) => {
         setSearching(null)
