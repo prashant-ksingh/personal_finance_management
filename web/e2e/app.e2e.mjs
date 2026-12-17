@@ -1642,7 +1642,7 @@ test('export: every file is locked and the board asks first; CSV zip with names 
     'print(z.read("money.csv").decode("utf-8-sig"))',
   ].join('\n'), zipPath], { encoding: 'utf8' });
   assert.match(out, /^None\r?\n/, 'every CRC is right');
-  assert.match(out, /diary\.csv,money\.csv,budgets\.csv/);
+  assert.match(out, /diary\.csv,stickies\.csv,money\.csv,budgets\.csv/);
   assert.match(out, /Called Person A about the loan/);
   assert.doesNotMatch(out, /Ravi/);
   assert.match(out, /'=1\+1 tea/, 'formulas are defused');
@@ -2328,7 +2328,7 @@ test('greetings fit the hour; a long name wraps at all three sizes', async () =>
     assert.deepEqual(await check(`${name} greeting`, p), []);
     const inside = await p.locator('.home .hello').evaluate((el) => el.scrollWidth <= el.clientWidth);
     assert.ok(inside, `${name}: the greeting runs out of its place`);
-    for (const chip of await p.locator('.home .chips > *').all()) assert.ok(await onTop(chip), `${name}: a button beside the greeting is covered`);
+    for (const chip of await p.locator('.home .headrow .chips > *').all()) assert.ok(await onTop(chip), `${name}: a button beside the greeting is covered`);
     mkdirSync(`${SHOTS}/w4`, { recursive: true });
     await p.screenshot({ path: `${SHOTS}/w4/${name}-greeting.png` });
   }
