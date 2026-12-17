@@ -179,15 +179,16 @@ fn web_dir(tenants: &Tenants) -> Option<&Path> {
 pub fn with_website(api: Router, dir: PathBuf) -> Router {
     Router::new().fallback(move |req: Request| async move {
         let (req, body) = req.into_parts();
-        let Some(mut page) = website(Some(&dir), &req, false).await else {
-            return pass(&api, req, body).await;
+        let mut res = match website(Some(&dir), &req, false).await {
+            Some(page) => page,
+            None => pass(&api, req, body).await,
         };
         for (name, value) in SAFETY_HEADERS {
-            page.headers_mut()
+            res.headers_mut()
                 .entry(name)
                 .or_insert(HeaderValue::from_static(value));
         }
-        page
+        res
     })
 }
 
