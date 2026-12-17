@@ -764,13 +764,13 @@ void main() {
     await settle(tester);
     await check(tester, '64-violet-sky');
     await tapIt(tester, find.text('Tasks'));
-    await tapIt(tester, find.text('Work'));
+    await tapIt(tester, find.widgetWithText(ChoiceChip, 'Work'));
     await tapIt(tester, find.text('Filter'));
     await tapIt(tester, find.text('Save what is shown as a view'));
     await tester.enterText(find.byType(TextField).last, 'Work to do');
     await tapIt(tester, find.text('Save'));
     expect((s.views.single.name, s.views.single.area, s.views.single.status), ('Work to do', 'professional', 'todo'));
-    await tapIt(tester, find.text('All').first);
+    await tapIt(tester, find.widgetWithText(ChoiceChip, 'All').first);
     await tapIt(tester, find.text('Filter'));
     await check(tester, '65-saved-views');
     await tapIt(tester, find.text('Work to do'));

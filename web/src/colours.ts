@@ -3,10 +3,10 @@
 
 export const ACCENTS = ['look', 'blue', 'green', 'violet', 'rose'] as const
 export type Accent = (typeof ACCENTS)[number]
-export const ACCENT_LABEL: Record<Accent, string> = { look: 'Of the look', blue: 'Blue', green: 'Green', violet: 'Violet', rose: 'Rose' }
+export const ACCENT_LABEL: Record<Accent, string> = { look: 'Default', blue: 'Blue', green: 'Green', violet: 'Violet', rose: 'Rose' }
 export const BACKS = ['look', 'plain', 'sky', 'mint', 'sand'] as const
 export type Back = (typeof BACKS)[number]
-export const BACK_LABEL: Record<Back, string> = { look: 'Of the look', plain: 'Plain', sky: 'Sky', mint: 'Mint', sand: 'Sand' }
+export const BACK_LABEL: Record<Back, string> = { look: 'Default', plain: 'Plain', sky: 'Sky', mint: 'Mint', sand: 'Sand' }
 export interface Colours { accent: Accent; back: Back }
 export const NO_COLOURS: Colours = { accent: 'look', back: 'look' }
 

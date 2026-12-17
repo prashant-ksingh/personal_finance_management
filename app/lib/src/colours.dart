@@ -1,8 +1,8 @@
 // An accent colour and a background over any look (owner 2026-12-17, D18). Kept on this phone.
 // The values are the website's (web/src/colours.ts).
 
-const accentLabel = {'look': 'Of the look', 'blue': 'Blue', 'green': 'Green', 'violet': 'Violet', 'rose': 'Rose'};
-const backLabel = {'look': 'Of the look', 'plain': 'Plain', 'sky': 'Sky', 'mint': 'Mint', 'sand': 'Sand'};
+const accentLabel = {'look': 'Default', 'blue': 'Blue', 'green': 'Green', 'violet': 'Violet', 'rose': 'Rose'};
+const backLabel = {'look': 'Default', 'plain': 'Plain', 'sky': 'Sky', 'mint': 'Mint', 'sand': 'Sand'};
 
 typedef Tint = ({int primary, int fill, int soft, int ink});
 

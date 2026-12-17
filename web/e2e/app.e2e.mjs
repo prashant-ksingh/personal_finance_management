@@ -874,7 +874,7 @@ test("start and colours: what's new, the setup list, an accent with a background
   assert.equal(await primary(), '#6a3fb5');
 
   await p.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Tasks' }).click();
-  await p.getByLabel('Priority', { exact: true }).first().selectOption('high');
+  await p.getByRole('group', { name: 'Filter' }).getByRole('combobox').nth(1).selectOption('high');
   await p.getByRole('button', { name: 'Save this view' }).click();
   await p.getByLabel('Name of the view').fill('High first');
   const views = p.getByRole('group', { name: 'Saved views' });
@@ -882,7 +882,7 @@ test("start and colours: what's new, the setup list, an accent with a background
   await p.getByRole('button', { name: 'Show everything' }).click();
   await atAll('saved-views');
   await views.getByRole('button', { name: 'High first', exact: true }).click();
-  assert.equal(await p.getByLabel('Priority', { exact: true }).first().inputValue(), 'high');
+  assert.equal(await p.getByRole('group', { name: 'Filter' }).getByRole('combobox').nth(1).inputValue(), 'high');
   await p.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Today' }).click();
   await atAll('today-violet');
   await ctx.close();

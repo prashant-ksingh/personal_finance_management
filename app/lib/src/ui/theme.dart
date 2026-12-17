@@ -135,6 +135,7 @@ class Pal extends ThemeExtension<Pal> {
   Pal tinted(String accent, String back) {
     final t = dark ? tints[accent]?.$2 : tints[accent]?.$1;
     final b = dark ? backTints[back]?.$2 : backTints[back]?.$1;
+    if (t == null && b == null) return this;
     return Pal(
       bg: b == null ? bg : Color(b),
       surface: surface,

@@ -57,7 +57,7 @@ export function LookDialog({ open, current, onPreview, onColours = () => {}, onS
         {ACCENTS.map((a) => (
           <label key={a} className={`look${colours.accent === a ? ' on' : ''}`}>
             <input type="radio" name="accent" value={a} checked={colours.accent === a} onChange={() => tint({ accent: a })} />
-            <span className="look-sw" aria-hidden="true" style={{ background: a === 'look' ? LOOK_LABEL[picked].swatch[1] : TINTS[a].day.fill }} />
+            <span className="look-sw" aria-hidden="true" style={{ background: a === 'look' ? LOOK_LABEL[picked === 'system' ? 'peach' : picked].swatch[1] : TINTS[a].day.fill }} />
             <b>{ACCENT_LABEL[a]}</b>
           </label>
         ))}
