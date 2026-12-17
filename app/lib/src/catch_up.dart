@@ -2,7 +2,6 @@
 // other devices, and what time itself changed. The same rules as web/src/catch-up.ts.
 
 import 'board.dart';
-import 'life.dart';
 import 'model.dart';
 import 'pending.dart';
 import 'search_docs.dart';

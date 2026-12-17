@@ -2,7 +2,7 @@
 
 import 'dart:async';
 
-import 'package:material_ui/material_ui.dart';
+import 'package:material_ui/material_ui.dart' hide Focus;
 
 import '../app_state.dart';
 import '../board.dart';

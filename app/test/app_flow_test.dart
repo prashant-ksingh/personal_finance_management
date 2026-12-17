@@ -101,6 +101,10 @@ void main() {
     expect(s.entries.map((e) => e.text), ['Send the invoice']);
 
     await s.add(newEntry(area: 'both', kind: 'schedule', text: 'Dentist on MG Road', now: now, id: s.newId(), time: '16:30'));
+    expect(reminders.scheduled.map((a) => a.title), containsAll(['In 10 minutes: 16:30', 'Now: 16:30', 'Weekly sit-down']));
+    for (final k in ['morning', 'due', 'sunday']) {
+      await s.setReminder(k, false);
+    }
     expect(reminders.scheduled.map((a) => a.title), ['In 10 minutes: 16:30', 'Now: 16:30']);
     await s.syncNow();
     expect(server.rows.length, 2);
