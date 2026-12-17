@@ -48,6 +48,9 @@ fn check_name(name: &str) -> Result<String, ApiError> {
     if n.is_empty() || n.chars().count() > 60 {
         return Err(ApiError::BadRequest("name must be 1 to 60 characters"));
     }
+    if n.chars().any(char::is_control) {
+        return Err(ApiError::BadRequest("name has a character that cannot be kept"));
+    }
     Ok(n.to_string())
 }
 
@@ -240,6 +243,11 @@ pub async fn push_records(
         decoded.push((r.id, r.version, bytes));
     }
     let mut tx = state.db()?.begin().await?;
+    // One push at a time in this board's database. `seq` is given out before the commit: with two
+    // pushes at once, a reader could pass the numbers of the unfinished one and never see them.
+    sqlx::query("SELECT pg_advisory_xact_lock(1)")
+        .execute(&mut *tx)
+        .await?;
     let mut accepted = 0u32;
     let mut duplicates = Vec::new();
     for (id, version, bytes) in decoded {
