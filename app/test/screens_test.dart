@@ -740,6 +740,21 @@ void main() {
     expect(s.stickies, hasLength(1));
   });
 
+  testWidgets('focus: a clock for one task, with a reminder when it ends', (tester) async {
+    await phoneSize(tester);
+    final s = await board(tester);
+    await s.setWidgets((order: ['focus'], hidden: ['next', 'needs', 'numbers']));
+    await settle(tester);
+    await tapIt(tester, find.text('10 min'));
+    await tapIt(tester, find.text('Start'));
+    expect(s.focus!.minutes, 10);
+    expect((s.reminders as ListReminders).scheduled.where((a) => a.title == 'Time is up'), hasLength(1));
+    await check(tester, '56-focus');
+    await tapIt(tester, find.text('Stop'));
+    expect(s.focus, isNull);
+    expect((s.reminders as ListReminders).scheduled.where((a) => a.title == 'Time is up'), isEmpty);
+  });
+
   testWidgets('labels: several on one task, a new one, and the board filtered by it', (tester) async {
     await phoneSize(tester);
     final s = await board(tester);

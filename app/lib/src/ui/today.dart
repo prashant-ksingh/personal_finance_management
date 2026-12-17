@@ -13,6 +13,7 @@ import '../tasks.dart';
 import '../widgets.dart';
 import 'add.dart';
 import 'common.dart';
+import 'focus.dart';
 import 'home.dart';
 import 'notices.dart';
 import 'numbers.dart';
@@ -139,12 +140,13 @@ class TodayPage extends StatelessWidget {
                     evening?.status == 'done' ? 'Evening review held' : (evening?.status == 'absent' ? 'Evening review: absent' : 'Evening review at 21:00'),
                     style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: p.text),
                   ),
-                  Text(evening?.status == 'done' ? 'See you tomorrow.' : '4 steps · about 10 minutes', style: TextStyle(fontSize: 14, color: p.muted)),
+                  Text([evening?.status == 'done' ? 'See you tomorrow.' : '4 steps · about 10 minutes', if (reviewStreak(s.reviews, now) > 1) '${reviewStreak(s.reviews, now)} evenings in a row'].join(' · '), style: TextStyle(fontSize: 14, color: p.muted)),
                 ]),
               ),
               IconButton.filled(tooltip: 'Open the evening review', onPressed: () => go(AppTab.reviews), icon: const Icon(Icons.chevron_right), style: IconButton.styleFrom(minimumSize: const Size(48, 48))),
             ]),
           ]),
+            'focus': FocusPanel(state: s, tasks: [for (final e in tasks) if (taskStatus(e) != 'done') e]),
             'stickies': StickiesPanel(state: s),
           }, s.widgets),
           Center(

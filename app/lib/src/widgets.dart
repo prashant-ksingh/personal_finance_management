@@ -8,6 +8,7 @@ const todayCards = {
   'needs': 'Needs you first',
   'tasks': "Today's tasks",
   'numbers': 'Numbers',
+  'focus': 'Focus',
   'stickies': 'Stickies',
   'money': 'Money left this month',
   'schedule': 'Schedule',

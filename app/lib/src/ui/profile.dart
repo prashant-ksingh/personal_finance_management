@@ -4,6 +4,7 @@
 
 import 'package:material_ui/material_ui.dart';
 
+import '../day_alerts.dart';
 import '../app_state.dart';
 import '../autolock.dart';
 import '../model.dart';
@@ -228,6 +229,16 @@ class _ProfilePageState extends State<ProfilePage> {
             ),
             Line(lead: const Icon(Icons.block), title: 'Never read', sub: 'Contacts, messages, calls and location', divider: false),
           ]),
+        _group('Reminders', [
+          for (final (i, e) in reminderKinds.entries.indexed)
+            Line(
+              lead: const Icon(Icons.notifications_none),
+              title: e.value.$1,
+              sub: e.value.$2,
+              trailing: Semantics(label: e.value.$1, child: Switch(value: s.remindersOn.contains(e.key), onChanged: (on) => s.setReminder(e.key, on))),
+              divider: i < reminderKinds.length - 1,
+            ),
+        ]),
         _group('Appearance', [
           for (final (v, l, i) in [('system', 'Same as the phone', Icons.brightness_auto), ('peach', 'Peach', Icons.wb_sunny_outlined), ('light', 'Light', Icons.light_mode_outlined), ('plum', 'Plum', Icons.nights_stay_outlined), ('dark', 'Black', Icons.dark_mode_outlined)])
             Line(

@@ -5,7 +5,9 @@ import { shortfalls, type HealthLog, type HealthTarget } from '../health'
 import { dueForContact, type Contact, type Person } from '../people'
 import { explainBehind, isBehind, type Project } from '../projects'
 import { AREA_LABEL, AREAS, CATEGORY_LABEL, formatRupees, latestVersions, localDay, MAX_TEXT, moneyLeft, scheduleFor, type Area, type Entry, type NewEntry } from '../records'
-import { current, finish, markAbsent, newReview, overdue, PERIOD_LABEL, PERIODS, periodBounds, reschedule, start, latestReviews, type Period, type Review } from '../reviews'
+import { current, finish, markAbsent, newReview, overdue, PERIOD_LABEL, PERIODS, periodBounds, reschedule, start, latestReviews, type Period, type Review,
+  reviewStreak,
+} from '../reviews'
 import type { WeeklyData } from '../weekly'
 import type { View } from './Shell'
 import type { TopRow } from '../on-top'
@@ -46,6 +48,7 @@ const tomorrowOf = (now: Date) => localDay(new Date(now.getFullYear(), now.getMo
 
 export function Reviews({ reviews, data, weekly, todo, onOpen, now, onSave, onAdd, onGo }: Props) {
   const [sitting, setSitting] = useState(false)
+  const streak = reviewStreak(reviews, now)
   const missed = latestReviews(reviews).filter((r) => overdue(r, now)).sort((a, b) => b.scheduledAt.localeCompare(a.scheduledAt))
   const absent = latestReviews(reviews).filter((r) => r.status === 'absent').sort((a, b) => b.scheduledAt.localeCompare(a.scheduledAt))
 
@@ -58,6 +61,7 @@ export function Reviews({ reviews, data, weekly, todo, onOpen, now, onSave, onAd
       {sitting && <SitdownPart data={weekly} now={now} todo={todo} onGo={onGo} onOpen={onOpen} />}
       {/* Kept while the sit-down is open, so words typed in a review are still there afterwards. */}
       <div style={{ display: sitting ? 'none' : 'contents' }}>
+      {streak > 1 && <p className="muted" role="note">{streak} evening reviews in a row.</p>}
       {missed.map((r) => <Missed key={r.id} r={r} onSave={onSave} />)}
       {PERIODS.map((p) => (
         <ReviewCard key={p} period={p} r={current(reviews, p, now)} data={data} now={now} onSave={onSave} onAdd={onAdd} onGo={onGo} />

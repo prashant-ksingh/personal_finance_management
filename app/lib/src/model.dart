@@ -734,6 +734,17 @@ bool inReview(Iterable<Review> all, String period, DateTime now) {
   return r != null && r.status == 'open' && now.isBefore(periodBounds(r.period, r.key).end);
 }
 
+/// Evenings held one after another, up to today; tonight's counts once it is held.
+int reviewStreak(Iterable<Review> all, DateTime now) {
+  final held = {for (final r in latestOf(all)) if (r.period == 'evening' && r.status == 'done') r.key};
+  String key(int back) => periodKey('evening', DateTime(now.year, now.month, now.day - back, 12));
+  var n = 0;
+  for (var back = held.contains(key(0)) ? 0 : 1; held.contains(key(back)); back++) {
+    n++;
+  }
+  return n;
+}
+
 bool eveningDue(Iterable<Review> all, DateTime now) {
   final r = currentReview(all, 'evening', now) ?? Review.fresh('evening', now, 'not-saved');
   if (r.status == 'open') return true;

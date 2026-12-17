@@ -11,6 +11,8 @@ import 'autolock.dart';
 import 'board.dart';
 import 'inbox.dart';
 import 'catch_up.dart';
+import 'day_alerts.dart';
+import 'focus.dart';
 import 'labels.dart';
 import 'later.dart';
 import 'life.dart';
@@ -244,6 +246,35 @@ class AppState extends ChangeNotifier {
     await settings.write('today_area', a);
   }
 
+  /// Which reminders are on (D5, D6), and the running focus clock (D7).
+  Set<String> remindersOn = reminderKinds.keys.toSet();
+  Focus? focus;
+
+  Future<void> setReminder(String kind, bool on) async {
+    remindersOn = {...remindersOn}..remove(kind);
+    if (on) remindersOn.add(kind);
+    notifyListeners();
+    await settings.write('reminders', remindersOn.join(','));
+    await _remind();
+  }
+
+  Future<void> setFocus(Focus? f) async {
+    focus = f;
+    notifyListeners();
+    await settings.write('focus', writeFocus(f));
+    await _remind();
+  }
+
+  Future<void> _remind() async {
+    final now = clock(), f = focus;
+    final all = [
+      ...alertsFor(entries, now),
+      ...dayAlerts(now: now, on: remindersOn, entries: latest, pending: pending, people: people, contacts: contacts),
+      if (f != null && focusEnd(f).isAfter(now)) Alert(stableId('focus'), focusEnd(f), 'Time is up', latest.where((e) => e.id == f.taskId).firstOrNull?.text ?? 'Your focus time is over.'),
+    ]..sort((a, b) => a.at.compareTo(b.at));
+    await reminders.replaceAll(all);
+  }
+
   WidgetPref widgets = noPref;
   Future<void> setWidgets(WidgetPref p) async {
     widgets = p;
@@ -359,6 +390,8 @@ class AppState extends ChangeNotifier {
     todayArea = areas.contains(kept) ? kept! : 'both';
     later = readLater(await settings.read('later'));
     widgets = readPref(await settings.read('widgets'));
+    remindersOn = readReminders(await settings.read('reminders'));
+    focus = readFocus(await settings.read('focus'));
     _looked = DateTime.tryParse(await settings.read('looked') ?? '');
     _phoneId = await settings.read('phone_id') ?? '';
     _link = await store.link();
@@ -493,7 +526,7 @@ class AppState extends ChangeNotifier {
     entries = es;
     limits = ls;
     others = os;
-    await reminders.replaceAll(alertsFor(entries, clock()));
+    await _remind();
   }
 
   Future<void> add(Entry e) => save(e);
@@ -524,7 +557,7 @@ class AppState extends ChangeNotifier {
       others = [...others, r as Rec];
     }
     notifyListeners();
-    await reminders.replaceAll(alertsFor(entries, clock()));
+    await _remind();
     unawaited(syncNow());
   }
 

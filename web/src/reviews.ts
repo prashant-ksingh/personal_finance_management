@@ -150,6 +150,15 @@ export function overdue(r: Review, now: Date): boolean {
   return (r.status === 'scheduled' || r.status === 'open') && now >= periodBounds(r.period, r.key).end
 }
 
+/** Evenings held one after another, up to today; tonight's counts once it is held. */
+export function reviewStreak(all: Review[], now: Date): number {
+  const held = new Set(latestReviews(all).filter((r) => r.period === 'evening' && r.status === 'done').map((r) => r.key))
+  const key = (back: number) => periodKey('evening', new Date(now.getFullYear(), now.getMonth(), now.getDate() - back, 12))
+  let n = 0
+  for (let back = held.has(key(0)) ? 0 : 1; held.has(key(back)); back++) n++
+  return n
+}
+
 /** Newest version of each review. */
 export function latestReviews(all: Review[]): Review[] {
   const best = new Map<string, Review>()

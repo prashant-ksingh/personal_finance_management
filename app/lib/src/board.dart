@@ -559,6 +559,7 @@ class Alert {
   final String body;
 }
 
+int stableId(String s) => _stableId(s);
 int _stableId(String s) {
   var h = 0x811c9dc5;
   for (final c in utf8.encode(s)) {

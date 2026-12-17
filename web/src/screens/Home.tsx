@@ -32,7 +32,9 @@ import { LaterPick } from './Flyouts'
 import { inForce, latest, type Bylaw } from '../decisions'
 import { currentTargets, weekSummary } from '../health'
 import { expectedProgress, isBehind } from '../projects'
-import { current, type Review } from '../reviews'
+import { current, reviewStreak, type Review } from '../reviews'
+import { taskStatus, todayTasks } from '../tasks'
+import { FocusCard } from './Focus'
 import type { Section } from './Shell'
 import { healthBehind, spendByDay, spendsBehind, stepsByDay } from '../what'
 import { BarChart } from './Charts'
@@ -137,6 +139,7 @@ export function Home({ entries, limits, board = EMPTY, bylaws = [], name = '', r
     line: (
         <SpendLine entries={entries} now={now} budget={money.budget} onSee={() => setChart('spend')} />
     ),
+    focus: onSave && <FocusCard tasks={todayTasks(mine, day).filter((e) => taskStatus(e) !== 'done')} all={latestVersions(entries)} onSave={onSave} />,
     stickies: onSticky && <Stickies all={stickies} area={area} now={now} onSave={onSticky} />,
   }
 
@@ -208,6 +211,7 @@ function ReviewCard({ reviewDue, onReview, reviews, bylaws, now }: { reviewDue: 
   const at = r ? new Date(r.scheduledAt) : new Date(now.getFullYear(), now.getMonth(), now.getDate(), 21, 0)
   const time = `${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}`
   const laws = inForce(bylaws).slice(0, 3)
+  const streak = reviewStreak(reviews, now)
   return (
     <article className="card hero" aria-labelledby="hero-title">
       <div className="hero-top">
@@ -224,6 +228,7 @@ function ReviewCard({ reviewDue, onReview, reviews, bylaws, now }: { reviewDue: 
         <div>
           {reviewDue ? <strong>The evening review is due.</strong> : <strong>Evening review at {time}</strong>}
           <span>About ten minutes: today, spending, decisions, tomorrow's plan.</span>
+          {streak > 1 && <span>{streak} evenings in a row.</span>}
         </div>
         {onReview && (reviewDue ? <button className="primary" onClick={onReview}>Go to the evening review</button> : <button className="round" onClick={onReview} aria-label="Open reviews">›</button>)}
       </div>
