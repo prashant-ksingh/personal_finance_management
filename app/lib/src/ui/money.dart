@@ -66,8 +66,8 @@ class _MoneyPageState extends State<MoneyPage> {
       children: [
         PageTitle('Finance', kicker: monthWords(month)),
         SearchField(state: s, tab: 'money'),
-        FlowPanel(state: s, at: period, onAt: (v) => setState(() => picked = v)),
         OnTopPanel(state: s, tab: 'money'),
+        FlowPanel(state: s, at: period, onAt: (v) => setState(() => picked = v)),
         NumbersPanel(state: s, tab: 'money'),
         Panel(color: p.dark ? p.blueSoft : p.blue, children: [
           Text('Money left this month', style: TextStyle(color: p.dark ? p.blueInk : Colors.white70, fontSize: 15)),

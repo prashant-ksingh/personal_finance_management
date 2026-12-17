@@ -114,6 +114,8 @@ export default function App() {
     const form = document.querySelector(`[aria-labelledby="${jump.to}"]`)
     form?.scrollIntoView({ block: 'center' })
     form?.querySelector<HTMLElement>('input, select, textarea')?.focus()
+    // Once: the next visit to the page starts as usual.
+    setJump(null)
   }, [jump])
   // How long the board stays open without use; a setting of this device (Profile, Security).
   const [lockAfter, setLockAfter] = useState<LockChoice>(() => lockMinutes.get())
@@ -650,7 +652,7 @@ export default function App() {
             photos: filesOf(records.filter(isType<FileMeta>('file')), 'photo'),
           }} />}
           {view === 'inbox' && <Inbox items={inbox} projects={latest(records.filter(isType<Project>('project'))).filter(projectOpen)} now={now} onSave={save} findId={find?.tab === 'inbox' ? find.id : undefined} />}
-          {view === 'decisions' && <Decisions papers={papers} about={about} decisions={records.filter(isType<Decision>('decision'))} points={records.filter(isType<Point>('point'))} people={latestPeople(records)} find={find} inEveningReview={inReview(reviews, 'evening', now)} now={now} onSave={save} />}
+          {view === 'decisions' && <Decisions start={jump?.to === 'new-decision-title' ? jump : null} papers={papers} about={about} decisions={records.filter(isType<Decision>('decision'))} points={records.filter(isType<Point>('point'))} people={latestPeople(records)} find={find} inEveningReview={inReview(reviews, 'evening', now)} now={now} onSave={save} />}
           {view === 'bylaws' && <Bylaws bylaws={records.filter(isType<Bylaw>('bylaw'))} decisions={records.filter(isType<Decision>('decision'))} inMonthlyReview={inReview(reviews, 'monthly', now)} now={now} onSave={save} />}
           {view === 'reports' && <Reports preset={preset} records={records} now={now} hideNamesDefault={profile.hideNames} onGo={goTo} onOpen={(tab, card) => openIt({ tab, card })} />}
           </TabSearch>

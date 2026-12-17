@@ -11,7 +11,7 @@ void main() {
   final all = [
     money('spend', '2026-12-17', 50, 'food'),
     money('spend', '2026-12-14', 200, 'food'),
-    money('spend', '2026-12-01', 30, 'travel'),
+    money('spend', '2026-12-01', 30, 'transport'),
     money('spend', '2026-11-30', 9000, 'food'),
     money('received', '2026-11-28', 20000),
     money('spend', '2025-06-02', 70, 'food'),

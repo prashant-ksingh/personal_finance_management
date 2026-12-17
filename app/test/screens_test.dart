@@ -511,8 +511,9 @@ void main() {
     await phoneSize(tester);
     final s = await board(tester);
     await tapIt(tester, find.text('Finance').last);
-    expect(find.text('Money left this month'), findsOneWidget);
     await check(tester, '11-money');
+    await down(tester, 500);
+    expect(find.text('Money left this month'), findsOneWidget);
 
     await tapIt(tester, find.text('Reviews').last);
     await tapIt(tester, find.text('Start the evening review'));
@@ -658,6 +659,7 @@ void main() {
     await phoneSize(tester);
     final s = await board(tester);
     await tapIt(tester, find.text('Finance').last);
+    await down(tester, 450);
     expect(find.text('Others owe you'), findsOneWidget);
     await check(tester, '47-finance-numbers');
     await down(tester, 700);
@@ -1025,7 +1027,7 @@ void main() {
     expect(inResults('Family'), findsOneWidget);
     await check(tester, '34-search-detail');
     await tapIt(tester, find.text('Open Finance'));
-    expect(find.text('Money left this month'), findsOneWidget);
+    expect(find.text('Income and expense'), findsOneWidget);
     expect(searchBox(), findsNothing);
   });
 

@@ -10,9 +10,9 @@ afterEach(cleanup)
 // A Thursday.
 const now = new Date(2026, 11, 17, 12)
 const today = '2026-12-17'
-const spend = (id: string, day: string, rupees: number, category: 'food' | 'travel' = 'food'): Entry => ({ ...newEntry({ area: 'personal', kind: 'spend', text: id, amount: rupees * 100, category }, now, id), day })
+const spend = (id: string, day: string, rupees: number, category: 'food' | 'transport' = 'food'): Entry => ({ ...newEntry({ area: 'personal', kind: 'spend', text: id, amount: rupees * 100, category }, now, id), day })
 const got = (id: string, day: string, rupees: number): Entry => ({ ...newEntry({ area: 'personal', kind: 'received', text: id, amount: rupees * 100, personId: 'p' }, now, id), day })
-const all = [spend('Tea', '2026-12-17', 50), spend('Lunch', '2026-12-14', 200), spend('Bus', '2026-12-01', 30, 'travel'), spend('Rent', '2026-11-30', 9000), got('Salary', '2026-11-28', 20000), spend('Old', '2025-06-02', 70), got('Refund', '2026-12-16', 100)]
+const all = [spend('Tea', '2026-12-17', 50), spend('Lunch', '2026-12-14', 200), spend('Bus', '2026-12-01', 30, 'transport'), spend('Rent', '2026-11-30', 9000), got('Salary', '2026-11-28', 20000), spend('Old', '2025-06-02', 70), got('Refund', '2026-12-16', 100)]
 
 test('the day, week, month and year around a day, and the ones beside it', () => {
   expect(periodOf('week', '2026-12-20')).toEqual({ span: 'week', from: '2026-12-14', to: '2026-12-20', label: '14 Dec – 20 Dec 2026' })
@@ -30,7 +30,7 @@ test('income and expense of a period, only the newest version counted', () => {
   const flow = (span: Parameters<typeof periodOf>[0], day = today) => flowIn([...all, edited], periodOf(span, day))
   expect([flow('day'), flow('week'), flow('month'), flow('month', '2026-11-02')]).toEqual([{ income: 0, spent: 8000 }, { income: 10000, spent: 28000 }, { income: 10000, spent: 31000 }, { income: 2000000, spent: 900000 }])
   expect([leftWords({ income: 500, spent: 200 }), leftWords({ income: 0, spent: 200 })]).toEqual(['₹3 left over', '₹2 more spent than came in'])
-  expect(moneyIn(all, periodOf('month', today)).spent).toEqual({ food: 25000, travel: 3000 })
+  expect(moneyIn(all, periodOf('month', today)).spent).toEqual({ food: 25000, transport: 3000 })
 })
 
 test('the columns, the list of every period, and the bars', () => {

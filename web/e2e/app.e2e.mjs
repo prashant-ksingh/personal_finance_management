@@ -547,7 +547,7 @@ test('money: limits, the board objects to a broken limit, a reason is recorded',
   await p.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Finance' }).click();
   assert.equal(await p.locator('.money .big').textContent(), '₹4,410');
   await p.getByText('Over a limit — reason: Friend’s birthday').waitFor();
-  assert.equal(await p.locator('td.over').textContent(), '−₹90');
+  assert.equal(await p.getByRole('region', { name: 'By category' }).locator('td.over').textContent(), '−₹90');
 
   for (const [name, [width, height]] of Object.entries(VIEWPORTS)) {
     await p.setViewportSize({ width, height });

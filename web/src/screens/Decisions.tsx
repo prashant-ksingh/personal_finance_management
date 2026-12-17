@@ -37,6 +37,8 @@ interface Props {
   /** Set when search opens a decision: every section shows again, so it cannot be hidden. */
   find?: object | null
   /** Start a new decision about this person. */
+  /** Quick add asked for a new decision: the form opens. */
+  start?: object | null
   about?: string
   papers?: PaperTools
   now: Date
@@ -65,10 +67,15 @@ const STATUS_LABEL: Record<Status, string> = {
 const dayLabel = (day: string) => new Date(`${day}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
 const when = (d: Date) => d.toLocaleString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false })
 
-export function Decisions({ decisions, points, people = [], inEveningReview = false, find = null, about = '', papers, now, onSave }: Props) {
+export function Decisions({ decisions, points, people = [], inEveningReview = false, find = null, about = '', papers, now, onSave, start = null }: Props) {
   const [tab, setTab] = useState<DecisionSection | 'all'>('all')
   const [msg, setMsg] = useState('')
   const [adding, setAdding] = useState(!!about)
+  const [started, setStarted] = useState<object | null>(null)
+  if (start && start !== started) {
+    setStarted(start)
+    setAdding(true)
+  }
   const [seen, setSeen] = useState(find)
   if (find !== seen) {
     setSeen(find)
