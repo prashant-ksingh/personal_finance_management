@@ -235,7 +235,9 @@ class _MoneyFormState extends State<_MoneyForm> {
     super.dispose();
   }
 
-  Future<void> _save() async {
+  final _once = Once();
+  Future<void> _save() => _once(_saveNow);
+  Future<void> _saveNow() async {
     final v = parseRupees(amount.text);
     if (v == null || v == 0) return setState(() => error = 'Write the amount, like 250 or 1,200.50.');
     try {
@@ -331,7 +333,9 @@ class _AmountSheetState extends State<AmountSheet> {
   late final amount = TextEditingController(text: widget.current == null ? '' : formatRupees(widget.current!).replaceFirst('₹', ''));
   String error = '';
 
-  Future<void> _save() async {
+  final _once = Once();
+  Future<void> _save() => _once(_saveNow);
+  Future<void> _saveNow() async {
     final v = parseRupees(amount.text);
     if (v == null || (v == 0 && !widget.allowZero)) return setState(() => error = widget.allowZero ? 'Write the amount, like 2,000 (0 = nothing).' : 'Write the amount, like 20,000.');
     try {

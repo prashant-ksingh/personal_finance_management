@@ -418,7 +418,9 @@ class _TaskSheetState extends State<_TaskSheet> {
   String error = '';
   bool busy = false;
 
-  Future<void> _save() async {
+  final _once = Once();
+  Future<void> _save() => _once(_saveNow);
+  Future<void> _saveNow() async {
     final s = widget.state;
     final now = s.clock();
     setState(() => error = '');

@@ -86,7 +86,9 @@ class _AddSheetState extends State<AddSheet> {
 
   Person? get _person => widget.state.people.where((x) => x.id == personId).firstOrNull;
 
-  Future<void> _save() async {
+  final _once = Once();
+  Future<void> _save() => _once(_saveNow);
+  Future<void> _saveNow() async {
     final s = widget.state;
     final now = s.clock();
     final today = localDay(now);

@@ -115,7 +115,9 @@ class _LabelsSheetState extends State<LabelsSheet> {
   String error = '';
   bool busy = false;
 
-  Future<void> _save() async {
+  final _once = Once();
+  Future<void> _save() => _once(_saveNow);
+  Future<void> _saveNow() async {
     final s = widget.state, now = s.clock();
     setState(() => error = '');
     try {

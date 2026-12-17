@@ -182,7 +182,9 @@ class _PersonSheetState extends State<_PersonSheet> {
   String? colour;
   String error = '';
 
-  Future<void> _save() async {
+  final _once = Once();
+  Future<void> _save() => _once(_saveNow);
+  Future<void> _saveNow() async {
     final s = widget.state;
     try {
       var x = Person.fresh(name: name.text, relation: relation.text, now: s.clock(), id: s.newId(), keepInTouchDays: every);
@@ -494,7 +496,9 @@ class _AboutSheetState extends State<_AboutSheet> {
     super.dispose();
   }
 
-  Future<void> _save() async {
+  final _once = Once();
+  Future<void> _save() => _once(_saveNow);
+  Future<void> _saveNow() async {
     try {
       await widget.state.save(widget.person.about(widget.state.clock(), name: name.text, relation: relation.text, known: known.text, keepInTouchDays: every));
       doneFeel();
@@ -545,7 +549,9 @@ class _RatingState extends State<_Rating> {
     super.dispose();
   }
 
-  Future<void> _save() async {
+  final _once = Once();
+  Future<void> _save() => _once(_saveNow);
+  Future<void> _saveNow() async {
     final n = pick!;
     final ok = await keepIt(context, () => widget.state.save(widget.person.rated(n, why.text, widget.state.clock())), 'Rating saved: $n');
     if (!ok || !mounted) return;

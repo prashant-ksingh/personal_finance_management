@@ -974,7 +974,8 @@ test('income: a salary without a person, with a comment, from Quick add; counted
     await p.screenshot({ path: `${SHOTS}/${name}-income-form.png` });
   }
   await p.setViewportSize({ width: 1440, height: 900 });
-  await form.getByRole('button', { name: 'Add', exact: true }).click();
+  await form.getByRole('button', { name: 'Add', exact: true }).dblclick(); // a double click saves it once
+  await p.waitForTimeout(400);
   await p.getByRole('article', { name: 'Income and expense' }).getByText('₹50,000 left over').waitFor();
   await p.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Finance' }).click();
   const list = p.getByRole('region', { name: 'Money got this month' });

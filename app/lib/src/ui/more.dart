@@ -195,7 +195,9 @@ class _PlaceSheetState extends State<_PlaceSheet> {
   late String day = widget.d.effective ?? localDay(widget.state.clock());
   String error = '';
 
-  Future<void> _save() async {
+  final _once = Once();
+  Future<void> _save() => _once(_saveNow);
+  Future<void> _saveNow() async {
     try {
       await widget.state.save(widget.d.put(how, day, widget.state.clock()));
       doneFeel();
@@ -264,7 +266,9 @@ class _DecisionSheetState extends State<_DecisionSheet> {
   late String? personId = widget.personId;
   String error = '';
 
-  Future<void> _save() async {
+  final _once = Once();
+  Future<void> _save() => _once(_saveNow);
+  Future<void> _saveNow() async {
     final s = widget.state;
     try {
       await s.save(Decision.fresh(area: area, title: title.text, reason: reason.text, coolingHours: hours, now: s.clock(), id: s.newId(), endDate: endDate, personId: personId));
@@ -465,7 +469,9 @@ class _ProjectSheetState extends State<_ProjectSheet> {
   String? due;
   String error = '';
 
-  Future<void> _save() async {
+  final _once = Once();
+  Future<void> _save() => _once(_saveNow);
+  Future<void> _saveNow() async {
     final s = widget.state;
     if (due == null) return setState(() => error = 'Pick the due date.');
     try {

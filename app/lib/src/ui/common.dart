@@ -275,6 +275,20 @@ class ErrorText extends StatelessWidget {
         );
 }
 
+/// Runs one save at a time: a quick double tap must not save the same thing twice.
+class Once {
+  bool _on = false;
+  Future<void> call(Future<void> Function() save) async {
+    if (_on) return;
+    _on = true;
+    try {
+      await save();
+    } finally {
+      _on = false;
+    }
+  }
+}
+
 /// A one-line text box with a label; spell-checked unless [plain].
 class Field extends StatelessWidget {
   const Field(this.controller, this.label, {super.key, this.number = false, this.lines = 1, this.plain = false, this.onSubmitted, this.autofocus = false, this.maxLength});

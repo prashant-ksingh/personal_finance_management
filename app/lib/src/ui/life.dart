@@ -188,7 +188,9 @@ class _PortionsSheetState extends State<PortionsSheet> {
     }
   }
 
-  Future<void> _save() => _try(() async {
+  final _once = Once();
+  Future<void> _save() => _once(_saveNow);
+  Future<void> _saveNow() => _try(() async {
         final s = widget.state, now = s.clock(), old = editing;
         final ic = icon.isEmpty ? null : icon;
         await s.save(old == null
@@ -454,7 +456,9 @@ class _HabitSheetState extends State<_HabitSheet> {
   late String start = localDay(widget.state.clock());
   String error = '';
 
-  Future<void> _save() async {
+  final _once = Once();
+  Future<void> _save() => _once(_saveNow);
+  Future<void> _saveNow() async {
     final s = widget.state, now = s.clock(), old = widget.edit;
     final when = group.startsWith('when:') ? group.substring(5) : 'any';
     final part = group.startsWith('part:') ? group.substring(5) : null;
@@ -659,7 +663,9 @@ class _MealSheetState extends State<MealSheet> {
     kcal.text = x.kcal == null ? '' : '${x.kcal}';
   }
 
-  Future<void> _save() async {
+  final _once = Once();
+  Future<void> _save() => _once(_saveNow);
+  Future<void> _saveNow() async {
     if (busy) return;
     final s = widget.state, now = s.clock();
     setState(() {

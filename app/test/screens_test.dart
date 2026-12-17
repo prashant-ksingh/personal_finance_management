@@ -841,6 +841,19 @@ void main() {
     await tapIt(tester, find.textContaining('With the bonus'));
     expect(find.text('Comment'), findsOneWidget);
     await check(tester, '68-income-open');
+    // A quick double tap keeps one change, not two.
+    await tapIt(tester, find.text('Edit'));
+    await tester.ensureVisible(find.widgetWithText(FilledButton, 'Save'));
+    await settle(tester);
+    final save = tester.widget<FilledButton>(find.widgetWithText(FilledButton, 'Save')).onPressed!;
+    final kept = s.entries.where((x) => x.id == e.id).length;
+    await tester.runAsync(() async {
+      save();
+      save();
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+    });
+    await settle(tester);
+    expect(s.entries.where((x) => x.id == e.id).length, kept + 1);
   });
 
   testWidgets('finance by period: a day, a month before, and the tracker on Today', (tester) async {

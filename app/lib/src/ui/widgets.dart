@@ -66,7 +66,9 @@ class _StickySheetState extends State<StickySheet> {
   late String colour = widget.sticky?.colour ?? 'yellow';
   String error = '';
 
-  Future<void> _save() async {
+  final _once = Once();
+  Future<void> _save() => _once(_saveNow);
+  Future<void> _saveNow() async {
     final s = widget.state;
     try {
       await s.save(widget.sticky?.changed(s.clock(), text: text.text, colour: colour) ?? Sticky.fresh(text: text.text, colour: colour, area: s.todayArea, now: s.clock(), id: s.newId()));

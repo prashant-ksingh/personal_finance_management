@@ -192,7 +192,9 @@ class _PayFormState extends State<_PayForm> {
     super.dispose();
   }
 
-  Future<void> _save() async {
+  final _once = Once();
+  Future<void> _save() => _once(_saveNow);
+  Future<void> _saveNow() async {
     final v = parseRupees(amount.text);
     if (v == null || v == 0) return setState(() => error = 'Write the amount in rupees.');
     final s = widget.state, now = s.clock();
@@ -273,7 +275,9 @@ class _PendingFormState extends State<PendingForm> {
 
   void _close() => widget.done != null ? widget.done!() : Navigator.of(context).pop();
 
-  Future<void> _save() async {
+  final _once = Once();
+  Future<void> _save() => _once(_saveNow);
+  Future<void> _saveNow() async {
     final s = widget.state, now = s.clock();
     final v = isMoney ? parseRupees(amount.text) : null;
     if (isMoney && (v == null || v == 0)) return setState(() => error = 'Write the amount in rupees.');
