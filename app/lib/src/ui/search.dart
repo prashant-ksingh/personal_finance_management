@@ -9,6 +9,7 @@ import '../search.dart';
 import '../search_docs.dart';
 import 'common.dart';
 import 'home.dart';
+import 'inbox.dart';
 import 'life.dart';
 import 'more.dart';
 import 'people.dart';
@@ -67,6 +68,7 @@ void openDoc(BuildContext context, AppState state, BoardDoc d) {
   }
   final page = switch (d.tab) {
     'tasks' => (AppState s) => TasksBoardPage(state: s) as Widget,
+    'inbox' => (AppState s) => InboxPage(state: s, show: state.inbox.where((x) => x.item.id == d.id).firstOrNull?.item.status ?? 'new') as Widget,
     'decisions' => (AppState s) => DecisionsPage(state: s) as Widget,
     'projects' => (AppState s) => ProjectsPage(state: s) as Widget,
     'health' => switch (d.type) {

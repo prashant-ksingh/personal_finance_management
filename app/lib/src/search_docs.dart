@@ -3,6 +3,7 @@
 // web/src/search-docs.ts.
 
 import 'board.dart';
+import 'inbox.dart';
 import 'life.dart';
 import 'model.dart';
 import 'search.dart';
@@ -30,7 +31,7 @@ class BoardDoc extends Doc {
 }
 
 /// The tabs in words, as on the website.
-const tabLabel = {'home': 'Today', 'tasks': 'Tasks', 'reviews': 'Reviews', 'money': 'Money', 'projects': 'Projects', 'people': 'People', 'health': 'Health', 'decisions': 'Decisions', 'bylaws': 'Bylaws'};
+const tabLabel = {'home': 'Today', 'tasks': 'Tasks', 'inbox': 'Inbox', 'reviews': 'Reviews', 'money': 'Money', 'projects': 'Projects', 'people': 'People', 'health': 'Health', 'decisions': 'Decisions', 'bylaws': 'Bylaws'};
 
 const _decisionStatus = {'cooling': 'Cooling', 'binding': 'Binding', 'withdrawn': 'Withdrawn', 'overturned': 'Overturned', 'completed': 'Completed', 'expired': 'Expired'};
 const _projectStatus = {'active': 'Active', 'paused': 'Paused', 'done': 'Done'};
@@ -187,6 +188,19 @@ List<BoardDoc> searchDocs(Iterable<Entry> entries, Iterable<Limit> limits, Itera
   }
   for (final x in _newest(of<MealPlan>(), (x) => '${x.day} ${x.meal}', (x) => x.created)) {
     if (x.text.isNotEmpty) put(x.id, x.created, 'health', 'Meal plan', x.text, x.day, _say('Meal', mealLabel[x.meal]));
+  }
+  final projects = {for (final p in of<Project>()) p.id: p.name};
+  for (final (:item, :since) in inboxList(others.whereType<InboxItem>())) {
+    put(item.id, item.created, 'inbox', 'Inbox', item.title, _dayOf(since), [
+      ..._say('From', item.url == null ? null : sourceOf(item.url!)),
+      ..._show('Link', item.url),
+      ..._say('Note', item.note),
+      ..._say('Idea for', ideaLabel[item.idea]),
+      ..._say('Tags', item.tags.join(', ')),
+      ..._say('Project', projects[item.projectId]),
+      ..._say('Status', inboxStatusLabel[item.status]),
+      ..._say('Area', areaLabel[item.area]),
+    ]);
   }
   for (final r in of<Review>()) {
     put(r.id, r.created, 'reviews', 'Review', periodLabel[r.period]!, _dayOf(r.scheduledAt), [

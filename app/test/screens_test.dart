@@ -15,11 +15,13 @@ import 'package:prfc_app/main.dart';
 import 'package:prfc_app/src/app_state.dart';
 import 'package:prfc_app/src/board.dart';
 import 'package:prfc_app/src/greetings.dart';
+import 'package:prfc_app/src/inbox.dart';
 import 'package:prfc_app/src/life.dart';
 import 'package:prfc_app/src/model.dart';
 import 'package:prfc_app/src/rust/api/crypto.dart';
 import 'package:prfc_app/src/rust/frb_generated.dart';
 import 'package:prfc_app/src/search_docs.dart';
+import 'package:prfc_app/src/share_door.dart';
 import 'package:prfc_app/src/sync.dart';
 import 'package:prfc_app/src/tasks.dart';
 import 'package:prfc_app/src/ui/add.dart' show AddSheet;
@@ -30,6 +32,33 @@ import 'package:prfc_app/src/ui/theme.dart' show Pal;
 
 import 'app_flow_test.dart' show FakeFingerprint, ListReminders, MemoryPhoneStore;
 import 'fake_server.dart';
+
+/// Android's Share menu and browser, pretended.
+class FakeDoor implements ShareDoor {
+  Shared? waiting;
+  void Function()? _tell;
+  final opened = <String>[];
+  bool works = true;
+  void share(String text, [String subject = '']) {
+    waiting = (text: text, subject: subject);
+    _tell?.call();
+  }
+
+  @override
+  void listen(void Function() waiting) => _tell = waiting;
+  @override
+  Future<Shared?> take() async {
+    final s = waiting;
+    waiting = null;
+    return s;
+  }
+
+  @override
+  Future<bool> open(String url) async {
+    opened.add(url);
+    return works;
+  }
+}
 
 const password = 'correct horse battery 2026';
 final now = DateTime(2026, 12, 16, 10, 0);
@@ -92,7 +121,7 @@ void main() {
     if (shots) await expectLater(find.byType(MaterialApp), matchesGoldenFile('file:///D:/PRFC/local_only/phone/$name.png'));
   }
 
-  Future<AppState> board(WidgetTester tester, {bool seed = true, String theme = 'light', FingerprintKey? finger, DateTime? at}) async {
+  Future<AppState> board(WidgetTester tester, {bool seed = true, String theme = 'light', FingerprintKey? finger, DateTime? at, ShareDoor? door}) async {
     final server = FakeServer();
     final s = AppState(
       store: MemoryPhoneStore(),
@@ -101,6 +130,7 @@ void main() {
       pair: (b, c, n) => completePairing(b, c, n, client: server.client()),
       clock: () => at ?? now,
       fingerprint: finger,
+      door: door,
     );
     await tester.runAsync(() async {
       await s.start();
@@ -175,6 +205,10 @@ void main() {
 
   Future<void> openMenu(WidgetTester tester, String item) async {
     await tapIt(tester, find.byTooltip('Open the menu'));
+    if (find.text(item).evaluate().isEmpty) {
+      await tester.drag(find.descendant(of: find.byType(Drawer), matching: find.byType(ListView)), const Offset(0, -300));
+      await settle(tester);
+    }
     await tapIt(tester, find.text(item).last);
   }
 
@@ -720,6 +754,120 @@ void main() {
     expect(find.text('Put away'), findsOneWidget);
   });
 
+  testWidgets('inbox: shared while locked, kept after unlocking, opened, used, and filed under a project', (tester) async {
+    await phoneSize(tester);
+    final door = FakeDoor();
+    final s = await board(tester, door: door);
+    List<(String, String)> kept() => [for (final x in s.inbox) (x.item.title, x.item.status)];
+    s.lock();
+    await settle(tester);
+    expect(find.textContaining('Something you shared is waiting'), findsNothing);
+    door.share('Garden on a small balcony\nhttps://www.instagram.com/reel/DAbc123/?igsh=MTc4');
+    await settle(tester);
+    expect(find.textContaining('Something you shared is waiting'), findsOneWidget);
+    expect(find.textContaining('Garden'), findsNothing, reason: 'nothing of it is shown while locked');
+    await check(tester, '51-share-locked');
+    await tester.runAsync(() => s.unlock(password));
+    await settle(tester);
+    expect(find.text('Keep it in the Inbox'), findsOneWidget);
+    expect(find.text('Instagram'), findsOneWidget);
+    await check(tester, '52-share-sheet');
+    await tapIt(tester, find.widgetWithText(ChoiceChip, 'Plan'));
+    await tester.enterText(find.widgetWithText(TextField, 'Tags, like garden, diy (optional)'), '#Garden diy');
+    await tapIt(tester, find.text('Keep it'));
+    expect(kept(), [('Garden on a small balcony', 'new')]);
+    expect(s.inbox.single.item.m, containsPair('url', 'https://www.instagram.com/reel/DAbc123/'));
+    expect((s.inbox.single.item.idea, s.inbox.single.item.tags.join(' ')), ('plan', 'garden diy'));
+
+    // The same link again is said, and closing it keeps nothing.
+    door.share('https://www.instagram.com/reel/DAbc123/?igsh=other');
+    await settle(tester);
+    expect(find.text('Already in the Inbox (New)'), findsOneWidget);
+    await tapIt(tester, find.text('Cancel'));
+    expect(s.inbox, hasLength(1));
+    expect(s.shared, isNull);
+
+    await openMenu(tester, 'Inbox');
+    for (final words in ['Meal prep https://youtu.be/xYz?si=abc', 'Ask Ravi about the plumber', 'A very long title that somebody wrote without stopping about curtains, colours and plants https://example.com/a']) {
+      await tapIt(tester, find.text('Keep something'));
+      await tester.enterText(find.widgetWithText(TextField, 'Paste a link, or write anything'), words);
+      await settle(tester);
+      if (words.startsWith('Meal')) {
+        expect(find.text('YouTube · Meal prep'), findsOneWidget);
+        await check(tester, '53-inbox-add');
+      }
+      await tapIt(tester, find.text('Keep it'));
+    }
+    expect(find.text('New 4'), findsOneWidget);
+    await check(tester, '54-inbox');
+    Finder inCard(String id, String words) => find.descendant(of: find.byKey(ValueKey(id)), matching: find.text(words));
+    String idOf(String title) => s.inbox.firstWhere((x) => x.item.title == title).item.id;
+    final meal = idOf('Meal prep'), plumber = idOf('Ask Ravi about the plumber'), garden = idOf('Garden on a small balcony');
+
+    await scrollTo(tester, inCard(meal, 'Meal prep'));
+    await tester.tap(inCard(meal, 'Meal prep'));
+    await settle(tester);
+    expect(door.opened, ['https://youtu.be/xYz']);
+    door.works = false;
+    await tester.tap(inCard(meal, 'Meal prep'));
+    await settle(tester);
+    expect(find.text('The link could not be opened on this phone.'), findsOneWidget);
+
+    await tapIt(tester, inCard(meal, 'Make a task'));
+    expect(s.latest.where((e) => e.kind == 'task' && e.text == 'Meal prep https://youtu.be/xYz'), hasLength(1));
+    await scrollTo(tester, inCard(plumber, 'Plan a time'));
+    await tapIt(tester, inCard(plumber, 'Plan a time'));
+    await tapIt(tester, find.text('OK'));
+    await tapIt(tester, find.text('OK'));
+    final plan = s.latest.singleWhere((e) => e.text == 'Ask Ravi about the plumber');
+    expect((plan.kind, plan.day, plan.time), ('schedule', localDay(now), '18:00'));
+    await scrollTo(tester, inCard(garden, 'File under a project'));
+    await tapIt(tester, inCard(garden, 'File under a project'));
+    await tapIt(tester, find.text('Flat interiors'));
+    expect(s.inbox.where((x) => x.item.status == 'used'), hasLength(3));
+    await scrollTo(tester, find.text('Used 3'));
+    await tapIt(tester, find.text('Used 3'));
+    await scrollTo(tester, inCard(garden, '#garden  #diy  Project: Flat interiors'));
+    await tapIt(tester, inCard(garden, 'Edit'));
+    await tester.enterText(find.widgetWithText(TextField, 'Note (optional)'), 'Try in February');
+    await tapIt(tester, find.text('Save the change'));
+    expect(s.inbox.firstWhere((x) => x.item.id == garden).item.note, 'Try in February');
+    await tester.pageBack();
+    await settle(tester);
+    await openMenu(tester, 'Projects');
+    await scrollTo(tester, find.text('FROM THE INBOX'));
+    expect(find.text('Garden on a small balcony'), findsOneWidget);
+    await check(tester, '55-project-links');
+  });
+
+  testWidgets('inbox in the dark theme at 411 px; an empty box says what to do; a found item opens its list', (tester) async {
+    await phoneSize(tester, width: 411);
+    final s = await board(tester, theme: 'dark');
+    await openMenu(tester, 'Inbox');
+    expect(find.textContaining('Nothing waiting.'), findsOneWidget);
+    await tapIt(tester, find.text('Keep something'));
+    await tapIt(tester, find.text('Keep it'));
+    expect(find.text('Paste a link or write something first.'), findsOneWidget);
+    await check(tester, '56-inbox-add-dark-411');
+    await tapIt(tester, find.text('Cancel'));
+    await tester.runAsync(() async {
+      final i = InboxItem.fresh(title: 'Curtains', url: 'https://example.com/c', note: 'Green ones', idea: 'money', area: 'both', now: now, id: 'in1');
+      await s.save(i);
+      await s.save(i.changed(now, {'status': 'away'}));
+      await s.save(InboxItem.fresh(title: 'Lamp', idea: 'plan', area: 'both', now: now, id: 'in2'));
+    });
+    openDoc(tester.element(find.text('Inbox').first), s, searchDocs(s.entries, s.limits, s.others, now).singleWhere((d) => d.title == 'Curtains'));
+    await settle(tester);
+    expect(find.text('Green ones'), findsOneWidget);
+    await check(tester, '57-inbox-dark-411');
+    await tapIt(tester, find.text('Back to New'));
+    expect(find.text('New 2'), findsOneWidget);
+    await tapIt(tester, find.text('New 2'));
+    await tapIt(tester, find.text('Idea for: Anything'));
+    await tapIt(tester, find.text('Plan').last);
+    expect((find.text('Lamp').evaluate().length, find.text('Curtains').evaluate().length), (1, 0));
+  });
+
   testWidgets('every list has its search box', (tester) async {
     await phoneSize(tester);
     await board(tester);
@@ -728,7 +876,7 @@ void main() {
       expect(find.text('Search $tab'), findsOneWidget);
       await check(tester, '38-box-${tab.toLowerCase()}');
     }
-    for (final (item, tab) in [('Tasks board', 'Tasks'), ('Decisions', 'Decisions'), ('Projects', 'Projects'), ('Health', 'Health'), ('Bylaws', 'Bylaws')]) {
+    for (final (item, tab) in [('Tasks board', 'Tasks'), ('Inbox', 'Inbox'), ('Decisions', 'Decisions'), ('Projects', 'Projects'), ('Health', 'Health'), ('Bylaws', 'Bylaws')]) {
       await openMenu(tester, item);
       expect(find.text('Search $tab'), findsOneWidget);
       await check(tester, '39-box-${tab.toLowerCase()}');

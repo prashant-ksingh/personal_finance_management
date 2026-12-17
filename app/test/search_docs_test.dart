@@ -31,6 +31,7 @@ void main() {
       'health: Target: Water a day (ml): 2,500',
       'home: Note: A thought',
       'home: Schedule: Dentist',
+      'inbox: Inbox: Balcony reel',
       'money: Budget: Monthly budget',
       'money: Got money: Got back',
       'money: Limit: Food limit',

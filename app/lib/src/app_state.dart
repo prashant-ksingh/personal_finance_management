@@ -9,9 +9,11 @@ import 'package:uuid/uuid.dart';
 
 import 'autolock.dart';
 import 'board.dart';
+import 'inbox.dart';
 import 'life.dart';
 import 'model.dart';
 import 'rust/api/crypto.dart';
+import 'share_door.dart';
 import 'sync.dart';
 
 /// What the app needs from the phone's store (DbStore on the phone, a memory store in tests).
@@ -72,6 +74,7 @@ class AppState extends ChangeNotifier {
     Pairer? pair,
     DateTime Function()? clock,
     this.fingerprint,
+    this.door,
     DeviceSettings? settings,
   })  : _open = openVault ?? ((h, p) => Vault.unlock(header: h, password: p)),
         _api = api ?? ((l) => Api(l.base, l.token)),
@@ -86,6 +89,23 @@ class AppState extends ChangeNotifier {
   final Pairer _pair;
   final DateTime Function() clock;
   final FingerprintKey? fingerprint;
+  final ShareDoor? door;
+
+  /// Shared from another app and not kept yet. In memory only; it waits while the board is locked.
+  Shared? shared;
+  Future<void> _takeShared() async {
+    final s = await door?.take();
+    if (s == null) return;
+    shared = s;
+    notifyListeners();
+  }
+
+  /// Hands it over, once.
+  Shared? sharedNow() {
+    final s = shared;
+    shared = null;
+    return s;
+  }
   final DeviceSettings settings;
 
   /// Minutes without a touch before the board locks; null = never. A setting of this phone.
@@ -173,6 +193,8 @@ class AppState extends ChangeNotifier {
     paired = (await store.header()) != null && _link != null;
     ready = true;
     notifyListeners();
+    door?.listen(_takeShared);
+    unawaited(_takeShared());
   }
 
   /// QR from the website: the server, a one-time code and the locked header.
@@ -248,6 +270,7 @@ class AppState extends ChangeNotifier {
   List<Meal> get meals => _of<Meal>().toList();
   List<Grocery> get groceries => groceryList(_of<Grocery>());
   List<MealPlan> get mealPlans => _of<MealPlan>().toList();
+  List<({InboxItem item, String since})> get inbox => inboxList(_of<InboxItem>());
   Planner get planner => currentPlanner(_of<Planner>());
   Map<String, num> get targets => currentTargets(_of<HealthTarget>());
   List<Review> get reviews => _of<Review>().toList();

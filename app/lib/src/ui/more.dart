@@ -8,6 +8,7 @@ import '../board.dart';
 import '../model.dart';
 import 'common.dart';
 import 'home.dart';
+import 'inbox.dart';
 import 'life.dart';
 import 'money.dart';
 import 'search.dart';
@@ -313,6 +314,7 @@ class _ProjectCard extends StatelessWidget {
           }),
         ]),
       ],
+      FiledLinks(state: state, projectId: x.id),
     ]);
   }
 }

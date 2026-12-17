@@ -14,65 +14,6 @@ import 'theme.dart';
 
 num? _num(String t) => t.trim().isEmpty ? null : (num.tryParse(t.replaceAll(',', '').trim()) ?? double.nan);
 
-/// Saves, and says in words what went wrong.
-Future<bool> _keep(BuildContext context, Future<void> Function() work, [String? done]) async {
-  try {
-    await work();
-    doneFeel();
-    if (done != null && context.mounted) toast(context, done);
-    return true;
-  } catch (e) {
-    if (context.mounted) toast(context, _why(e));
-    return false;
-  }
-}
-
-String _why(Object e) => switch (e) {
-      ArgumentError e => '${e.message}',
-      StateError e => e.message,
-      _ => 'It was not saved. Try again.',
-    };
-
-Future<void> _openSheet(BuildContext context, Widget sheet) =>
-    showModalBottomSheet<void>(context: context, isScrollControlled: true, useSafeArea: true, builder: (_) => sheet);
-
-/// The padding, title and scrolling every sheet here has.
-class _Sheet extends StatelessWidget {
-  const _Sheet(this.title, this.children);
-  final String title;
-  final List<Widget> children;
-  @override
-  Widget build(BuildContext context) => Padding(
-        padding: EdgeInsets.fromLTRB(18, 0, 18, 18 + MediaQuery.viewInsetsOf(context).bottom),
-        child: SingleChildScrollView(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, mainAxisSize: MainAxisSize.min, children: [
-            Semantics(header: true, child: Text(title, style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: Pal.of(context).text))),
-            const SizedBox(height: 10),
-            ...children,
-          ]),
-        ),
-      );
-}
-
-Widget _label(BuildContext context, String t) => Padding(
-      padding: const EdgeInsets.only(top: 14, bottom: 6),
-      child: Text(t, style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: Pal.of(context).muted)),
-    );
-
-Widget _chips<T>(List<(T, String)> items, T selected, void Function(T) pick) => Wrap(spacing: 8, runSpacing: 8, children: [
-      for (final (v, l) in items)
-        ChoiceChip(
-          label: Text(l),
-          selected: v == selected,
-          showCheckmark: false,
-          materialTapTargetSize: MaterialTapTargetSize.padded,
-          onSelected: (_) {
-            tapFeel();
-            pick(v);
-          },
-        ),
-    ]);
-
 Widget _big(BuildContext context, String big, String small) {
   final p = Pal.of(context);
   return Padding(
@@ -114,7 +55,7 @@ class LifeLinks extends StatelessWidget {
         if (plan.on('groceries') || plan.on('mealPlan')) QuickButton('🛒 Groceries & meals', onPressed: () => openPage(context, state, (s) => GroceriesPage(state: s))),
       ]),
       const SizedBox(height: 10),
-      OutlinedButton(onPressed: () => _openSheet(context, _PlannerSheet(state: state)), child: const Text('Customise your planner')),
+      OutlinedButton(onPressed: () => openSheet(context, _PlannerSheet(state: state)), child: const Text('Customise your planner')),
     ]);
   }
 }
@@ -135,7 +76,7 @@ class WaterPanel extends StatelessWidget {
   const WaterPanel({super.key, required this.state});
   final AppState state;
 
-  Future<void> _add(BuildContext context, num? ml, [String note = '']) => _keep(context, () async {
+  Future<void> _add(BuildContext context, num? ml, [String note = '']) => keepIt(context, () async {
         final now = state.clock();
         await state.save(HealthLog.fresh(kind: 'water', day: localDay(now), value: ml ?? 0, note: note, now: now, id: state.newId()));
       });
@@ -145,7 +86,7 @@ class WaterPanel extends StatelessWidget {
     final w = waterToday(state.healthLogs, state.targets, localDay(state.clock()));
     final last = _lastOf(state, 'water');
     return Panel(children: [
-      PanelHead('Water today', trailing: TextButton(onPressed: () => _openSheet(context, PortionsSheet(state: state, use: 'water')), child: const Text('Customise', semanticsLabel: 'Customise water'))),
+      PanelHead('Water today', trailing: TextButton(onPressed: () => openSheet(context, PortionsSheet(state: state, use: 'water')), child: const Text('Customise', semanticsLabel: 'Customise water'))),
       _big(context, litres(w.ml), 'of ${litres(w.goal)}'),
       Bar(w.ml / w.goal),
       const SizedBox(height: 12),
@@ -156,7 +97,7 @@ class WaterPanel extends StatelessWidget {
           final t = await _askLine(context, 'Water', 'How many ml?', number: true);
           if (t != null && context.mounted) await _add(context, _num(t));
         }),
-        if (last != null) QuickButton('Undo ${nice(last.value)} ml', onPressed: () => _keep(context, () => state.save(last.takenBack(state.clock())))),
+        if (last != null) QuickButton('Undo ${nice(last.value)} ml', onPressed: () => keepIt(context, () => state.save(last.takenBack(state.clock())))),
       ]),
     ]);
   }
@@ -187,7 +128,7 @@ class MoodPanel extends StatelessWidget {
                   tapFeel();
                   final word = await _askLine(context, '${moods[i]} ${_faces[i]}', 'A word about it (optional)');
                   if (word == null || !context.mounted) return;
-                  await _keep(context, () async {
+                  await keepIt(context, () async {
                     final now = state.clock();
                     await state.save(HealthLog.fresh(kind: 'mood', day: localDay(now), value: i + 1, note: word, now: now, id: state.newId()));
                   });
@@ -241,7 +182,7 @@ class _PortionsSheetState extends State<PortionsSheet> {
     try {
       await work();
     } catch (e) {
-      if (mounted) setState(() => error = _why(e));
+      if (mounted) setState(() => error = whyNot(e));
     }
   }
 
@@ -261,7 +202,7 @@ class _PortionsSheetState extends State<PortionsSheet> {
         builder: (context, _) {
           final s = widget.state, p = Pal.of(context), water = widget.use == 'water';
           final mine = allPortions(s.portions, widget.use);
-          return _Sheet(water ? 'My bottles and mugs' : 'My portions', [
+          return SheetBody(water ? 'My bottles and mugs' : 'My portions', [
             Text('They show as one-tap buttons. Changing one never changes what you already logged.', style: TextStyle(fontSize: 15, color: p.muted)),
             for (final (i, x) in mine.indexed)
               Line(
@@ -286,12 +227,12 @@ class _PortionsSheetState extends State<PortionsSheet> {
                   ),
                 ]),
               ),
-            _label(context, editing == null ? 'ADD ONE' : 'CHANGE ${editing!.name.toUpperCase()}'),
+            sheetLabel(context, editing == null ? 'ADD ONE' : 'CHANGE ${editing!.name.toUpperCase()}'),
             Field(name, water ? 'Name, like Green tin bottle' : 'Name, like My steel tiffin', maxLength: 60),
             Field(amount, water ? 'Holds (ml)' : 'How much', number: true),
             if (!water) ...[
               const SizedBox(height: 8),
-              _chips([for (final u in units) (u, u)], unit, (v) => setState(() => unit = v)),
+              chipRow([for (final u in units) (u, u)], unit, (v) => setState(() => unit = v)),
               const SizedBox(height: 8),
               Row(children: [
                 Expanded(child: Field(protein, 'Protein, g', number: true)),
@@ -299,8 +240,8 @@ class _PortionsSheetState extends State<PortionsSheet> {
                 Expanded(child: Field(kcal, 'kcal', number: true)),
               ]),
             ],
-            _label(context, 'ICON'),
-            _chips([for (final x in _icons) (x, x.isEmpty ? 'None' : x)], icon, (v) => setState(() => icon = v)),
+            sheetLabel(context, 'ICON'),
+            chipRow([for (final x in _icons) (x, x.isEmpty ? 'None' : x)], icon, (v) => setState(() => icon = v)),
             ErrorText(error),
             const SizedBox(height: 14),
             FilledButton(onPressed: _save, child: Text(editing == null ? 'Add it' : 'Save the change')),
@@ -329,14 +270,14 @@ class _PlannerSheetState extends State<_PlannerSheet> {
       work();
       setState(() => error = '');
     } catch (e) {
-      setState(() => error = _why(e));
+      setState(() => error = whyNot(e));
     }
   }
 
   @override
   Widget build(BuildContext context) {
     final p = Pal.of(context), s = widget.state;
-    return _Sheet('Customise your planner', [
+    return SheetBody('Customise your planner', [
       Text('Switch parts on or off. Nothing you wrote is lost when a part is off.', style: TextStyle(fontSize: 15, color: p.muted)),
       for (final x in plannerParts)
         SwitchListTile(
@@ -345,7 +286,7 @@ class _PlannerSheetState extends State<_PlannerSheet> {
           value: !off.contains(x),
           onChanged: (on) => setState(() => on ? off.remove(x) : off.add(x)),
         ),
-      _label(context, 'YOUR OWN PARTS'),
+      sheetLabel(context, 'YOUR OWN PARTS'),
       for (final x in own) Line(title: x, trailing: IconButton(icon: const Icon(Icons.close), tooltip: 'Remove the part $x', onPressed: () => setState(() => own.remove(x)))),
       if (own.isNotEmpty) const SizedBox(height: 10),
       if (own.length < maxOwnParts)
@@ -362,7 +303,7 @@ class _PlannerSheetState extends State<_PlannerSheet> {
       const SizedBox(height: 14),
       FilledButton(
         onPressed: () async {
-          final ok = await _keep(context, () => s.save(s.planner.changed(s.clock(), off: off, own: own)));
+          final ok = await keepIt(context, () => s.save(s.planner.changed(s.clock(), off: off, own: own)));
           if (ok && context.mounted) Navigator.of(context).pop();
         },
         child: const Text('Save'),
@@ -404,9 +345,9 @@ class _HabitsPageState extends State<HabitsPage> {
       title: 'Habits',
       search: SearchField(state: s, tab: 'health'),
       kicker: 'Health',
-      fab: FloatingActionButton.extended(onPressed: () => _openSheet(context, _HabitSheet(state: s)), icon: const Icon(Icons.add), label: const Text('New habit')),
+      fab: FloatingActionButton.extended(onPressed: () => openSheet(context, _HabitSheet(state: s)), icon: const Icon(Icons.add), label: const Text('New habit')),
       children: [
-        _chips([(false, 'Today'), (true, 'Yesterday')], yesterday, (v) => setState(() => yesterday = v)),
+        chipRow([(false, 'Today'), (true, 'Yesterday')], yesterday, (v) => setState(() => yesterday = v)),
         const SizedBox(height: 8),
         if (groups.isEmpty) Panel(children: [Text('No habits yet. Add one: there are ideas to start with.', style: TextStyle(color: p.muted, fontSize: 15))]),
         for (final g in groups)
@@ -417,7 +358,7 @@ class _HabitsPageState extends State<HabitsPage> {
         if (away.isNotEmpty)
           Panel(children: [
             const PanelHead('Put away'),
-            for (final h in away) Line(title: h.name, divider: h != away.last, trailing: TextButton(onPressed: () => _keep(context, () => s.save(h.withStatus('active', s.clock()))), child: Text('Bring back', semanticsLabel: 'Bring back ${h.name}'))),
+            for (final h in away) Line(title: h.name, divider: h != away.last, trailing: TextButton(onPressed: () => keepIt(context, () => s.save(h.withStatus('active', s.clock()))), child: Text('Bring back', semanticsLabel: 'Bring back ${h.name}'))),
           ]),
       ],
     );
@@ -438,7 +379,7 @@ class _HabitRow extends StatelessWidget {
     final p = Pal.of(context);
     final st = habitState(h, s.habitTicks, day);
     final notYet = day.compareTo(h.start) < 0;
-    Future<bool> tick(bool done) => _keep(context, () => s.save(HabitTick.fresh(h.id, day, done, s.clock(), s.newId())));
+    Future<bool> tick(bool done) => keepIt(context, () => s.save(HabitTick.fresh(h.id, day, done, s.clock(), s.newId())));
     final line = notYet
         ? 'Starts ${dayWords(h.start, localDay(s.clock()))}'
         : switch (h.mode) {
@@ -467,7 +408,7 @@ class _HabitRow extends StatelessWidget {
               Text(h.mode == 'without' && !notYet ? '${_days(st.run)} without. $line' : line, style: TextStyle(fontSize: 14, color: p.muted)),
             ]),
           ),
-          IconButton(icon: const Icon(Icons.edit_outlined), tooltip: 'Edit ${h.name}', onPressed: () => _openSheet(context, _HabitSheet(state: s, edit: h))),
+          IconButton(icon: const Icon(Icons.edit_outlined), tooltip: 'Edit ${h.name}', onPressed: () => openSheet(context, _HabitSheet(state: s, edit: h))),
         ]),
         if (h.mode == 'challenge' && !notYet) Padding(padding: const EdgeInsets.fromLTRB(58, 4, 12, 4), child: Bar(st.count! / h.days!)),
         if (h.mode == 'without' && !notYet)
@@ -482,7 +423,7 @@ class _HabitRow extends StatelessWidget {
           Align(
             alignment: Alignment.centerLeft,
             heightFactor: 1.2,
-            child: QuickButton(st.state == 'won' ? 'Start the $next-day challenge' : 'Try the $next days again', onPressed: () => _keep(context, () async {
+            child: QuickButton(st.state == 'won' ? 'Start the $next-day challenge' : 'Try the $next days again', onPressed: () => keepIt(context, () async {
                   final now = s.clock();
                   await s.save(Habit.fresh(name: h.name, mode: 'challenge', when: h.when, part: h.part, start: localDay(now), days: next, area: h.area, now: now, id: s.newId()));
                   await s.save(h.withStatus('archived', now));
@@ -522,7 +463,7 @@ class _HabitSheetState extends State<_HabitSheet> {
       doneFeel();
       if (mounted) Navigator.of(context).pop();
     } catch (e) {
-      if (mounted) setState(() => error = _why(e));
+      if (mounted) setState(() => error = whyNot(e));
     }
   }
 
@@ -530,7 +471,7 @@ class _HabitSheetState extends State<_HabitSheet> {
   Widget build(BuildContext context) {
     final s = widget.state, old = widget.edit, today = localDay(s.clock());
     final parts = {...plannerGroups(s.planner), ?old?.part};
-    return _Sheet(old == null ? 'New habit' : 'Change the habit', [
+    return SheetBody(old == null ? 'New habit' : 'Change the habit', [
       if (old == null) ...[
         Wrap(spacing: 8, runSpacing: 8, children: [
           for (final i in habitIdeas)
@@ -545,17 +486,17 @@ class _HabitSheetState extends State<_HabitSheet> {
       ],
       Field(name, 'Name', maxLength: 80),
       if (old == null) ...[
-        _label(context, 'KIND'),
-        _chips([for (final m in habitModes) (m, habitModeLabel[m]!)], mode, (v) => setState(() => mode = v)),
+        sheetLabel(context, 'KIND'),
+        chipRow([for (final m in habitModes) (m, habitModeLabel[m]!)], mode, (v) => setState(() => mode = v)),
         if (mode == 'challenge') ...[
-          _label(context, 'LENGTH'),
-          _chips([for (final (i, d) in challenges.indexed) (d, '$d days (level ${i + 1})')], days, (v) => setState(() => days = v)),
+          sheetLabel(context, 'LENGTH'),
+          chipRow([for (final (i, d) in challenges.indexed) (d, '$d days (level ${i + 1})')], days, (v) => setState(() => days = v)),
         ],
       ],
-      _label(context, 'GROUP'),
-      _chips([for (final w in habitWhens) ('when:$w', habitWhenLabel[w]!), for (final x in parts) ('part:$x', x)], group, (v) => setState(() => group = v)),
+      sheetLabel(context, 'GROUP'),
+      chipRow([for (final w in habitWhens) ('when:$w', habitWhenLabel[w]!), for (final x in parts) ('part:$x', x)], group, (v) => setState(() => group = v)),
       if (old == null) ...[
-        _label(context, mode == 'without' ? 'SINCE' : 'START'),
+        sheetLabel(context, mode == 'without' ? 'SINCE' : 'START'),
         OutlinedButton.icon(
           icon: const Icon(Icons.event_outlined),
           label: Text(dayWords(start, today)),
@@ -565,8 +506,8 @@ class _HabitSheetState extends State<_HabitSheet> {
             if (d != null) setState(() => start = localDay(d));
           },
         ),
-        _label(context, 'AREA'),
-        _chips([for (final a in areas) (a, areaLabel[a]!)], area, (v) => setState(() => area = v)),
+        sheetLabel(context, 'AREA'),
+        chipRow([for (final a in areas) (a, areaLabel[a]!)], area, (v) => setState(() => area = v)),
       ],
       ErrorText(error),
       const SizedBox(height: 14),
@@ -574,7 +515,7 @@ class _HabitSheetState extends State<_HabitSheet> {
       if (old != null)
         TextButton(
           onPressed: () async {
-            final ok = await _keep(context, () => s.save(old.withStatus('archived', s.clock())));
+            final ok = await keepIt(context, () => s.save(old.withStatus('archived', s.clock())));
             if (ok && context.mounted) Navigator.of(context).pop();
           },
           child: const Text('Put it away'),
@@ -618,14 +559,14 @@ class _FoodPageState extends State<FoodPage> {
         );
         if (yes != true || !context.mounted) return;
       }
-      await _keep(context, () => s.save(m.changed(s.clock(), {'removed': true})));
+      await keepIt(context, () => s.save(m.changed(s.clock(), {'removed': true})));
     }
 
     return SubPage(
       title: 'Food',
       search: SearchField(state: s, tab: 'health'),
       kicker: 'Health',
-      fab: FloatingActionButton.extended(onPressed: () => _openSheet(context, MealSheet(state: s, day: day)), icon: const Icon(Icons.add), label: const Text('Add food')),
+      fab: FloatingActionButton.extended(onPressed: () => openSheet(context, MealSheet(state: s, day: day)), icon: const Icon(Icons.add), label: const Text('Add food')),
       children: [
         Panel(children: [
           Row(children: [
@@ -637,10 +578,10 @@ class _FoodPageState extends State<FoodPage> {
           Bar(f.protein / f.goal),
         ]),
         Panel(children: [
-          PanelHead('One tap', sub: mine.isEmpty ? 'Your own servings show here' : null, trailing: TextButton(onPressed: () => _openSheet(context, PortionsSheet(state: s, use: 'food')), child: const Text('Customise', semanticsLabel: 'Customise my portions'))),
+          PanelHead('One tap', sub: mine.isEmpty ? 'Your own servings show here' : null, trailing: TextButton(onPressed: () => openSheet(context, PortionsSheet(state: s, use: 'food')), child: const Text('Customise', semanticsLabel: 'Customise my portions'))),
           Wrap(spacing: 8, runSpacing: 8, children: [
             for (final x in mine)
-              QuickButton('${x.icon == null ? '' : '${x.icon} '}${x.name} · ${measure(x.amount, x.unit)}', onPressed: () => _keep(context, () async {
+              QuickButton('${x.icon == null ? '' : '${x.icon} '}${x.name} · ${measure(x.amount, x.unit)}', onPressed: () => keepIt(context, () async {
                     final at = s.clock();
                     await s.save(Meal.fresh(day: day, meal: mealNow(at), text: x.name, place: 'home', area: 'personal', amount: x.amount, unit: x.unit, protein: x.protein, kcal: x.kcal, now: at, id: s.newId()));
                   }, '${x.name} added')),
@@ -666,7 +607,7 @@ class _FoodPageState extends State<FoodPage> {
               ].join(' · '),
               divider: m != f.meals.last,
               trailing: Column(mainAxisSize: MainAxisSize.min, children: [
-                IconButton(icon: const Icon(Icons.edit_outlined), tooltip: 'Edit ${m.text}', onPressed: () => _openSheet(context, MealSheet(state: s, day: day, edit: m))),
+                IconButton(icon: const Icon(Icons.edit_outlined), tooltip: 'Edit ${m.text}', onPressed: () => openSheet(context, MealSheet(state: s, day: day, edit: m))),
                 IconButton(icon: const Icon(Icons.close), tooltip: 'Remove ${m.text}', onPressed: () => remove(m)),
               ]),
             ),
@@ -747,7 +688,7 @@ class _MealSheetState extends State<MealSheet> {
     } catch (e) {
       if (mounted) {
         setState(() {
-          error = _why(e);
+          error = whyNot(e);
           busy = false;
         });
       }
@@ -757,8 +698,8 @@ class _MealSheetState extends State<MealSheet> {
   @override
   Widget build(BuildContext context) {
     final p = Pal.of(context);
-    return _Sheet(old == null ? 'What did you eat?' : 'Change the food', [
-      _chips([for (final m in mealKinds) (m, mealLabel[m]!)], meal, (v) => setState(() => meal = v)),
+    return SheetBody(old == null ? 'What did you eat?' : 'Change the food', [
+      chipRow([for (final m in mealKinds) (m, mealLabel[m]!)], meal, (v) => setState(() => meal = v)),
       const SizedBox(height: 10),
       Field(what, 'What'),
       if (old == null)
@@ -783,7 +724,7 @@ class _MealSheetState extends State<MealSheet> {
       const SizedBox(height: 10),
       Field(amount, 'How much (optional)', number: true),
       const SizedBox(height: 8),
-      _chips([for (final u in units) (u, u)], unit, (v) => setState(() {
+      chipRow([for (final u in units) (u, u)], unit, (v) => setState(() {
             unit = v;
             base = null;
           })),
@@ -793,8 +734,8 @@ class _MealSheetState extends State<MealSheet> {
         const SizedBox(width: 8),
         Expanded(child: Field(kcal, 'kcal', number: true)),
       ]),
-      _label(context, 'WHERE'),
-      _chips([('home', 'Home'), ('outside', 'Outside')], place, (v) => setState(() => place = v)),
+      sheetLabel(context, 'WHERE'),
+      chipRow([('home', 'Home'), ('outside', 'Outside')], place, (v) => setState(() => place = v)),
       if (old?.spendId == null) ...[
         const SizedBox(height: 12),
         Field(cost, 'Cost, ₹ (optional)', number: true),
@@ -805,8 +746,8 @@ class _MealSheetState extends State<MealSheet> {
               : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                   const SizedBox(height: 4),
                   Text('Saved once; it shows in Money as a food spend.', style: TextStyle(fontSize: 14, color: p.muted)),
-                  _label(context, 'WAS IT NEEDED?'),
-                  _chips<bool?>([(true, 'Needed'), (false, 'Not needed')], needed, (v) => setState(() => needed = v)),
+                  sheetLabel(context, 'WAS IT NEEDED?'),
+                  chipRow<bool?>([(true, 'Needed'), (false, 'Not needed')], needed, (v) => setState(() => needed = v)),
                 ]),
         ),
         if (warnings.isNotEmpty) ...[
@@ -816,8 +757,8 @@ class _MealSheetState extends State<MealSheet> {
           Field(reason, 'Why is it worth it?', lines: 2),
         ],
       ],
-      _label(context, 'AREA'),
-      _chips([for (final a in areas) (a, areaLabel[a]!)], area, (v) => setState(() => area = v)),
+      sheetLabel(context, 'AREA'),
+      chipRow([for (final a in areas) (a, areaLabel[a]!)], area, (v) => setState(() => area = v)),
       const SizedBox(height: 12),
       Field(note, 'Note (optional)', lines: 2),
       ErrorText(error),
@@ -842,7 +783,7 @@ class _GroceriesPageState extends State<GroceriesPage> {
 
   Future<void> _add() async {
     final s = widget.state;
-    final ok = await _keep(context, () => s.save(Grocery.fresh(what.text, qty.text, s.clock(), s.newId())));
+    final ok = await keepIt(context, () => s.save(Grocery.fresh(what.text, qty.text, s.clock(), s.newId())));
     if (!ok) return;
     what.clear();
     qty.clear();
@@ -879,14 +820,14 @@ class _GroceriesPageState extends State<GroceriesPage> {
                     value: g.got,
                     title: Text(g.text, style: TextStyle(fontSize: 16, color: g.got ? p.muted : p.text, decoration: g.got ? TextDecoration.lineThrough : null)),
                     subtitle: g.qty.isEmpty ? null : Text(g.qty, style: TextStyle(fontSize: 14, color: p.muted)),
-                    onChanged: (v) => _keep(context, () => s.save(g.withGot(v!, s.clock()))),
+                    onChanged: (v) => keepIt(context, () => s.save(g.withGot(v!, s.clock()))),
                   ),
                 ),
-                IconButton(icon: const Icon(Icons.close), tooltip: 'Remove ${g.text}', onPressed: () => _keep(context, () => s.save(g.takenOff(s.clock())))),
+                IconButton(icon: const Icon(Icons.close), tooltip: 'Remove ${g.text}', onPressed: () => keepIt(context, () => s.save(g.takenOff(s.clock())))),
               ]),
             if (got.isNotEmpty)
               TextButton(
-                onPressed: () => _keep(context, () async {
+                onPressed: () => keepIt(context, () async {
                   for (final g in got) {
                     await s.save(g.takenOff(s.clock()));
                   }
@@ -899,7 +840,7 @@ class _GroceriesPageState extends State<GroceriesPage> {
             padding: const EdgeInsets.fromLTRB(4, 14, 4, 8),
             child: Semantics(header: true, child: Text('Meals for the week', style: TextStyle(fontSize: 19, fontWeight: FontWeight.w800, color: p.text))),
           ),
-          _chips([(false, 'This week'), (true, 'Next week')], nextWeek, (v) => setState(() => nextWeek = v)),
+          chipRow([(false, 'This week'), (true, 'Next week')], nextWeek, (v) => setState(() => nextWeek = v)),
           const SizedBox(height: 8),
           for (final d in week)
             Panel(children: [
@@ -915,7 +856,7 @@ class _GroceriesPageState extends State<GroceriesPage> {
                     onTap: () async {
                       final v = await _askLine(context, '${mealLabel[m]}, ${weekdays[week.indexOf(d)]}', 'What to eat', initial: t);
                       if (v == null || v.trim() == t || !context.mounted) return;
-                      await _keep(context, () => s.save(MealPlan.fresh(d, m, v, s.clock(), s.newId())));
+                      await keepIt(context, () => s.save(MealPlan.fresh(d, m, v, s.clock(), s.newId())));
                     },
                   );
                 }),

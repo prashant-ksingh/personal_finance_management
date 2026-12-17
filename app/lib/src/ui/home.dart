@@ -9,6 +9,7 @@ import '../model.dart';
 import '../tasks.dart';
 import 'add.dart';
 import 'common.dart';
+import 'inbox.dart';
 import 'more.dart';
 import 'money.dart';
 import 'people.dart';
@@ -39,10 +40,23 @@ class _HomeShellState extends State<HomeShell> {
   void initState() {
     super.initState();
     _open = this;
+    widget.state.addListener(_offerShared);
+    _offerShared();
+  }
+
+  /// Something another app shared: asked about as soon as the board is open.
+  void _offerShared() {
+    if (widget.state.shared == null) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !widget.state.unlocked) return;
+      final s = widget.state.sharedNow();
+      if (s != null) keepShared(context, widget.state, s);
+    });
   }
 
   @override
   void dispose() {
+    widget.state.removeListener(_offerShared);
     if (_open == this) _open = null;
     super.dispose();
   }
@@ -291,6 +305,7 @@ class AppDrawer extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = Pal.of(context);
     final open = board(state.latest).entries.where((e) => e.key == 'todo' || e.key == 'progress' || e.key == 'backlog').fold<int>(0, (n, e) => n + e.value.length);
+    final waiting = state.inbox.where((x) => x.item.status == 'new').length;
     Widget item(IconData icon, String label, VoidCallback onTap, {String? badge}) => Semantics(
           button: true,
           child: InkWell(
@@ -348,6 +363,7 @@ class AppDrawer extends StatelessWidget {
           ),
           group('Plan'),
           item(Icons.view_kanban_outlined, 'Tasks board', () => openPage(context, state, (s) => TasksBoardPage(state: s)), badge: '$open'),
+          item(Icons.inbox_outlined, 'Inbox', () => openPage(context, state, (s) => InboxPage(state: s)), badge: waiting == 0 ? null : '$waiting'),
           item(Icons.home_outlined, 'Today', () => go(AppTab.today)),
           item(Icons.schedule, 'Reviews', () => go(AppTab.reviews)),
           item(Icons.gavel, 'Decisions', () => openPage(context, state, (s) => DecisionsPage(state: s))),

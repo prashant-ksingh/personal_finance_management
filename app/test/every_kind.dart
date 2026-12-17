@@ -1,6 +1,7 @@
 // One of every record the phone can save, made by the real factories (tests only).
 
 import 'package:prfc_app/src/board.dart';
+import 'package:prfc_app/src/inbox.dart';
 import 'package:prfc_app/src/life.dart';
 import 'package:prfc_app/src/model.dart';
 import 'package:prfc_app/src/tasks.dart';
@@ -17,6 +18,7 @@ List<Object> oneOfEveryKind(DateTime now, String Function() id) {
   final mug = Portion.fresh(use: 'water', name: 'Office mug', amount: 300, unit: 'ml', icon: '☕', now: now, id: id());
   final meal = Meal.fresh(day: '2026-12-17', meal: 'dinner', text: 'Roti and paneer', place: 'home', area: 'personal', amount: 250, unit: 'g', protein: 22.5, kcal: 480, note: 'Light', now: now, id: id());
   final eggs = Grocery.fresh('Eggs', '12', now, id());
+  final reel = InboxItem.fresh(title: 'Balcony reel', url: 'https://www.instagram.com/reel/DAbc123/', note: 'Before March', idea: 'plan', tags: ['garden'], area: 'personal', now: now, id: id());
   return [
     newEntry(area: 'both', kind: 'note', text: 'A thought', now: now, id: id()),
     task,
@@ -51,6 +53,8 @@ List<Object> oneOfEveryKind(DateTime now, String Function() id) {
     eggs.withGot(true, now),
     MealPlan.fresh('2026-12-18', 'lunch', 'Rajma', now, id()),
     Planner.basic.changed(now, off: ['groceries'], own: ['Gym log']),
+    reel,
+    reel.changed(now, {'status': 'used', 'projectId': project.id}),
     review,
     review.started(now),
     Profile.empty.update(now, name: 'Prashant'),

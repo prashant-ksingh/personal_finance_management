@@ -5,6 +5,7 @@
 // from the store is refused (null), never guessed.
 
 import 'board.dart';
+import 'inbox.dart';
 import 'life.dart';
 
 typedef Json = Map<String, Object?>;
@@ -76,6 +77,8 @@ Rec? decodeOther(Json v, String id, int version) {
       return HealthTarget.valid(v, version) ? HealthTarget(v) : null;
     case 'review':
       return Review.valid(v) ? Review(v) : null;
+    case 'inbox':
+      return InboxItem.valid(v) ? InboxItem(v) : null;
     case 'profile':
       return Profile.valid(v) ? Profile(v) : null;
     default:

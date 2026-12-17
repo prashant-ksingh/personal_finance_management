@@ -8,6 +8,7 @@ import 'package:prfc_app/src/device_settings.dart';
 import 'package:prfc_app/src/fingerprint.dart';
 import 'package:prfc_app/src/reminders.dart';
 import 'package:prfc_app/src/rust/frb_generated.dart';
+import 'package:prfc_app/src/share_door.dart';
 import 'package:prfc_app/src/ui/gate.dart';
 import 'package:prfc_app/src/ui/home.dart';
 import 'package:prfc_app/src/ui/theme.dart';
@@ -18,7 +19,7 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await RustLib.init();
   final reminders = PhoneReminders();
-  final state = AppState(store: await DbStore.open(), reminders: reminders, fingerprint: PhoneFingerprint(), settings: FileSettings());
+  final state = AppState(store: await DbStore.open(), reminders: reminders, fingerprint: PhoneFingerprint(), settings: FileSettings(), door: PhoneShareDoor());
   await state.start();
   runApp(PrfcApp(state: state));
   unawaited(reminders.init());
