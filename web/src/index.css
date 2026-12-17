@@ -3179,3 +3179,15 @@ label.check.stx > span { color: var(--text); font-size: 0.9rem; }
 .name-ideas button { overflow-wrap: anywhere; }
 .invite-link label { flex: 1 1 14rem; min-width: 0; }
 .invite-link input { width: 100%; }
+
+/* Peach and Plum: the cards that were fixed blue follow the look too (2026-12-17). Light and Black keep theirs. */
+:root:is([data-theme='peach'], [data-theme='plum']) .hero { background: linear-gradient(160deg, #b04a24 0%, #8f3a1b 55%, #642711 100%); }
+:root:is([data-theme='peach'], [data-theme='plum']) .av { background: linear-gradient(135deg, #b04a24, #7d3217); }
+:root:is([data-theme='peach'], [data-theme='plum']) .pband { background: linear-gradient(135deg, #b04a24, #8f3a1b 60%, #642711); }
+:root:is([data-theme='peach'], [data-theme='plum']) :is(.hero-foot .primary, .darkcard .plan li:first-child, .drop .primary) { background: #a8441f; }
+:root:is([data-theme='peach'], [data-theme='plum']) .round { background: #24170f; }
+:root:is([data-theme='peach'], [data-theme='plum']) .blue-card .primary { color: #8f3a1b; }
+:root:is([data-theme='peach'], [data-theme='plum']) .cloud::before { background: linear-gradient(180deg, #e7865f, #b04a24); }
+:root:is([data-theme='peach'], [data-theme='plum']) .cloud::after { background: linear-gradient(180deg, #f0a283, #c9653d); }
+:root[data-theme='peach'] .drop { background: linear-gradient(180deg, #fff7f1, #fde6d9); border-color: #d9a98f; }
+:root[data-theme='plum'] .drop { background: linear-gradient(180deg, #2f2134, #241828); border-color: #6b4a66; }

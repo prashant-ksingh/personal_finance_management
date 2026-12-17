@@ -1440,6 +1440,8 @@ test('dashboard: left menu folds, drawer on tablet, needs-you opens its screen, 
   await p.setViewportSize({ width: 1440, height: 900 });
   await look.getByRole('button', { name: 'Cancel' }).click();
   await p.waitForFunction(() => document.documentElement.dataset.theme === 'peach');
+  // The cards with a fixed colour follow the look too.
+  assert.match(await p.locator('.pband').evaluate((el) => getComputedStyle(el).backgroundImage), /176, 74, 36/, 'the profile band is warm in Peach');
   await p.getByRole('button', { name: 'Change look' }).click();
   await look.getByLabel(/^Black/).check();
   await look.getByRole('button', { name: 'Save' }).click();
