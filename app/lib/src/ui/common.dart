@@ -459,3 +459,24 @@ Widget chipRow<T>(List<(T, String)> items, T selected, void Function(T) pick) =>
           },
         ),
     ]);
+
+/// On a tablet the pages keep a readable width, in the middle, instead of stretching (D30).
+class TabletFrame extends StatelessWidget {
+  const TabletFrame({super.key, required this.child});
+  final Widget child;
+  static const double widest = 760;
+  @override
+  Widget build(BuildContext context) {
+    final media = MediaQuery.of(context);
+    if (media.size.width <= widest) return child;
+    return ColoredBox(
+      color: Pal.of(context).bg,
+      child: Center(
+        child: SizedBox(
+          width: widest,
+          child: MediaQuery(data: media.copyWith(size: Size(widest, media.size.height)), child: child),
+        ),
+      ),
+    );
+  }
+}

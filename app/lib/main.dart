@@ -10,6 +10,7 @@ import 'package:prfc_app/src/phone_meter.dart';
 import 'package:prfc_app/src/reminders.dart';
 import 'package:prfc_app/src/rust/frb_generated.dart';
 import 'package:prfc_app/src/share_door.dart';
+import 'package:prfc_app/src/ui/common.dart';
 import 'package:prfc_app/src/ui/gate.dart';
 import 'package:prfc_app/src/ui/home.dart';
 import 'package:prfc_app/src/ui/theme.dart';
@@ -103,6 +104,7 @@ class _PrfcAppState extends State<PrfcApp> with WidgetsBindingObserver {
               theme: prfcTheme(look.day),
               darkTheme: prfcTheme(look.night),
               themeMode: look.mode,
+              builder: (context, child) => TabletFrame(child: child!),
               home: !s.ready
                   ? const Scaffold(body: Center(child: CircularProgressIndicator()))
                   : !s.paired

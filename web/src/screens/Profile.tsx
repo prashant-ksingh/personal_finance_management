@@ -5,7 +5,9 @@ import { LOCK_CHOICES, lockChoiceLabel, type LockChoice } from '../lock'
 import { SecurityCard, type SecurityAction } from './Security'
 import type { SyncStatus } from './Connect'
 import { LOOK_LABEL } from '../looks'
+import type { Screen } from '../screen-size'
 import { LookDialog } from './Look'
+import { ScreenSizeRow } from './ScreenSize'
 
 interface Props {
   profile: ProfileRecord
@@ -21,6 +23,7 @@ interface Props {
   onLockAfter: (m: LockChoice) => void
   /** Shows a look before it is saved; null takes the preview away. */
   onPreviewTheme?: (t: Theme | null) => void
+  onScreen?: (s: Screen) => void
   /** Whether this browser made the recovery backup (option C). */
   backupMade?: boolean
   onBackup?: (code: string) => Promise<void>
@@ -42,7 +45,7 @@ function Row({ icon, title, sub, children }: { icon: string; title: ReactNode; s
 }
 
 /** The owner's profile, laid out like other apps: a header with photo and name, then grouped settings. */
-export function Profile({ profile, since, stats, sync, onSave, onSecurity, onLock, lockAfter, onLockAfter, onPreviewTheme = () => {}, backupMade = false, onBackup, onPair, onInvite }: Props) {
+export function Profile({ profile, since, stats, sync, onSave, onSecurity, onLock, lockAfter, onLockAfter, onPreviewTheme = () => {}, onScreen = () => {}, backupMade = false, onBackup, onPair, onInvite }: Props) {
   const [code, setCode] = useState('')
   const [pairing, setPairing] = useState<{ code: string; seconds: number; qr?: string } | null>(null)
   const [qrImg, setQrImg] = useState('')
@@ -212,6 +215,7 @@ export function Profile({ profile, since, stats, sync, onSave, onSecurity, onLoc
                   onClose={() => setLookOpen(false)}
                 />
               </li>
+              <ScreenSizeRow onPreview={onScreen} onSaved={() => setNotice('Screen size saved on this device.')} />
             </ul>
           </div>
         </section>

@@ -15,6 +15,7 @@ import { latestVersions, newEntry, type Entry, type NewEntry } from './records'
 import { headerStore, openIdbStore, type RecordStore } from './store'
 import { clashNote, refusedNote, syncOnce, syncProblem, withFreeVersion, type Keys } from './sync'
 import { createVault, headerBackup, headerBackupId, loadCrypto, openHeaderBackup, OpenVault } from './vault'
+import { drawnFor, screenSize } from './screen-size'
 import { type SyncStatus } from './screens/Connect'
 import { Bylaws } from './screens/Bylaws'
 import { Decisions } from './screens/Decisions'
@@ -434,6 +435,15 @@ export default function App() {
     return () => media.removeEventListener('change', apply)
   }, [shownTheme])
 
+  // How big it is drawn: from the window, or as picked in Profile for this device.
+  const [screen, setScreen] = useState(() => screenSize.get())
+  useEffect(() => {
+    const apply = () => { document.documentElement.dataset.screen = drawnFor(screen, window.innerWidth) }
+    apply()
+    window.addEventListener('resize', apply)
+    return () => window.removeEventListener('resize', apply)
+  }, [screen])
+
   async function saveProfile(patch: Partial<Pick<ProfileRecord, 'name' | 'theme' | 'hideNames'>>) {
     await save(updateProfile(profile, patch, new Date()))
   }
@@ -538,6 +548,7 @@ export default function App() {
               lockAfter={lockAfter}
               onLockAfter={(m) => { lockMinutes.set(m); setLockAfter(m) }}
               onPreviewTheme={setPreviewTheme}
+              onScreen={setScreen}
               backupMade={backupMade}
               onBackup={makeBackup}
               onPair={link ? pair : undefined}

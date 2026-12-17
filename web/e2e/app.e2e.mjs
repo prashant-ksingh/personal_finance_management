@@ -711,6 +711,46 @@ test('the brief: a late return opens the person, who can be asked, paid off or d
   assert.deepEqual(problems, []);
 });
 
+test('screen size: follows the window, or the size picked in Profile, kept on this device', async () => {
+  const ctx = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  await ctx.clock.install({ time: new Date('2026-12-17T10:00:00') });
+  const p = await freshBoard(ctx);
+  const drawn = () => p.evaluate(() => document.documentElement.dataset.screen);
+  const until = (v) => p.waitForFunction((x) => document.documentElement.dataset.screen === x, v);
+  for (const [width, height, want] of [[1280, 800, '13'], [1512, 900, '14'], [1728, 1000, '16'], [820, 1180, 'tablet'], [390, 844, 'phone']]) {
+    await p.setViewportSize({ width, height });
+    await until(want);
+    assert.deepEqual(await check(`${want} today`, p), []);
+    await p.screenshot({ path: `${SHOTS}/size-${want}.png` });
+  }
+  await p.setViewportSize({ width: 1440, height: 900 });
+  const open = async () => {
+    await p.getByRole('button', { name: /Your profile/ }).first().click();
+    await p.getByRole('button', { name: 'Change size' }).click();
+  };
+  await open();
+  const box = p.getByRole('dialog', { name: 'Screen size' });
+  await box.getByLabel(/^Tablet/).check();
+  await until('tablet');
+  await p.screenshot({ path: `${SHOTS}/size-pick.png` });
+  await p.keyboard.press('Escape');
+  await until('14');
+  await p.getByRole('button', { name: 'Change size' }).click();
+  await box.getByLabel(/^Tablet/).check();
+  await box.getByRole('button', { name: 'Save' }).click();
+  await p.getByText('Screen size saved on this device.').waitFor();
+  await p.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Today' }).click();
+  assert.deepEqual(await check('picked tablet', p), []);
+  const small = await p.evaluate(() => [...document.querySelectorAll('main button, main select')].filter((b) => b.getBoundingClientRect().height > 1 && b.getBoundingClientRect().height < 47.5).map((b) => b.outerHTML.slice(0, 80)));
+  assert.deepEqual(small, []);
+  await p.screenshot({ path: `${SHOTS}/size-picked-tablet.png` });
+  await p.reload();
+  await unlock(p);
+  assert.equal(await drawn(), 'tablet');
+  await ctx.close();
+  assert.deepEqual(problems, []);
+});
+
 test('charts: a tile opens the large chart, a bar says what happened, a line opens the spend', async () => {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   await ctx.clock.install({ time: new Date('2026-12-17T10:00:00') });
