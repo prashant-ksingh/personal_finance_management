@@ -466,6 +466,8 @@ export default function App() {
       root.dataset.theme = look.palette
       root.dataset.mode = look.dark ? 'dark' : 'light'
       for (const [name, value] of Object.entries(coloursOver(colours, look.dark))) root.style.setProperty(name, value)
+      if (colours.accent === 'look') delete root.dataset.accent
+      else root.dataset.accent = colours.accent
     }
     apply()
     if (shownTheme !== 'system' || !media) return

@@ -137,9 +137,9 @@ class Pal extends ThemeExtension<Pal> {
     final b = dark ? backTints[back]?.$2 : backTints[back]?.$1;
     if (t == null && b == null) return this;
     return Pal(
-      bg: b == null ? bg : Color(b),
+      bg: b == null ? bg : Color(b.$1),
       surface: surface,
-      soft: soft,
+      soft: b == null ? soft : Color(b.$2),
       text: text,
       muted: muted,
       line: line,

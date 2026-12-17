@@ -76,8 +76,8 @@ test('every accent and background can be read, by day and at night', () => {
     }
   }
   for (const b of Object.values(BACK_TINTS)) {
-    for (const m of day.muted) expect(contrast(m, b.day)).toBeGreaterThanOrEqual(4.5)
-    for (const m of night.muted) expect(contrast(m, b.night)).toBeGreaterThanOrEqual(4.5)
+    for (const m of day.muted) for (const x of [b.day, b.daySoft]) expect(contrast(m, x)).toBeGreaterThanOrEqual(4.5)
+    for (const m of night.muted) for (const x of [b.night, b.nightSoft]) expect(contrast(m, x)).toBeGreaterThanOrEqual(4.5)
   }
   expect(Object.values(coloursOver(NO_COLOURS, false)).every((v) => v === null)).toBe(true)
   expect(coloursOver({ accent: 'green', back: 'sky' }, true)).toMatchObject({ '--fill': '#1f6f48', '--bg': '#0b131d' })

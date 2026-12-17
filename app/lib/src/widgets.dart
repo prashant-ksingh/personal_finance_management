@@ -4,10 +4,10 @@
 import 'dart:convert';
 
 const todayCards = {
-  'apps': 'Pages',
   'next': 'Next up',
   'needs': 'Needs you first',
   'tasks': "Today's tasks",
+  'apps': 'Pages',
   'numbers': 'Numbers',
   'focus': 'Focus',
   'stickies': 'Stickies',

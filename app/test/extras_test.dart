@@ -38,6 +38,8 @@ void main() {
           expect(contrast(p.onBlue, p.blue), greaterThanOrEqualTo(4.5), reason: why);
           expect(contrast(p.blueInk, p.blueSoft), greaterThanOrEqualTo(4.5), reason: why);
           expect(contrast(p.muted, p.bg), greaterThanOrEqualTo(4.5), reason: why);
+          expect(contrast(p.muted, p.soft), greaterThanOrEqualTo(4.5), reason: why);
+          expect(contrast(p.blue, p.soft), greaterThanOrEqualTo(4.5), reason: why);
         }
       }
     }

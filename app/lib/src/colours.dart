@@ -13,4 +13,10 @@ const Map<String, (Tint, Tint)> tints = {
   'violet': ((primary: 0xFF6A3FB5, fill: 0xFF6A3FB5, soft: 0xFFECE4F9, ink: 0xFF522F8F), (primary: 0xFFC3A6FF, fill: 0xFF6A3FB5, soft: 0xFF2B2145, ink: 0xFFD4C0FF)),
   'rose': ((primary: 0xFFB0305A, fill: 0xFFB0305A, soft: 0xFFFBE2EA, ink: 0xFF8C2447), (primary: 0xFFFF9FBC, fill: 0xFFA32D54, soft: 0xFF43202E, ink: 0xFFFFB9CE)),
 };
-const Map<String, (int, int)> backTints = {'plain': (0xFFF5F5F5, 0xFF101010), 'sky': (0xFFEAF1F8, 0xFF0B131D), 'mint': (0xFFEBF4EE, 0xFF0B1510), 'sand': (0xFFF7F0E3, 0xFF17130B)};
+/// By day, at night: the page, and the quiet boxes on it.
+const Map<String, ((int, int), (int, int))> backTints = {
+  'plain': ((0xFFF5F5F5, 0xFFFAFAFA), (0xFF101010, 0xFF232323)),
+  'sky': ((0xFFEAF1F8, 0xFFF5F9FD), (0xFF0B131D, 0xFF1A2635)),
+  'mint': ((0xFFEBF4EE, 0xFFF5FAF7), (0xFF0B1510, 0xFF18281F)),
+  'sand': ((0xFFF7F0E3, 0xFFFCF8F0), (0xFF17130B, 0xFF2A2317)),
+};

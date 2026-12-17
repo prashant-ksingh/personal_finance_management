@@ -17,13 +17,13 @@ export const TINTS: Record<Exclude<Accent, 'look'>, { day: Tint; night: Tint }> 
   violet: { day: { primary: '#6a3fb5', fill: '#6a3fb5', soft: '#ece4f9', ink: '#522f8f', chart: '#8560c9', on: '#ffffff' }, night: { primary: '#c3a6ff', fill: '#6a3fb5', soft: '#2b2145', ink: '#d4c0ff', chart: '#9a7be0', on: '#120b1f' } },
   rose: { day: { primary: '#b0305a', fill: '#b0305a', soft: '#fbe2ea', ink: '#8c2447', chart: '#c7527a', on: '#ffffff' }, night: { primary: '#ff9fbc', fill: '#a32d54', soft: '#43202e', ink: '#ffb9ce', chart: '#d9688f', on: '#1f0a12' } },
 }
-export const BACK_TINTS: Record<Exclude<Back, 'look'>, { day: string; night: string }> = {
-  plain: { day: '#f5f5f5', night: '#101010' },
-  sky: { day: '#eaf1f8', night: '#0b131d' },
-  mint: { day: '#ebf4ee', night: '#0b1510' },
-  sand: { day: '#f7f0e3', night: '#17130b' },
+export const BACK_TINTS: Record<Exclude<Back, 'look'>, { day: string; night: string; daySoft: string; nightSoft: string }> = {
+  plain: { day: '#f5f5f5', night: '#101010', daySoft: '#fafafa', nightSoft: '#232323' },
+  sky: { day: '#eaf1f8', night: '#0b131d', daySoft: '#f5f9fd', nightSoft: '#1a2635' },
+  mint: { day: '#ebf4ee', night: '#0b1510', daySoft: '#f5faf7', nightSoft: '#18281f' },
+  sand: { day: '#f7f0e3', night: '#17130b', daySoft: '#fcf8f0', nightSoft: '#2a2317' },
 }
-const NAMES = ['--primary', '--accent', '--fill', '--fill-soft', '--fill-ink', '--on-primary', '--chart', '--bg'] as const
+const NAMES = ['--primary', '--accent', '--fill', '--fill-soft', '--fill-ink', '--on-primary', '--chart', '--bg', '--soft'] as const
 
 /** The custom properties to lay over the look; null gives that one back to the look. */
 export function coloursOver(c: Colours, dark: boolean): Record<string, string | null> {
@@ -32,7 +32,10 @@ export function coloursOver(c: Colours, dark: boolean): Record<string, string | 
     const t = TINTS[c.accent][dark ? 'night' : 'day']
     Object.assign(out, { '--primary': t.primary, '--accent': t.ink, '--fill': t.fill, '--fill-soft': t.soft, '--fill-ink': t.ink, '--on-primary': t.on, '--chart': t.chart })
   }
-  if (c.back !== 'look') out['--bg'] = BACK_TINTS[c.back][dark ? 'night' : 'day']
+  if (c.back !== 'look') {
+    const b = BACK_TINTS[c.back]
+    Object.assign(out, dark ? { '--bg': b.night, '--soft': b.nightSoft } : { '--bg': b.day, '--soft': b.daySoft })
+  }
   return out
 }
 export function readColours(text: string | null): Colours {

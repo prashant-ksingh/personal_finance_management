@@ -3472,3 +3472,11 @@ label.check.stx input { display: inline-block; width: auto; flex: none; margin: 
 .setup .done .setup-mark { background: var(--good-soft); border-color: var(--good); color: var(--good); }
 .looks.small { display: grid; grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr)); gap: 0.25rem; margin-top: 1rem; }
 .looks.small legend { margin-bottom: 0.25rem; }
+/* A chosen accent also colours the cards that a look paints by itself. */
+:root[data-accent] .hero { background: linear-gradient(160deg, var(--fill) 0%, color-mix(in srgb, var(--fill), black 25%) 55%, color-mix(in srgb, var(--fill), black 48%) 100%); }
+:root[data-accent] .av { background: linear-gradient(135deg, var(--fill), color-mix(in srgb, var(--fill), black 30%)); }
+:root[data-accent] .pband { background: linear-gradient(135deg, var(--fill), color-mix(in srgb, var(--fill), black 25%) 60%, color-mix(in srgb, var(--fill), black 48%)); }
+:root[data-accent] .blue-card .primary { color: color-mix(in srgb, var(--fill), black 25%); }
+:root[data-accent] .cloud::before { background: linear-gradient(180deg, color-mix(in srgb, var(--fill), white 35%), var(--fill)); }
+:root[data-accent] .cloud::after { background: linear-gradient(180deg, color-mix(in srgb, var(--fill), white 50%), color-mix(in srgb, var(--fill), white 20%)); }
+:root[data-accent] .drop { background: var(--fill-soft); border-color: var(--fill); }
