@@ -5,7 +5,8 @@ import { inForce, latest, type BoardRecord, type Bylaw, type Decision, type Poin
 import type { Limit } from './finance'
 import type { Project } from './projects'
 import type { Contact, Person } from './people'
-import type { HealthLog, HealthTarget } from './health'
+import { currentLogs, type HealthLog, type HealthTarget } from './health'
+import { currentPlanner, type Grocery, type Habit, type HabitTick, type Meal, type MealPlan, type Planner, type Portion } from './life'
 import { eveningDue, inReview, type Review } from './reviews'
 import { latestVersions, newEntry, type Entry, type NewEntry } from './records'
 import { headerStore, openIdbStore, type RecordStore } from './store'
@@ -67,7 +68,7 @@ export default function App() {
   const [view, setView] = useState<View>('home')
   /** Bumped by the "Add a spend" quick action: Today opens the input box as a spend. */
   const [quickSpend, setQuickSpend] = useState(0)
-  const [upload, setUpload] = useState<{ mode: FileKind; spendId?: string } | null>(null)
+  const [upload, setUpload] = useState<{ mode: Exclude<FileKind, 'photo'>; spendId?: string } | null>(null)
   const [viewing, setViewing] = useState<FileMeta | null>(null)
   const [asking, setAsking] = useState(false)
   /** The search over everything: closed (null), or open with these words already typed. */
@@ -403,7 +404,7 @@ export default function App() {
         projects: records.filter(isType<Project>('project')),
         decisions: records.filter(isType<Decision>('decision')),
         reviews,
-        health: records.filter(isType<HealthLog>('health')),
+        health: currentLogs(records.filter(isType<HealthLog>('health'))),
         healthTargets: records.filter(isType<HealthTarget>('healthTarget')),
       }
       const needs = needsYou(board, now)
@@ -475,7 +476,7 @@ export default function App() {
                 projects: records.filter(isType<Project>('project')),
                 people: records.filter(isType<Person>('person')),
                 contacts: records.filter(isType<Contact>('contact')),
-                health: records.filter(isType<HealthLog>('health')),
+                health: currentLogs(records.filter(isType<HealthLog>('health'))),
                 healthTargets: records.filter(isType<HealthTarget>('healthTarget')),
               }}
               now={now}
@@ -488,7 +489,18 @@ export default function App() {
           {view === 'tasks' && <Tasks entries={records.filter(isEntry)} now={now} onSave={save} onAdd={add} />}
           {view === 'projects' && <Projects projects={records.filter(isType<Project>('project'))} now={now} onSave={save} />}
           {view === 'people' && <People people={records.filter(isType<Person>('person'))} entries={records.filter(isEntry)} contacts={records.filter(isType<Contact>('contact'))} decisions={records.filter(isType<Decision>('decision'))} now={now} onSave={save} />}
-          {view === 'health' && <Health logs={records.filter(isType<HealthLog>('health'))} targets={records.filter(isType<HealthTarget>('healthTarget'))} now={now} onSave={save} />}
+          {view === 'health' && <Health logs={records.filter(isType<HealthLog>('health'))} targets={records.filter(isType<HealthTarget>('healthTarget'))} now={now} onSave={save} find={find} onStore={storeFile} onShow={setViewing} life={{
+            habits: records.filter(isType<Habit>('habit')),
+            ticks: records.filter(isType<HabitTick>('habitTick')),
+            portions: records.filter(isType<Portion>('portion')),
+            meals: records.filter(isType<Meal>('meal')),
+            groceries: records.filter(isType<Grocery>('grocery')),
+            plans: records.filter(isType<MealPlan>('mealPlan')),
+            planner: currentPlanner(records.filter(isType<Planner>('planner'))),
+            entries: records.filter(isEntry),
+            limits: records.filter(isType<Limit>('limit')),
+            photos: filesOf(records.filter(isType<FileMeta>('file')), 'photo'),
+          }} />}
           {view === 'decisions' && <Decisions decisions={records.filter(isType<Decision>('decision'))} points={records.filter(isType<Point>('point'))} people={latestPeople(records)} inEveningReview={inReview(reviews, 'evening', now)} now={now} onSave={save} />}
           {view === 'bylaws' && <Bylaws bylaws={records.filter(isType<Bylaw>('bylaw'))} inMonthlyReview={inReview(reviews, 'monthly', now)} now={now} onSave={save} />}
           {view === 'reports' && <Reports records={records} now={now} hideNamesDefault={profile.hideNames} />}

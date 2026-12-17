@@ -5,10 +5,11 @@
 
 import { latest, statusOf, type BoardRecord, type Bylaw, type Decision } from './decisions'
 import type { Limit } from './finance'
-import { HEALTH_LABEL, HEALTH_UNIT, type HealthLog } from './health'
+import { currentLogs, HEALTH_LABEL, HEALTH_UNIT, type HealthLog } from './health'
+import { groceryList, HABIT_MODE_LABEL, MEAL_LABEL, MEALS, measure, planFor, type Grocery, type Habit, type HabitTick, type Meal, type MealPlan } from './life'
 import { HOW_LABEL, type Contact, type Person } from './people'
 import type { Project } from './projects'
-import { CATEGORY_LABEL, latestVersions, type Area, type Entry } from './records'
+import { CATEGORY_LABEL, latestVersions, localDay, type Area, type Entry } from './records'
 import { PERIOD_LABEL, periodBounds, type Review } from './reviews'
 
 export const SECTIONS = ['diary', 'money', 'projects', 'people', 'health', 'decisions', 'bylaws', 'reviews'] as const
@@ -74,7 +75,8 @@ export function buildTables(records: BoardRecord[], o: ExportOptions, now: Date)
   const add = (name: Section | string, title: string, columns: string[], rows: string[][]) => tables.push({ name, title, columns, rows })
   const want = (s: Section) => o.sections.includes(s)
 
-  const entries = latestVersions(records.filter(isEntry)).filter((e) => inRange(e.day) && inCols(e.area))
+  const allEntries = latestVersions(records.filter(isEntry))
+  const entries = allEntries.filter((e) => inRange(e.day) && inCols(e.area))
   const byDay = (a: { day: string; time?: string }, b: { day: string; time?: string }) => a.day.localeCompare(b.day) || (a.time ?? '').localeCompare(b.time ?? '')
 
   if (want('diary'))
@@ -105,9 +107,34 @@ export function buildTables(records: BoardRecord[], o: ExportOptions, now: Date)
       of<Contact>(records, 'contact').filter((c) => inRange(c.day)).sort(byDay).map((c) => [c.day, nameOf(c.personId), HOW_LABEL[c.how], c.note, c.reason ?? '']))
   }
 
-  if (want('health'))
+  if (want('health')) {
     add('health', 'Health', ['Day', 'What', 'Amount', 'Unit', 'Note'],
-      of<HealthLog>(records, 'health').filter((h) => inRange(h.day)).sort(byDay).map((h) => [h.day, HEALTH_LABEL[h.kind], String(h.value), HEALTH_UNIT[h.kind], h.note]))
+      currentLogs(of<HealthLog>(records, 'health')).filter((h) => inRange(h.day)).sort(byDay).map((h) => [h.day, HEALTH_LABEL[h.kind], String(h.value), HEALTH_UNIT[h.kind], h.note]))
+    add('food', 'Food', ['Day', 'Meal', 'Column', 'What', 'Where', 'Amount', 'Protein (g)', 'kcal', 'Cost (₹)', 'Note'],
+      latest(of<Meal>(records, 'meal')).filter((m) => !m.removed && inRange(m.day) && inCols(m.area))
+        .sort((a, b) => a.day.localeCompare(b.day) || MEALS.indexOf(a.meal) - MEALS.indexOf(b.meal)).map((m) => {
+          const cost = m.spendId ? allEntries.find((e) => e.id === m.spendId)?.amount : undefined
+          return [m.day, MEAL_LABEL[m.meal], m.area, m.text, m.place, m.amount === undefined ? '' : measure(m.amount, m.unit), String(m.protein ?? ''), String(m.kcal ?? ''), cost === undefined ? '' : rupees(cost), m.note ?? '']
+        }))
+    const habits = latest(of<Habit>(records, 'habit')).filter((h) => inCols(h.area))
+    const lastTick = new Map<string, HabitTick>()
+    for (const t of of<HabitTick>(records, 'habitTick')) {
+      const k = `${t.habitId} ${t.day}`
+      if ((lastTick.get(k)?.created ?? '') <= t.created) lastTick.set(k, t)
+    }
+    add('habits', 'Habits', ['Day', 'Habit', 'Kind', 'Column', 'Done'],
+      [...lastTick.values()].filter((t) => inRange(t.day)).sort(byDay).flatMap((t) => {
+        const h = habits.find((x) => x.id === t.habitId)
+        // For "days without", only a slip is an event.
+        if (!h || (h.mode === 'without' && t.done)) return []
+        return [[t.day, h.name, HABIT_MODE_LABEL[h.mode], h.area, h.mode === 'without' ? 'Slipped' : yesNo(t.done)]]
+      }))
+    add('groceries', 'Groceries', ['Added', 'What', 'How much', 'Got it'],
+      groceryList(of<Grocery>(records, 'grocery')).filter((g) => inRange(localDay(new Date(g.created)))).map((g) => [localDay(new Date(g.created)), g.text, g.qty, yesNo(g.got)]))
+    const plans = of<MealPlan>(records, 'mealPlan')
+    add('meal_plan', 'Meals planned', ['Day', 'Meal', 'What'],
+      [...new Set(plans.map((p) => p.day))].filter(inRange).sort().flatMap((d) => MEALS.map((m) => [d, MEAL_LABEL[m], planFor(plans, d, m)]).filter((r) => r[2])))
+  }
 
   if (want('decisions'))
     add('decisions', 'Decisions', ['Recorded', 'Column', 'Decision', 'Why', 'Status', 'Cooling (h)', 'Ends', 'About', 'Overturn conclusion'],

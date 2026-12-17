@@ -1,0 +1,20 @@
+{
+  "note": "The website and the phone must give the same answers. Ticks are [day, done], written in this order.",
+  "cases": [
+    { "name": "new daily habit", "mode": "daily", "start": "2026-12-17", "ticks": [], "today": "2026-12-17", "doneToday": false, "run": 0, "best": 0 },
+    { "name": "today not ticked yet keeps the run", "mode": "daily", "start": "2026-12-01", "ticks": [["2026-12-14", true], ["2026-12-15", true], ["2026-12-16", true]], "today": "2026-12-17", "doneToday": false, "run": 3, "best": 3 },
+    { "name": "ticked today", "mode": "daily", "start": "2026-12-01", "ticks": [["2026-12-16", true], ["2026-12-17", true]], "today": "2026-12-17", "doneToday": true, "run": 2, "best": 2 },
+    { "name": "a missed day ends the run; the best stays", "mode": "daily", "start": "2026-12-01", "ticks": [["2026-12-10", true], ["2026-12-11", true], ["2026-12-12", true], ["2026-12-16", true]], "today": "2026-12-17", "doneToday": false, "run": 1, "best": 3 },
+    { "name": "un-ticked again counts as not done", "mode": "daily", "start": "2026-12-01", "ticks": [["2026-12-16", true], ["2026-12-17", true], ["2026-12-17", false]], "today": "2026-12-17", "doneToday": false, "run": 1, "best": 1 },
+    { "name": "over a month end", "mode": "daily", "start": "2026-11-01", "ticks": [["2026-11-29", true], ["2026-11-30", true], ["2026-12-01", true]], "today": "2026-12-01", "doneToday": true, "run": 3, "best": 3 },
+    { "name": "challenge, first day", "mode": "challenge", "days": 7, "start": "2026-12-17", "ticks": [], "today": "2026-12-17", "doneToday": false, "run": 0, "best": 0, "level": 1, "day": 1, "count": 0, "state": "running" },
+    { "name": "challenge, half way with one missed", "mode": "challenge", "days": 14, "start": "2026-12-10", "ticks": [["2026-12-10", true], ["2026-12-11", true], ["2026-12-13", true], ["2026-12-14", true]], "today": "2026-12-15", "doneToday": false, "run": 2, "best": 2, "level": 2, "day": 6, "count": 4, "state": "running" },
+    { "name": "challenge won", "mode": "challenge", "days": 7, "start": "2026-12-10", "ticks": [["2026-12-10", true], ["2026-12-11", true], ["2026-12-12", true], ["2026-12-13", true], ["2026-12-14", true], ["2026-12-15", true], ["2026-12-16", true]], "today": "2026-12-16", "doneToday": true, "run": 7, "best": 7, "level": 1, "day": 7, "count": 7, "state": "won" },
+    { "name": "challenge over, not every day", "mode": "challenge", "days": 7, "start": "2026-12-01", "ticks": [["2026-12-01", true], ["2026-12-02", true], ["2026-12-20", true]], "today": "2026-12-20", "doneToday": true, "run": 1, "best": 2, "level": 1, "day": 7, "count": 2, "state": "over" },
+    { "name": "days without, from the start", "mode": "without", "start": "2026-12-12", "ticks": [], "today": "2026-12-17", "doneToday": false, "run": 5, "best": 5, "next": 7 },
+    { "name": "a slip starts the count again; the best stays", "mode": "without", "start": "2026-12-01", "ticks": [["2026-12-15", false]], "today": "2026-12-17", "doneToday": false, "run": 2, "best": 14, "next": 3 },
+    { "name": "a slip taken back", "mode": "without", "start": "2026-12-01", "ticks": [["2026-12-15", false], ["2026-12-15", true]], "today": "2026-12-17", "doneToday": false, "run": 16, "best": 16, "next": 21 },
+    { "name": "slipped today", "mode": "without", "start": "2026-12-10", "ticks": [["2026-12-17", false]], "today": "2026-12-17", "doneToday": false, "run": 0, "best": 7, "next": 1 },
+    { "name": "past a year, the next is a whole year on", "mode": "without", "start": "2025-11-12", "ticks": [], "today": "2026-12-17", "doneToday": false, "run": 400, "best": 400, "next": 730 }
+  ]
+}

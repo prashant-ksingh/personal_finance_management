@@ -43,6 +43,20 @@ export async function prepare(file: Blob & { name?: string }): Promise<{ bytes: 
   }
 }
 
+const FOOD_SIDE = 1280
+
+/** A food photo: always drawn again, small, as JPEG. That also drops what the camera wrote in it (place, phone). */
+export async function mealPhoto(file: Blob): Promise<{ bytes: Uint8Array; thumb: string }> {
+  const img = await decode(file)
+  if (!img) throw new Error('That picture could not be read. Try a JPG or PNG.')
+  try {
+    const small = await toBlob(draw(img, FOOD_SIDE), 0.8)
+    return { bytes: new Uint8Array(await small.arrayBuffer()), thumb: draw(img, THUMB_SIDE).toDataURL('image/jpeg', 0.7) }
+  } finally {
+    img.close()
+  }
+}
+
 export function megabytes(n: number): string {
   return n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / 1024 / 1024).toFixed(1)} MB`
 }

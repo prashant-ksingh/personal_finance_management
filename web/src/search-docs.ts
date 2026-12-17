@@ -4,6 +4,7 @@
 
 import { bindingAt, latest, statusOf, type BoardRecord, type Status } from './decisions'
 import { HEALTH_LABEL, HEALTH_UNIT, TARGET_LABEL } from './health'
+import { HABIT_MODE_LABEL, HABIT_WHEN_LABEL, MEAL_LABEL, measure } from './life'
 import { HOW_LABEL, PERSON_COLOURS } from './people'
 import { PERIOD_LABEL, type Review } from './reviews'
 import { AREA_LABEL, CATEGORY_LABEL, formatRupees, KIND_LABEL, localDay, type Entry } from './records'
@@ -118,6 +119,7 @@ export function searchDocs(records: BoardRecord[], now: Date): BoardDoc[] {
     put(l, 'money', 'Limit', `${CATEGORY_LABEL[l.category]} limit`, dayOf(l.created), show('For', 'Each month'), { amount: l.amount })
   }
   for (const f of of<Of<'file'>>('file')) {
+    if (f.kind === 'photo') continue // found through its meal
     put(f, 'money', f.kind === 'bill' ? 'Bill' : 'Bank statement', f.name, f.day, [...say('Account', f.account), ...say('For the spend', f.spendId && spent.get(f.spendId))])
   }
   for (const p of people) {
@@ -161,10 +163,39 @@ export function searchDocs(records: BoardRecord[], now: Date): BoardDoc[] {
     ])
   }
   for (const h of of<Of<'health'>>('health')) {
+    if (h.removed) continue
     put(h, 'health', 'Health', `${HEALTH_LABEL[h.kind]} ${h.value.toLocaleString('en-IN')} ${HEALTH_UNIT[h.kind]}`, h.day, say('Note', h.note))
   }
   for (const t of newest(of<Of<'healthTarget'>>('healthTarget'), (x) => x.target)) {
     put(t, 'health', 'Target', `${TARGET_LABEL[t.target]}: ${t.amount.toLocaleString('en-IN')}`, dayOf(t.created), [])
+  }
+  const habits = of<Of<'habit'>>('habit')
+  for (const h of habits) {
+    put(h, 'health', 'Habit', h.name, h.start, [
+      ...say('Kind', h.days ? `${HABIT_MODE_LABEL[h.mode]}, ${h.days} days` : HABIT_MODE_LABEL[h.mode]),
+      ...(h.when === 'any' ? [] : say('When', HABIT_WHEN_LABEL[h.when])),
+      ...(h.status === 'archived' ? say('Status', 'Archived') : []),
+      ...say('Area', AREA_LABEL[h.area]),
+    ])
+  }
+  for (const m of of<Of<'meal'>>('meal')) {
+    if (m.removed) continue
+    put(m, 'health', 'Food', m.text, m.day, [
+      ...say('Meal', MEAL_LABEL[m.meal]),
+      ...say('Where', m.place === 'home' ? 'Home' : 'Outside'),
+      ...show('How much', m.amount === undefined ? undefined : measure(m.amount, m.unit)),
+      ...show('Protein', m.protein === undefined ? undefined : `${m.protein} g`),
+      ...show('Energy', m.kcal === undefined ? undefined : `${m.kcal} kcal`),
+      ...say('Note', m.note),
+      ...say('Area', AREA_LABEL[m.area]),
+    ])
+  }
+  for (const g of of<Of<'grocery'>>('grocery')) {
+    if (g.removed) continue
+    put(g, 'health', 'Grocery', g.text, dayOf(g.created), [...say('How much', g.qty), ...say('Status', g.got ? 'Got it' : 'To buy')])
+  }
+  for (const p of newest(of<Of<'mealPlan'>>('mealPlan'), (x) => `${x.day} ${x.meal}`)) {
+    if (p.text) put(p, 'health', 'Meal plan', p.text, p.day, say('Meal', MEAL_LABEL[p.meal]), { card: `plan-${p.day}-${p.meal}` })
   }
   for (const r of of<Of<'review'>>('review')) {
     put(r, 'reviews', 'Review', PERIOD_LABEL[r.period], dayOf(r.scheduledAt), [...show('For', r.key), ...say('Status', REVIEW_STATUS[r.status]), ...say('Conclusion', r.conclusion), ...say('Absent because', r.absentReason)])

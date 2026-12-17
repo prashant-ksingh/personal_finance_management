@@ -1,0 +1,15 @@
+[
+  { "name": "Dal", "amount": 150, "unit": "g", "protein": 9, "kcal": 150 },
+  { "name": "Rice", "amount": 150, "unit": "g", "protein": 4, "kcal": 195 },
+  { "name": "Roti", "amount": 1, "unit": "pieces", "protein": 3, "kcal": 110 },
+  { "name": "Egg", "amount": 1, "unit": "pieces", "protein": 6, "kcal": 75 },
+  { "name": "Paneer", "amount": 100, "unit": "g", "protein": 18, "kcal": 290 },
+  { "name": "Soya chunks (dry)", "amount": 50, "unit": "g", "protein": 26, "kcal": 170 },
+  { "name": "Chicken", "amount": 100, "unit": "g", "protein": 27, "kcal": 165 },
+  { "name": "Milk", "amount": 250, "unit": "ml", "protein": 8, "kcal": 155 },
+  { "name": "Curd", "amount": 150, "unit": "g", "protein": 5, "kcal": 95 },
+  { "name": "Peanuts", "amount": 30, "unit": "g", "protein": 8, "kcal": 170 },
+  { "name": "Oats", "amount": 40, "unit": "g", "protein": 5, "kcal": 150 },
+  { "name": "Bread", "amount": 1, "unit": "pieces", "protein": 3, "kcal": 75 },
+  { "name": "Banana", "amount": 1, "unit": "pieces", "protein": 1, "kcal": 105 }
+]

@@ -737,6 +737,124 @@ test('health: logs, weekly summary, targets and where the week falls short', asy
   assert.deepEqual(problems, []);
 });
 
+test('life: water, habits, food with a photo and its cost, groceries, the planner', async () => {
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  await ctx.clock.install({ time: new Date('2026-12-17T13:00:00') }); // a Thursday, lunch time
+  const p = await freshBoard(ctx);
+  const section = (name) => p.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name, exact: true }).click();
+  const part = (name) => p.getByRole('navigation', { name: 'Parts of Health' }).getByRole('button', { name }).click();
+  const threeSizes = async (what) => {
+    for (const [name, [width, height]] of Object.entries(VIEWPORTS)) {
+      await p.setViewportSize({ width, height });
+      await p.evaluate(() => window.scrollTo(0, 0));
+      assert.deepEqual(await check(`${name} ${what}`, p), []);
+      await p.screenshot({ path: `${SHOTS}/${name}-${what}.png`, fullPage: true });
+    }
+    await p.setViewportSize({ width: 1440, height: 900 });
+  };
+  await section('Health');
+  // Generic at first; then the owner's own bottle.
+  const water = p.getByRole('region', { name: 'Water today' });
+  await water.getByRole('button', { name: '+250 ml' }).click();
+  await water.getByText('250 ml of 2 L').waitFor();
+  await water.getByRole('button', { name: 'Customise water' }).click();
+  const mine = p.getByRole('dialog', { name: 'My bottles and mugs' });
+  await mine.getByLabel('Name').fill('Green tin bottle');
+  await mine.getByLabel('Holds (ml)').fill('750');
+  await mine.getByLabel('Icon').selectOption('🟢');
+  await mine.getByRole('button', { name: 'Add it' }).click();
+  await mine.getByRole('button', { name: 'Edit Green tin bottle' }).waitFor();
+  await threeSizes('life-portions');
+  await mine.getByRole('button', { name: 'Close' }).click();
+  await water.getByRole('button', { name: 'Green tin bottle · 750 ml' }).click();
+  await water.getByText('1 L of 2 L').waitFor();
+  await p.getByRole('button', { name: 'Good', exact: true }).click();
+  await p.getByText('Last today: Good').waitFor();
+  await threeSizes('life-health');
+
+  await part('Habits');
+  for (const idea of ['Make the bed', 'Read 10 pages', 'Early to bed', 'No sugar']) {
+    await p.getByRole('button', { name: idea, exact: true }).click();
+    if (idea === 'No sugar') await p.getByLabel('Since').fill('2026-12-05');
+    await p.getByRole('button', { name: 'Add habit' }).click();
+    await p.locator('.habit-name', { hasText: idea }).waitFor();
+  }
+  await p.getByRole('checkbox', { name: 'Make the bed' }).click();
+  await p.getByRole('checkbox', { name: 'Early to bed' }).click();
+  await p.getByText('Level 1 · day 1 of 7 · 1 done').waitFor();
+  await p.getByText('12 days without · next goal 14 days').waitFor();
+  await threeSizes('life-habits');
+
+  await part('Food');
+  await p.getByText('Common foods (rough guides)').click();
+  await p.locator('.life-foods .chip').first().click();
+  await p.getByLabel('What', { exact: true }).fill('Thali at the corner');
+  await p.getByLabel('Where').selectOption('outside');
+  await p.getByLabel('Cost, ₹ (optional)').fill('250');
+  await p.getByLabel('Necessary?').selectOption('yes');
+  // A picture from a camera, 3000 px wide.
+  const picture = await p.evaluate(() => {
+    const c = document.createElement('canvas');
+    c.width = 3000;
+    c.height = 2000;
+    const g = c.getContext('2d');
+    g.fillStyle = '#c96';
+    g.fillRect(0, 0, 3000, 2000);
+    g.fillStyle = '#4a4';
+    g.fillRect(900, 600, 1200, 800);
+    return c.toDataURL('image/png').split(',')[1];
+  });
+  await p.getByLabel('Photo (optional)').setInputFiles({ name: 'IMG_1.png', mimeType: 'image/png', buffer: Buffer.from(picture, 'base64') });
+  await p.getByRole('button', { name: 'Add food' }).click();
+  const today = p.getByRole('region', { name: 'Food today' });
+  await today.getByText('Thali at the corner').waitFor();
+  await today.getByText(/₹250/).waitFor();
+  await today.getByRole('button', { name: 'See the photo of Thali at the corner' }).click();
+  const big = p.getByRole('dialog', { name: 'Thali at the corner.jpg' }).locator('img');
+  await big.waitFor();
+  await p.waitForFunction((el) => el.naturalWidth > 0, await big.elementHandle());
+  assert.deepEqual(await big.evaluate((el) => [el.naturalWidth, el.naturalHeight]), [1280, 853], 'the photo was made smaller');
+  await p.keyboard.press('Escape');
+  await threeSizes('life-food');
+
+  await part('Groceries & meals');
+  for (const [what, much] of [['Milk', '2 L'], ['Rice', '5 kg']]) {
+    await p.getByLabel('What to buy').fill(what);
+    await p.getByLabel('How much (optional)').fill(much);
+    await p.getByRole('button', { name: 'Add', exact: true }).click();
+    await p.getByRole('checkbox', { name: new RegExp(what) }).waitFor();
+  }
+  await p.getByRole('checkbox', { name: /Milk/ }).click();
+  await p.getByText('1 to buy').waitFor();
+  await p.getByLabel(/^Dinner, Fri/).fill('Khichdi');
+  await p.getByLabel(/^Dinner, Fri/).press('Enter');
+  await threeSizes('life-groceries');
+
+  await p.getByRole('button', { name: 'Customise your planner' }).click();
+  const planner = p.getByRole('dialog', { name: 'Customise your planner' });
+  await planner.getByRole('checkbox', { name: 'Groceries' }).uncheck();
+  await planner.getByLabel('A new part').fill('Gym log');
+  await planner.getByRole('button', { name: 'Add part' }).click();
+  await planner.getByRole('button', { name: 'Remove the part Gym log' }).waitFor();
+  await threeSizes('life-planner');
+  await planner.getByRole('button', { name: 'Save' }).click();
+  await p.getByRole('region', { name: 'Groceries' }).waitFor({ state: 'detached' });
+  await p.getByRole('region', { name: 'Meals for the week' }).waitFor();
+
+  // One entry, both views; and everything is still there after a reload.
+  await section('Money');
+  await p.locator('.spends').getByText('Thali at the corner').waitFor();
+  await p.reload();
+  await unlock(p);
+  await p.keyboard.press('Control+k');
+  await p.getByRole('dialog', { name: 'Search the board' }).getByRole('textbox').fill('khichdi');
+  await p.getByRole('dialog', { name: 'Search the board' }).getByRole('button', { name: /Khichdi/ }).click();
+  await p.getByRole('button', { name: 'Open Health', exact: true }).click();
+  assert.equal(await p.getByLabel(/^Dinner, Fri/).inputValue(), 'Khichdi');
+  await ctx.close();
+  assert.deepEqual(problems, []);
+});
+
 test('reviews: periods hold, absent needs a reason, overturn and bylaw edits only inside their review', async () => {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   await ctx.clock.install({ time: new Date('2026-12-17T20:00:00') }); // Thursday evening
@@ -1546,6 +1664,22 @@ test('every kind of record syncs; a second browser reads it; trouble is said in 
   await p.getByLabel('Amount', { exact: true }).fill('3');
   await p.getByRole('button', { name: 'Set target' }).click();
   await p.getByText('Workouts: 0 of 3 this week.').waitFor();
+  await p.getByRole('button', { name: '+500 ml' }).click();
+  await p.getByRole('region', { name: 'Water today' }).getByText('500 ml of 2 L').waitFor();
+  const lifePart = (q, name) => q.getByRole('navigation', { name: 'Parts of Health' }).getByRole('button', { name }).click();
+  await lifePart(p, 'Habits');
+  await p.getByRole('button', { name: 'Walk 30 minutes' }).click();
+  await p.getByRole('button', { name: 'Add habit' }).click();
+  await p.getByRole('checkbox', { name: 'Walk 30 minutes' }).click();
+  await p.getByText('1 day in a row').waitFor();
+  await lifePart(p, 'Food');
+  await p.getByLabel('What', { exact: true }).fill('Dal and rice');
+  await p.getByRole('button', { name: 'Add food' }).click();
+  await p.getByRole('region', { name: 'Food today' }).getByText('Dal and rice').waitFor();
+  await lifePart(p, 'Groceries & meals');
+  await p.getByLabel('What to buy').fill('Milk');
+  await p.getByRole('button', { name: 'Add', exact: true }).click();
+  await p.getByRole('checkbox', { name: 'Milk' }).waitFor();
   await section(p, 'Reviews');
   await p.getByRole('article', { name: 'Evening review' }).getByRole('button', { name: 'Start evening review' }).click();
   await rename(p, 'Prashant');

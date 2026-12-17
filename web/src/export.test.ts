@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'vitest'
 import { newDecision } from './decisions'
 import { buildTables, csvCell, hideNames, lockExport, openLocked, toCsv, toJson, toMarkdown, zip, crc32, type ExportOptions } from './export'
-import { newHealthLog } from './health'
+import { newHealthLog, removeLog } from './health'
+import { changeGrocery, changeMeal, newGrocery, newHabit, newMeal, newPlan, newTick } from './life'
 import { newContact, newPerson } from './people'
 import { newEntry } from './records'
 
@@ -39,6 +40,39 @@ describe('what goes in', () => {
     const m = table('money')!
     expect(m.columns).toEqual(['Day', 'Column', 'What', 'Category', 'Necessary', 'Important', 'Amount (₹)', 'Over-limit reason'])
     expect(m.rows[0]).toEqual(['2026-12-16', 'both', 'Dinner with Ravindra', 'Food', 'No', '', '1250.50', ''])
+  })
+})
+
+describe('habits, food and groceries go with health', () => {
+  const lunch = newMeal({ day: '2026-12-16', meal: 'lunch', text: 'Thali with Ravi', place: 'outside', area: 'professional', amount: 400, unit: 'g', protein: 18, spendId: 'e9' }, T, 'm1')
+  const gone = newMeal({ day: '2026-12-16', meal: 'snack', text: 'Samosa', place: 'home', area: 'personal' }, T, 'm2')
+  const walk = newHabit({ name: 'Walk', mode: 'daily', start: '2026-12-01', area: 'personal' }, T, 'hb1')
+  const sugar = newHabit({ name: 'No sugar', mode: 'without', start: '2026-12-01', area: 'personal' }, T, 'hb2')
+  const milk = newGrocery('Milk', '2 L', T, 'g1')
+  const water = newHealthLog({ kind: 'water', day: '2026-12-16', value: 500, note: '' }, T, 'h2')
+  const life = [
+    ...records, lunch, gone, changeMeal(gone, { removed: true }, T), walk, sugar,
+    newEntry({ area: 'professional', kind: 'spend', text: 'Thali with Ravi', amount: 25000, category: 'food', day: '2026-12-16' }, T, 'e9'),
+    newMeal({ day: '2026-11-16', meal: 'lunch', text: 'Too old', place: 'home', area: 'personal' }, T, 'm3'),
+    newTick('hb1', '2026-12-15', true, T, 't1'), newTick('hb1', '2026-12-15', false, new Date(T.getTime() + 1), 't2'), newTick('hb1', '2026-12-16', true, T, 't3'), newTick('hb2', '2026-12-16', false, T, 't4'),
+    milk, changeGrocery(milk, { got: true }, T), newPlan('2026-12-18', 'dinner', 'Khichdi', T, 'p1'), newPlan('2026-12-18', 'lunch', '', T, 'p2'),
+    water, removeLog(water, T),
+  ]
+  const rows = (name: string, o?: Partial<ExportOptions>) => buildTables(life, opts(o), T).find((t) => t.name === name)?.rows
+
+  test('each in its own table, newest answers only, nothing taken back', () => {
+    expect(rows('food')).toEqual([['2026-12-16', 'Lunch', 'professional', 'Thali with Ravi', 'outside', '400 g', '18', '', '250.00', '']])
+    expect(rows('habits')).toEqual([['2026-12-15', 'Walk', 'Every day', 'personal', 'No'], ['2026-12-16', 'Walk', 'Every day', 'personal', 'Yes'], ['2026-12-16', 'No sugar', 'Days without', 'personal', 'Slipped']])
+    expect(rows('groceries')).toEqual([['2026-12-17', 'Milk', '2 L', 'Yes']])
+    expect(rows('meal_plan')).toEqual([['2026-12-18', 'Dinner', 'Khichdi']])
+    expect(rows('health')!.map((r) => r[1])).toEqual(['Walk'])
+  })
+
+  test('the area, the section and hidden names are kept', () => {
+    expect(rows('food', { columns: ['personal'] })).toEqual([])
+    expect(rows('habits', { columns: ['professional'] })).toEqual([])
+    expect(rows('food', { sections: ['money'] })).toBeUndefined()
+    expect(rows('food', { hideNames: true })![0][3]).toBe('Thali with Person A')
   })
 })
 

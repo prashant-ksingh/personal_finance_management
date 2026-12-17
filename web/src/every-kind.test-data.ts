@@ -4,7 +4,8 @@
 import { amendBylaw, change, newBylaw, newDecision, newPoint, type BoardRecord } from './decisions'
 import { newFile } from './files'
 import { newLimit } from './finance'
-import { newHealthLog, newHealthTarget } from './health'
+import { newHealthLog, newHealthTarget, removeLog } from './health'
+import { changeGrocery, changeHabit, changeMeal, changePortion, newGrocery, newHabit, newMeal, newPlan, newPortion, newTick, BASIC_PLANNER, changePlanner } from './life'
 import { newContact, newPerson, updatePerson } from './people'
 import { currentProfile, updateProfile } from './profile'
 import { newProject, setProgress } from './projects'
@@ -20,6 +21,11 @@ export async function oneOfEveryKind(now: Date, id: () => string = () => crypto.
   const bylaw = newBylaw(1, 'Savings first', 'Save 20% before any spending.', now, id())
   const project = newProject({ name: 'New kitchen', area: 'both', start: '2026-12-13', due: '2026-12-23' }, now, id())
   const review = newReview('evening', now, id())
+  const water = newHealthLog({ kind: 'water', day: '2026-12-17', value: 750, note: '' }, now, id())
+  const habit = newHabit({ name: 'Early to bed', mode: 'challenge', when: 'night', start: '2026-12-17', days: 7, area: 'personal' }, now, id())
+  const bottle = newPortion({ use: 'water', name: 'Green tin bottle', amount: 750, unit: 'ml', icon: '🟢' }, now, id())
+  const meal = newMeal({ day: '2026-12-17', meal: 'lunch', text: 'Dal and rice', place: 'home', area: 'personal', amount: 350, unit: 'g', protein: 14, kcal: 420, note: 'Felt good' }, now, id())
+  const milk = newGrocery('Milk', '2 L', now, id())
   const { meta, chunks } = await newFile({ kind: 'bill', name: 'bill.jpg', mime: 'image/jpeg', bytes: new Uint8Array([1, 2, 3]), day: '2026-12-17' }, now, id)
   return [
     entry({ area: 'both', kind: 'note', text: 'A thought' }),
@@ -42,6 +48,21 @@ export async function oneOfEveryKind(now: Date, id: () => string = () => crypto.
     setProgress(project, 60, now),
     newHealthLog({ kind: 'sleep', day: '2026-12-17', value: 7.5, note: '' }, now, id()),
     newHealthTarget('sleepHours', 7, now, id()),
+    water,
+    removeLog(water, now),
+    newHealthLog({ kind: 'mood', day: '2026-12-17', value: 4, note: 'Calm' }, now, id()),
+    newHealthTarget('proteinG', 60, now, id()),
+    habit,
+    changeHabit(habit, { name: 'In bed by 11' }, now),
+    newTick(habit.id, '2026-12-17', true, now, id()),
+    bottle,
+    changePortion(bottle, { hidden: true }, now),
+    meal,
+    changeMeal(meal, { place: 'outside' }, now),
+    milk,
+    changeGrocery(milk, { got: true }, now),
+    newPlan('2026-12-18', 'dinner', 'Khichdi', now, id()),
+    changePlanner(BASIC_PLANNER, { off: ['groceries'], own: ['Gym log'] }, now),
     review,
     start(review, now),
     updateProfile(currentProfile([]), { name: 'Prashant' }, now),

@@ -3,10 +3,10 @@
 
 import { localDay, MAX_TEXT } from './records'
 
-export const HEALTH_KINDS = ['workout', 'walk', 'weight', 'sleep'] as const
+export const HEALTH_KINDS = ['workout', 'walk', 'weight', 'sleep', 'water', 'mood'] as const
 export type HealthKind = (typeof HEALTH_KINDS)[number]
-export const HEALTH_LABEL: Record<HealthKind, string> = { workout: 'Workout', walk: 'Walk', weight: 'Weight', sleep: 'Sleep' }
-export const HEALTH_UNIT: Record<HealthKind, string> = { workout: 'minutes', walk: 'steps', weight: 'kg', sleep: 'hours' }
+export const HEALTH_LABEL: Record<HealthKind, string> = { workout: 'Workout', walk: 'Walk', weight: 'Weight', sleep: 'Sleep', water: 'Water', mood: 'Mood' }
+export const HEALTH_UNIT: Record<HealthKind, string> = { workout: 'minutes', walk: 'steps', weight: 'kg', sleep: 'hours', water: 'ml', mood: 'of 5' }
 
 /** Allowed range and step for each kind's value. */
 const RULES: Record<HealthKind, { min: number; max: number; step: number }> = {
@@ -14,23 +14,27 @@ const RULES: Record<HealthKind, { min: number; max: number; step: number }> = {
   walk: { min: 1, max: 100_000, step: 1 },
   weight: { min: 20, max: 300, step: 0.1 },
   sleep: { min: 0.5, max: 24, step: 0.25 },
+  water: { min: 1, max: 10_000, step: 1 },
+  mood: { min: 1, max: 5, step: 1 },
 }
 
 export interface HealthLog {
   type: 'health'
   id: string
-  version: 1
+  /** 2 only when it was taken back. */
+  version: number
   created: string
   kind: HealthKind
   /** YYYY-MM-DD */
   day: string
   value: number
   note: string
+  removed?: true
 }
 
-export const TARGETS = ['workouts', 'stepsPerDay', 'sleepHours'] as const
+export const TARGETS = ['workouts', 'stepsPerDay', 'sleepHours', 'waterMl', 'proteinG'] as const
 export type TargetKind = (typeof TARGETS)[number]
-export const TARGET_LABEL: Record<TargetKind, string> = { workouts: 'Workouts a week', stepsPerDay: 'Steps a day', sleepHours: 'Sleep a night (hours)' }
+export const TARGET_LABEL: Record<TargetKind, string> = { workouts: 'Workouts a week', stepsPerDay: 'Steps a day', sleepHours: 'Sleep a night (hours)', waterMl: 'Water a day (ml)', proteinG: 'Protein a day (g)' }
 
 export interface HealthTarget {
   type: 'healthTarget'
@@ -57,6 +61,15 @@ export function newHealthLog(f: { kind: HealthKind; day: string; value: number; 
     throw new Error(`${HEALTH_LABEL[f.kind]}: enter ${r.min} to ${r.max.toLocaleString('en-IN')} ${HEALTH_UNIT[f.kind]}.`)
   }
   return { type: 'health', id, version: 1, created: now.toISOString(), kind: f.kind, day: f.day, value: f.value, note: f.note.trim().slice(0, MAX_TEXT) }
+}
+
+/** Takes a log back: a second version that says so. */
+export const removeLog = (l: HealthLog, now: Date): HealthLog => ({ ...l, version: l.version + 1, created: now.toISOString(), removed: true })
+
+/** The logs that count: not the ones taken back. */
+export function currentLogs(logs: HealthLog[]): HealthLog[] {
+  const gone = new Set(logs.filter((l) => l.removed).map((l) => l.id))
+  return gone.size ? logs.filter((l) => !gone.has(l.id)) : logs
 }
 
 export function newHealthTarget(target: TargetKind, amount: number, now: Date, id: string): HealthTarget {
@@ -90,7 +103,7 @@ export interface WeekSummary {
 
 export function weekSummary(logs: HealthLog[], now: Date): WeekSummary {
   const { start, end } = weekOf(now)
-  const inWeek = logs.filter((l) => l.day >= start && l.day <= end)
+  const inWeek = currentLogs(logs).filter((l) => l.day >= start && l.day <= end)
   const of = (k: HealthKind) => inWeek.filter((l) => l.kind === k)
   const sum = (ls: HealthLog[]) => ls.reduce((s, l) => s + l.value, 0)
   const daysSoFar = ((now.getDay() + 6) % 7) + 1
@@ -107,7 +120,7 @@ export function weekSummary(logs: HealthLog[], now: Date): WeekSummary {
 }
 
 export function weightTrend(logs: HealthLog[], now: Date): { latest: number; day: string; change30: number | null } | null {
-  const w = logs.filter((l) => l.kind === 'weight').sort((a, b) => a.day.localeCompare(b.day) || a.created.localeCompare(b.created))
+  const w = currentLogs(logs).filter((l) => l.kind === 'weight').sort((a, b) => a.day.localeCompare(b.day) || a.created.localeCompare(b.created))
   if (!w.length) return null
   const last = w[w.length - 1]
   const since = localDay(shift(now, -30))
@@ -131,7 +144,7 @@ export function shortfalls(logs: HealthLog[], targets: HealthTarget[], now: Date
 
 export function decodeHealthLog(v: Record<string, unknown>, version: number): HealthLog | null {
   const ok =
-    version === 1 &&
+    (v.removed === undefined ? version === 1 : v.removed === true && version > 1) &&
     HEALTH_KINDS.includes(v.kind as HealthKind) &&
     validValue(v.kind as HealthKind, v.value) &&
     typeof v.day === 'string' && DAY.test(v.day) &&

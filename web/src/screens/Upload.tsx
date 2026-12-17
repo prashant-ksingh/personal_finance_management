@@ -46,7 +46,7 @@ type Item = {
 }
 
 interface Props {
-  mode: FileKind
+  mode: Exclude<FileKind, 'photo'>
   open: boolean
   files: FileMeta[]
   spends: Entry[]
