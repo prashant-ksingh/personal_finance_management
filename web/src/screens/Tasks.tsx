@@ -1,11 +1,13 @@
 import { useMemo, useState, type FormEvent } from 'react'
 import { AREA_SHORT, inView } from '../area'
 import { projectOpen, type Project } from '../projects'
-import { latestVersions, localDay, MAX_BLOCKED, PRIORITIES, TASK_STATUSES, type Area, type Entry, type NewEntry, type Priority, type TaskStatus } from '../records'
-import { board, nextDay, OPEN_STATUSES, PRIORITY_LABEL, labelsOf, projectWork, STATUS_LABEL, taskRefs, todayTasks, updateTask, type TaskPatch } from '../tasks'
-import type { LabelBook } from '../labels'
+import { latestVersions, localDay, MAX_BLOCKED, MAX_TEXT, PRIORITIES, TASK_STATUSES, type Area, type Entry, type NewEntry, type Priority, type TaskStatus } from '../records'
+import { board, nextDay, OPEN_STATUSES, PRIORITY_LABEL, labelsOf, projectWork, STATUS_LABEL, taskHistory, taskRefs, todayTasks, updateTask, type TaskPatch } from '../tasks'
+import { bookOf, type LabelBook } from '../labels'
 import { useFound } from '../use-found'
-import { bookOf, LabelChips, LabelManager, LabelPicker } from './Labels'
+import { ConfirmDialog } from './Confirm'
+import { RecordPapers, type PaperTools } from './Papers'
+import { LabelChips, LabelManager, LabelPicker } from './Labels'
 
 const STATUS_ICON: Record<TaskStatus, string> = { backlog: '◌', todo: '○', progress: '◐', blocked: '■', done: '●', cancelled: '⊘' }
 type Filter = 'all' | 'professional' | 'personal'
@@ -38,17 +40,19 @@ interface Props {
   now: Date
   /** The owner's labels and their colours (D20). */
   labels?: LabelBook[]
+  papers?: PaperTools
   onSave: (e: Entry | LabelBook) => Promise<void>
   onAdd: (e: NewEntry) => Promise<void>
 }
 
 /** Tasks as a work board: a column for each status; every chip on a card changes it. */
-export function Tasks({ entries, projects = [], labels, find = null, now, onSave, onAdd }: Props) {
+export function Tasks({ entries, projects = [], labels, papers, find = null, now, onSave, onAdd }: Props) {
   const [filter, setFilter] = useState<Filter>('all')
   const [tab, setTab] = useState<TaskStatus | 'all'>('all')
   const [label, setLabel] = useState('')
   const [priority, setPriority] = useState<Priority | ''>('')
   const [managing, setManaging] = useState(false)
+  const [openId, setOpenId] = useState('')
   useFound(find, () => { setFilter('all'); setTab('all'); setLabel(''); setPriority('') })
   const book = bookOf(labels)
   const [msg, setMsg] = useState('')
@@ -100,6 +104,7 @@ export function Tasks({ entries, projects = [], labels, find = null, now, onSave
         {(label || priority) && <button className="ghost" onClick={() => { setLabel(''); setPriority('') }}>Show everything</button>}
         <button className="ghost" onClick={() => setManaging(true)}>Manage labels</button>
       </div>
+      <TaskWindow id={openId} entries={entries} projects={projects} book={book} papers={papers} today={today} onChange={change} onClose={() => setOpenId('')} />
       {managing && <LabelManager book={book} latest={latest} onSave={onSave} onClose={() => setManaging(false)} />}
       <StatusTabs cols={cols} tab={tab} onTab={setTab} />
       <p className="sr-live" role="status" aria-live="polite">{msg}</p>
@@ -111,7 +116,7 @@ export function Tasks({ entries, projects = [], labels, find = null, now, onSave
               <h2 id={`colh-${s}`}>{STATUS_LABEL[s]}</h2>
               <span className="cnt">{cols[s].length}</span>
             </div>
-            {cols[s].map((e) => <TaskCard key={e.id} e={e} ref_={refs.get(e.id) ?? ''} today={today} projects={projects} book={book} onChange={change} />)}
+            {cols[s].map((e) => <TaskCard key={e.id} e={e} ref_={refs.get(e.id) ?? ''} today={today} projects={projects} book={book} onOpen={() => setOpenId(e.id)} onChange={change} />)}
             {cols[s].length === 0 && <p className="muted small">Nothing here.</p>}
             {s !== 'blocked' && <NewTask status={s} area={filter === 'all' ? 'both' : filter} today={today} onAdd={onAdd} />}
           </section>
@@ -168,8 +173,9 @@ function StatusSelect({ status, ref_, onPick }: { status: TaskStatus; ref_: stri
 }
 
 /** A project's tasks, as a list or as the board, with the same status tabs (D21). */
-export function WorkItems({ project, entries, labels, now, onSave, onAdd }: { project: Project; entries: Entry[]; labels?: LabelBook[]; now: Date; onSave: Props['onSave']; onAdd: Props['onAdd'] }) {
+export function WorkItems({ project, entries, labels, papers, now, onSave, onAdd }: { project: Project; entries: Entry[]; labels?: LabelBook[]; papers?: PaperTools; now: Date; onSave: Props['onSave']; onAdd: Props['onAdd'] }) {
   const [mode, setMode] = useState<'list' | 'board'>('list')
+  const [openId, setOpenId] = useState('')
   const book = bookOf(labels)
   const [tab, setTab] = useState<TaskStatus | 'all'>('all')
   const [msg, setMsg] = useState('')
@@ -190,6 +196,7 @@ export function WorkItems({ project, entries, labels, now, onSave, onAdd }: { pr
 
   return (
     <section className="stack tasks" aria-labelledby="work-title">
+      <TaskWindow id={openId} entries={entries} projects={[project]} book={book} papers={papers} today={today} onChange={change} onClose={() => setOpenId('')} />
       <div className="headrow">
         <div><h2 id="work-title">Work items</h2><p className="muted">{work.total ? `${work.done} of ${work.total} done` : 'Nothing yet. Add the first one below.'}</p></div>
         <div className="chips" role="group" aria-label="Show as">
@@ -200,7 +207,7 @@ export function WorkItems({ project, entries, labels, now, onSave, onAdd }: { pr
       <p className="sr-live" role="status" aria-live="polite">{msg}</p>
       {mode === 'list' ? (
         <ul className="card wlist">
-          {shown.flatMap((s) => cols[s]).map((e) => <WorkRow key={e.id} e={e} book={book} ref_={refs.get(e.id) ?? ''} today={today} onChange={change} />)}
+          {shown.flatMap((s) => cols[s]).map((e) => <WorkRow key={e.id} e={e} book={book} onOpen={() => setOpenId(e.id)} ref_={refs.get(e.id) ?? ''} today={today} onChange={change} />)}
           {shown.every((s) => cols[s].length === 0) && <li className="muted">Nothing here.</li>}
         </ul>
       ) : (
@@ -208,7 +215,7 @@ export function WorkItems({ project, entries, labels, now, onSave, onAdd }: { pr
           {shown.map((s) => (
             <section key={s} className="tcol" aria-labelledby={`workh-${s}`}>
               <div className="tch"><span className={`st st-${s}`} aria-hidden="true">{STATUS_ICON[s]}</span><h3 id={`workh-${s}`}>{STATUS_LABEL[s]}</h3><span className="cnt">{cols[s].length}</span></div>
-              {cols[s].map((e) => <TaskCard key={e.id} e={e} ref_={refs.get(e.id) ?? ''} today={today} projects={[]} book={book} onChange={change} />)}
+              {cols[s].map((e) => <TaskCard key={e.id} e={e} ref_={refs.get(e.id) ?? ''} today={today} projects={[]} book={book} onOpen={() => setOpenId(e.id)} onChange={change} />)}
               {cols[s].length === 0 && <p className="muted small">Nothing here.</p>}
             </section>
           ))}
@@ -219,14 +226,49 @@ export function WorkItems({ project, entries, labels, now, onSave, onAdd }: { pr
   )
 }
 
-function WorkRow({ e, book, ref_, today, onChange }: { e: Entry; book: LabelBook; ref_: string; today: string; onChange: (e: Entry, p: TaskPatch, said: string) => void }) {
+/** One task with everything about it: its words, notes, papers and what happened to it. */
+function TaskWindow({ id, entries, projects, book, papers, today, onChange, onClose }: { id: string; entries: Entry[]; projects: Project[]; book: LabelBook; papers?: PaperTools; today: string; onChange: (e: Entry, p: TaskPatch, said: string) => void; onClose: () => void }) {
+  const e = latestVersions(entries).find((x) => x.id === id)
+  return e ? <TaskForm key={e.id} e={e} ref_={taskRefs(entries).get(id) ?? 'Task'} history={taskHistory(entries, id)} project={projects.find((p) => p.id === e.projectId)?.name} book={book} papers={papers} today={today} onChange={onChange} onClose={onClose} /> : null
+}
+
+function TaskForm({ e, ref_, history, project, book, papers, today, onChange, onClose }: { e: Entry; ref_: string; history: { at: string; words: string }[]; project?: string; book: LabelBook; papers?: PaperTools; today: string; onChange: (e: Entry, p: TaskPatch, said: string) => void; onClose: () => void }) {
+  const [text, setText] = useState(e.text)
+  const [notes, setNotes] = useState(e.notes ?? '')
+  const changed = text.trim() !== e.text || notes.trim() !== (e.notes ?? '')
+  const facts: [string, string][] = [
+    ['Status', STATUS_LABEL[e.status ?? 'todo'] + (e.blockedReason ? `: ${e.blockedReason}` : '')],
+    ['Priority', PRIORITY_LABEL[e.priority ?? 'none']],
+    ['Due', e.due ? dueLabel(e.due, today) : 'No date'],
+    ['Area', AREA_SHORT[e.area]],
+    ...(project ? [['Project', project] as [string, string]] : []),
+  ]
+  return (
+    <ConfirmDialog open title={ref_} onClose={onClose} actions={<>
+      <button type="button" className="ghost" onClick={onClose}>{changed ? 'Close without saving' : 'Close'}</button>
+      <button type="button" className="primary" disabled={!changed || !text.trim()} onClick={() => { onChange(e, { text, notes }, 'saved'); onClose() }}>Save</button>
+    </>}>
+      <label>The task<textarea rows={2} value={text} maxLength={MAX_TEXT} onChange={(ev) => setText(ev.target.value)} /></label>
+      <label>Notes<textarea rows={4} value={notes} maxLength={MAX_TEXT} onChange={(ev) => setNotes(ev.target.value)} /></label>
+      <dl className="facts pendfacts">{facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
+      <LabelChips names={labelsOf(e)} book={book} />
+      <RecordPapers id={e.id} tools={papers} />
+      <section aria-label="History">
+        <h3>History</h3>
+        <ul className="thist">{history.map((h, i) => <li key={i}><time className="muted">{new Date(h.at).toLocaleString('en-IN', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false })}</time> {h.words}</li>)}</ul>
+      </section>
+    </ConfirmDialog>
+  )
+}
+
+function WorkRow({ e, book, ref_, today, onOpen, onChange }: { onOpen: () => void; e: Entry; book: LabelBook; ref_: string; today: string; onChange: (e: Entry, p: TaskPatch, said: string) => void }) {
   const [blocking, setBlocking] = useState(false)
   const status = e.status ?? 'todo'
   return (
     <li aria-label={`${ref_} ${e.text}`}>
       <div className="wrow">
         <span className="tt">
-          <span className={status === 'done' || status === 'cancelled' ? 'strike' : ''}>{e.text}</span>
+          <button type="button" className={`text open-row ${status === 'done' || status === 'cancelled' ? 'strike' : ''}`} aria-label={`Open ${ref_}`} onClick={onOpen}>{e.text}</button>
           <span className="tmeta"><PriorityMark p={e.priority} />{[ref_, e.due && `due ${dueLabel(e.due, today)}`].filter(Boolean).join(' · ')}</span>
           <LabelChips names={labelsOf(e)} book={book} />
           {e.blockedReason && <span className="blockedby">Blocked: {e.blockedReason}</span>}
@@ -238,7 +280,7 @@ function WorkRow({ e, book, ref_, today, onChange }: { e: Entry; book: LabelBook
   )
 }
 
-function TaskCard({ e, ref_, today, projects, book, onChange }: { e: Entry; ref_: string; today: string; projects: Project[]; book: LabelBook; onChange: (e: Entry, p: TaskPatch, said: string) => void }) {
+function TaskCard({ e, ref_, today, projects, book, onOpen, onChange }: { onOpen: () => void; e: Entry; ref_: string; today: string; projects: Project[]; book: LabelBook; onChange: (e: Entry, p: TaskPatch, said: string) => void }) {
   const [blocking, setBlocking] = useState(false)
   const [labelling, setLabelling] = useState(false)
   const choices = projects.filter((p) => projectOpen(p) || p.id === e.projectId)
@@ -248,7 +290,7 @@ function TaskCard({ e, ref_, today, projects, book, onChange }: { e: Entry; ref_
   return (
     <article className="tcard" id={`rec-${e.id}`} aria-label={`${ref_} ${e.text}`}>
       <div className="tid"><span>{ref_}</span><span className={`atag ${e.area}`}>{AREA_SHORT[e.area]}</span></div>
-      <div className={`ttl ${shut ? 'strike' : ''}`}>{e.text}</div>
+      <button type="button" className={`ttl text open-row ${shut ? 'strike' : ''}`} aria-label={`Open ${ref_}`} onClick={onOpen}>{e.text}{e.notes && <span className="muted" title="Has notes"> ✎</span>}</button>
       {e.blockedReason && <p className="blockedby">Blocked: {e.blockedReason}</p>}
       {blocking && <BlockForm name={ref_} onCancel={() => setBlocking(false)} onBlock={(r) => { setBlocking(false); onChange(e, { status: 'blocked', blockedReason: r }, 'Blocked') }} />}
       <div className="tchips">

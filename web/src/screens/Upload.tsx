@@ -54,13 +54,15 @@ interface Props {
   linkTo?: string
   /** Proof for something pending: every file added now belongs to it. */
   pendingId?: string
+  /** Papers of a task, a project or a decision. */
+  recordId?: string
   now: Date
   onStore: (meta: FileMeta, chunks: FileChunk[], progress: (pct: number) => void) => Promise<void>
   onShow: (m: FileMeta) => void
   onClose: () => void
 }
 
-export function UploadDialog({ mode, open, files, spends, linkTo = '', pendingId, now, onStore, onShow, onClose }: Props) {
+export function UploadDialog({ mode, open, files, spends, linkTo = '', pendingId, recordId, now, onStore, onShow, onClose }: Props) {
   const M = MODE[mode]
   const dialog = useRef<HTMLDialogElement>(null)
   const browse = useRef<HTMLInputElement>(null)
@@ -111,8 +113,9 @@ export function UploadDialog({ mode, open, files, spends, linkTo = '', pendingId
           mime: p.mime,
           bytes: p.bytes,
           day: localDay(now),
-          spendId: mode === 'bill' && link && !pendingId ? link : undefined,
+          spendId: mode === 'bill' && link && !pendingId && !recordId ? link : undefined,
           pendingId: mode === 'bill' ? pendingId : undefined,
+          recordId: mode === 'bill' ? recordId : undefined,
           account: mode === 'statement' && account.trim() ? account.trim() : undefined,
           statement,
           thumb: p.thumb,
@@ -247,8 +250,8 @@ export function UploadDialog({ mode, open, files, spends, linkTo = '', pendingId
               <li className="empty muted">Files you add appear here.</li>
             )}
           </ul>
-          {pendingId ? (
-            <p className="muted">These are kept as proof for the pending item.</p>
+          {pendingId || recordId ? (
+            <p className="muted">{pendingId ? 'These are kept as proof for the pending item.' : 'These are kept with the record you opened.'}</p>
           ) : mode === 'bill' ? (
             <label>
               Link to a spend (optional)

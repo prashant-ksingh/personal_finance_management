@@ -1,3 +1,4 @@
+import { RecordPapers, type PaperTools } from './Papers'
 import { useState, type FormEvent } from 'react'
 import {
   allowed,
@@ -37,6 +38,7 @@ interface Props {
   find?: object | null
   /** Start a new decision about this person. */
   about?: string
+  papers?: PaperTools
   now: Date
   onSave: (r: BoardRecord) => Promise<void>
 }
@@ -63,7 +65,7 @@ const STATUS_LABEL: Record<Status, string> = {
 const dayLabel = (day: string) => new Date(`${day}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
 const when = (d: Date) => d.toLocaleString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false })
 
-export function Decisions({ decisions, points, people = [], inEveningReview = false, find = null, about = '', now, onSave }: Props) {
+export function Decisions({ decisions, points, people = [], inEveningReview = false, find = null, about = '', papers, now, onSave }: Props) {
   const [tab, setTab] = useState<DecisionSection | 'all'>('all')
   const [msg, setMsg] = useState('')
   const [adding, setAdding] = useState(!!about)
@@ -77,7 +79,7 @@ export function Decisions({ decisions, points, people = [], inEveningReview = fa
   const closed = group('closed')
   const pointsFor = (id: string) => points.filter((p) => p.decisionId === id).sort((a, b) => a.created.localeCompare(b.created))
 
-  const card = (d: Decision) => <DecisionCard key={d.id} d={d} points={pointsFor(d.id)} now={now} inEveningReview={inEveningReview} onSave={onSave} onDone={setMsg} />
+  const card = (d: Decision) => <DecisionCard key={d.id} d={d} papers={papers} points={pointsFor(d.id)} now={now} inEveningReview={inEveningReview} onSave={onSave} onDone={setMsg} />
 
   return (
     <main className="home">
@@ -183,7 +185,7 @@ function NewDecision({ about, now, people, onSave, onDone }: { about: string; no
   )
 }
 
-function DecisionCard({ d, points, now, inEveningReview, onSave, onDone }: { d: Decision; points: Point[]; now: Date; inEveningReview: boolean; onSave: Props['onSave']; onDone: (msg: string) => void }) {
+function DecisionCard({ d, points, papers, now, inEveningReview, onSave, onDone }: { d: Decision; papers?: PaperTools; points: Point[]; now: Date; inEveningReview: boolean; onSave: Props['onSave']; onDone: (msg: string) => void }) {
   const [placing, setPlacing] = useState(false)
   const [editing, setEditing] = useState(false)
   const [confirmWithdraw, setConfirmWithdraw] = useState(false)
@@ -328,6 +330,7 @@ function DecisionCard({ d, points, now, inEveningReview, onSave, onDone }: { d: 
           )}
         </div>
       )}
+      {papers && <details className="papers"><summary>Papers: {papers.files.filter((f) => f.recordId === d.id).length}</summary><RecordPapers id={d.id} tools={papers} /></details>}
       {error && <p role="alert" className="error">{error}</p>}
     </article>
   )

@@ -14,7 +14,31 @@ int _rank(Entry e) => priorities.indexOf(e.priority ?? 'none');
 String _dueOf(Entry e) => e.due ?? e.day;
 
 /// The next version of a task.
-Entry updateTask(Entry e, DateTime now, {String? text, String? status, String? priority, String? due, String? label, List<String>? labels, String? blockedReason, String? projectId, bool clearDue = false, bool clearLabel = false, bool clearProject = false}) {
+/// What happened to a task, newest first, from its kept versions.
+List<({String at, String words})> taskHistory(Iterable<Entry> entries, String id) {
+  final all = entries.where((e) => e.id == id).toList()..sort((a, b) => a.version.compareTo(b.version));
+  final out = <({String at, String words})>[];
+  for (final (i, e) in all.indexed) {
+    if (i == 0) {
+      out.add((at: e.created, words: e.version == 1 ? 'Written' : 'Changed'));
+      continue;
+    }
+    final was = all[i - 1];
+    final said = [
+      if (taskStatus(e) != taskStatus(was)) '${statusLabel[taskStatus(e)]}${e.blockedReason == null ? '' : ': ${e.blockedReason}'}',
+      if ((e.priority ?? 'none') != (was.priority ?? 'none')) 'Priority: ${priorityLabel[e.priority ?? 'none']}',
+      if (e.due != was.due) e.due == null ? 'No due day' : 'Due ${e.due!.split('-').reversed.join('/')}',
+      if (e.allLabels.join(',') != was.allLabels.join(',')) e.allLabels.isEmpty ? 'No labels' : 'Labels: ${e.allLabels.join(', ')}',
+      if (e.projectId != was.projectId) e.projectId == null ? 'Out of its project' : 'Moved to a project',
+      if (e.text != was.text) 'New words',
+      if (e.notes != was.notes) 'Notes changed',
+    ];
+    if (said.isNotEmpty) out.add((at: e.created, words: said.join(' · ')));
+  }
+  return out.reversed.toList();
+}
+
+Entry updateTask(Entry e, DateTime now, {String? text, String? status, String? priority, String? due, String? label, List<String>? labels, String? notes, String? blockedReason, String? projectId, bool clearDue = false, bool clearLabel = false, bool clearProject = false}) {
   if (e.kind != 'task') throw ArgumentError('Only tasks change this way.');
   final t = text?.trim();
   if (t != null && (t.isEmpty || t.length > maxText)) throw ArgumentError('Write the task.');
@@ -23,6 +47,8 @@ Entry updateTask(Entry e, DateTime now, {String? text, String? status, String? p
   if (due != null && !RegExp(r'^\d{4}-\d{2}-\d{2}$').hasMatch(due)) throw ArgumentError('A due day is YYYY-MM-DD.');
   final l = label?.trim();
   if (l != null && (l.isEmpty || l.length > maxLabel)) throw ArgumentError('A label is 1 to 40 letters.');
+  final n = notes?.trim();
+  if (n != null && n.length > maxText) throw ArgumentError('Notes are up to $maxText letters.');
   final ls = labels?.map((x) => x.trim()).toList();
   if (ls != null) {
     if (ls.any((x) => x.isEmpty || x.length > maxLabel)) throw ArgumentError('A label is 1 to 40 letters.');
@@ -32,7 +58,7 @@ Entry updateTask(Entry e, DateTime now, {String? text, String? status, String? p
   final r = (blockedReason ?? e.blockedReason)?.trim() ?? '';
   if ((status ?? taskStatus(e)) == 'blocked' && (r.isEmpty || r.length > maxBlocked)) throw ArgumentError('Say what is blocking it.');
   if (projectId != null && (projectId.isEmpty || projectId.length > 100)) throw ArgumentError('Pick a project.');
-  return e.next(now, text: t, status: status, priority: priority, due: clearDue ? '' : due, label: clearLabel ? '' : l, labels: ls, blockedReason: r, projectId: clearProject ? '' : projectId);
+  return e.next(now, text: t, status: status, priority: priority, due: clearDue ? '' : due, label: clearLabel ? '' : l, labels: ls, notes: n, blockedReason: r, projectId: clearProject ? '' : projectId);
 }
 
 String nextDay(String day) {

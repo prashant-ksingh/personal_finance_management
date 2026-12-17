@@ -377,6 +377,7 @@ class _TaskSheet extends StatefulWidget {
 
 class _TaskSheetState extends State<_TaskSheet> {
   late final text = TextEditingController(text: widget.entry?.text ?? '');
+  late final notes = TextEditingController(text: widget.entry?.notes ?? '');
   late String status = widget.entry == null ? widget.status : taskStatus(widget.entry!);
   late String priority = widget.entry?.priority ?? 'none';
   late String? due = widget.entry?.due;
@@ -395,11 +396,11 @@ class _TaskSheetState extends State<_TaskSheet> {
       final e = widget.entry;
       final next = e == null
           ? newEntry(area: area, kind: 'task', text: text.text, now: now, id: s.newId(), status: status, priority: priority == 'none' ? null : priority, due: due, label: labels.firstOrNull, blockedReason: blocked, projectId: projectId)
-          : updateTask(e, now, text: text.text, status: status, priority: priority, due: due, clearDue: due == null, labels: labels, blockedReason: blocked, projectId: projectId, clearProject: projectId == null);
+          : updateTask(e, now, text: text.text, status: status, priority: priority, due: due, clearDue: due == null, labels: labels, notes: notes.text, blockedReason: blocked, projectId: projectId, clearProject: projectId == null);
       setState(() => busy = true);
       await s.save(next);
       // A new task is written with one label; the others come with its second version.
-      if (e == null && labels.length > 1) await s.save(updateTask(next, now, labels: labels));
+      if (e == null && (labels.length > 1 || notes.text.trim().isNotEmpty)) await s.save(updateTask(next, now, labels: labels, notes: notes.text));
       doneFeel();
       if (mounted) Navigator.of(context).pop();
     } on ArgumentError catch (e) {
@@ -458,9 +459,20 @@ class _TaskSheetState extends State<_TaskSheet> {
               final v = await pickOne<String>(context, title: 'Area', current: area, options: [for (final a in areas) (a, areaLabel[a]!, null)]);
               if (v != null) setState(() => area = v);
             }),
+          const SizedBox(height: 8),
+          Field(notes, 'Notes', lines: 3, maxLength: maxText),
           ErrorText(error),
           const SizedBox(height: 14),
           FilledButton(onPressed: busy ? null : _save, child: Text(busy ? 'Saving…' : (widget.entry == null ? 'Add task' : 'Save changes'))),
+          if (widget.entry != null) ...[
+            const SizedBox(height: 16),
+            Text('History', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: p.text)),
+            for (final h in taskHistory(widget.state.entries, widget.entry!.id))
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text('${dayWords(localDay(DateTime.parse(h.at).toLocal()), today)}: ${h.words}', style: TextStyle(fontSize: 15, color: p.muted)),
+              ),
+          ],
         ]),
       ),
     );

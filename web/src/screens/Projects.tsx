@@ -1,3 +1,4 @@
+import { RecordPapers, type PaperTools } from './Papers'
 import { useState, type FormEvent } from 'react'
 import type { LabelBook } from '../labels'
 import { latest, type BoardRecord } from '../decisions'
@@ -17,6 +18,7 @@ interface Props {
   entries?: Entry[]
   /** The owner's labels and their colours. */
   labels?: LabelBook[]
+  papers?: PaperTools
   /** Set when search opens a project: the list shows everything again. */
   find?: object | null
   now: Date
@@ -29,7 +31,7 @@ const RUNNING: ProjectStatus[] = ['backlog', 'todo', 'active', 'blocked']
 
 const niceDay = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
 
-export function Projects({ projects, inbox, entries = [], labels, find = null, now, onSave, onAdd = async () => {} }: Props) {
+export function Projects({ projects, inbox, entries = [], labels, papers, find = null, now, onSave, onAdd = async () => {} }: Props) {
   const [tab, setTab] = useState<ProjectStatus | 'all'>('all')
   const [openId, setOpenId] = useState('')
   useFound(find, () => { setTab('all'); setOpenId('') })
@@ -46,7 +48,8 @@ export function Projects({ projects, inbox, entries = [], labels, find = null, n
       <main className="home">
         <button className="backbtn" onClick={() => setOpenId('')}>‹ Projects</button>
         <ProjectCard p={open} inbox={inbox} work={projectWork(tasks, open.id)} now={now} onSave={onSave} />
-        <WorkItems project={open} entries={entries} labels={labels} now={now} onSave={onSave} onAdd={onAdd} />
+        <WorkItems project={open} entries={entries} labels={labels} papers={papers} now={now} onSave={onSave} onAdd={onAdd} />
+        {papers && <div className="card stack"><RecordPapers id={open.id} tools={papers} /></div>}
       </main>
     )
 

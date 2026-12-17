@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { changeLabels, colourOf, currentLabels, LABEL_COLOUR_NAME, LABEL_COLOURS, renamedTasks, type Label, type LabelBook, type LabelColour } from '../labels'
+import { changeLabels, colourOf, LABEL_COLOUR_NAME, LABEL_COLOURS, renamedTasks, type Label, type LabelBook, type LabelColour } from '../labels'
 import { MAX_LABEL, type Entry } from '../records'
 import { labelsOf } from '../tasks'
 import { ConfirmDialog } from './Confirm'
@@ -91,4 +91,3 @@ export function LabelManager({ book, latest, onSave, onClose }: { book: LabelBoo
   )
 }
 
-export const bookOf = (all: LabelBook[] | undefined) => currentLabels(all ?? [])

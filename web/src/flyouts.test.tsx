@@ -2,8 +2,9 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeAll, expect, test, vi } from 'vitest'
 import type { NeedItem } from './dashboard'
+import { exportRanges } from './export'
 import { isLater, putOff, readLater } from './later'
-import { ExportFlyout, exportRanges, Notices } from './screens/Flyouts'
+import { ExportFlyout, Notices } from './screens/Flyouts'
 
 beforeAll(() => {
   HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) { this.open = true }

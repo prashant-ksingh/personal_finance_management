@@ -701,6 +701,21 @@ void main() {
     expect(s.waitingNow.length, n);
   });
 
+  testWidgets('a task opens with its notes and its history', (tester) async {
+    await phoneSize(tester);
+    final s = await board(tester);
+    await openMenu(tester, 'Tasks board');
+    await tapIt(tester, find.text('Call the bank about the card').first);
+    await tester.enterText(find.widgetWithText(TextField, 'Notes'), 'Ask for Meena');
+    await tapIt(tester, find.text('Save changes'));
+    expect(s.latest.where((e) => e.notes == 'Ask for Meena'), hasLength(1));
+    await tapIt(tester, find.text('Call the bank about the card').first);
+    await tester.drag(find.byType(SingleChildScrollView).last, const Offset(0, -500));
+    await settle(tester);
+    expect(find.textContaining('Notes changed'), findsOneWidget);
+    await check(tester, '53-task-history');
+  });
+
   testWidgets('labels: several on one task, a new one, and the board filtered by it', (tester) async {
     await phoneSize(tester);
     final s = await board(tester);

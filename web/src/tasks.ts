@@ -34,6 +34,28 @@ export interface TaskPatch {
   blockedReason?: string
   /** null takes it out of its project */
   projectId?: string | null
+  /** Empty clears them. */
+  notes?: string
+}
+
+/** What happened to a task, newest first, from its kept versions. */
+export function taskHistory(entries: Entry[], id: string): { at: string; words: string }[] {
+  const all = entries.filter((e) => e.id === id).sort((a, b) => a.version - b.version)
+  const out: { at: string; words: string }[] = []
+  all.forEach((e, i) => {
+    const was = all[i - 1]
+    if (!was) return out.push({ at: e.created, words: e.version === 1 ? 'Written' : 'Changed' })
+    const said: string[] = []
+    if (taskStatus(e) !== taskStatus(was)) said.push(`${STATUS_LABEL[taskStatus(e)]}${e.blockedReason ? `: ${e.blockedReason}` : ''}`)
+    if ((e.priority ?? 'none') !== (was.priority ?? 'none')) said.push(`Priority: ${PRIORITY_LABEL[e.priority ?? 'none']}`)
+    if (e.due !== was.due) said.push(e.due ? `Due ${e.due.split('-').reverse().join('/')}` : 'No due day')
+    if (labelsOf(e).join() !== labelsOf(was).join()) said.push(labelsOf(e).length ? `Labels: ${labelsOf(e).join(', ')}` : 'No labels')
+    if (e.projectId !== was.projectId) said.push(e.projectId ? 'Moved to a project' : 'Out of its project')
+    if (e.text !== was.text) said.push('New words')
+    if (e.notes !== was.notes) said.push('Notes changed')
+    if (said.length) out.push({ at: e.created, words: said.join(' · ') })
+  })
+  return out.reverse()
 }
 
 export function updateTask(e: Entry, patch: TaskPatch, now: Date): Entry {
@@ -56,6 +78,12 @@ export function updateTask(e: Entry, patch: TaskPatch, now: Date): Entry {
   else if (patch.due !== undefined) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(patch.due)) throw new Error('A due day is YYYY-MM-DD.')
     next.due = patch.due
+  }
+  if (patch.notes !== undefined) {
+    const n = patch.notes.trim()
+    if (n.length > MAX_TEXT) throw new Error(`Notes are up to ${MAX_TEXT} letters.`)
+    if (n) next.notes = n
+    else delete next.notes
   }
   const labels = patch.labels?.map((l) => l.trim())
   if (labels) {

@@ -96,7 +96,7 @@ export function searchDocs(records: BoardRecord[], now: Date): BoardDoc[] {
         ...say('Status', STATUS_LABEL[taskStatus(e)]),
         ...(e.priority && e.priority !== 'none' ? say('Priority', PRIORITY_LABEL[e.priority]) : []),
         ...show('Due', e.due && dayWords(e.due)),
-        ...say('Label', labelsOf(e).join(', ') || undefined),
+        ...say('Label', labelsOf(e).join(', ') || undefined), ...say('Notes', e.notes),
         ...say('Blocked by', e.blockedReason),
         ...say('Project', e.projectId && projects.get(e.projectId)),
         ...area,
@@ -131,6 +131,11 @@ export function searchDocs(records: BoardRecord[], now: Date): BoardDoc[] {
     if (f.kind === 'photo') continue // found through its meal
     if (f.pendingId) {
       put(f, 'pending', 'Proof', f.name, f.day, [], { card: f.pendingId })
+      continue
+    }
+    const on = f.recordId && (entries.some((e) => e.id === f.recordId) ? 'tasks' : of<Of<'project'>>('project').some((p) => p.id === f.recordId) ? 'projects' : 'decisions')
+    if (on) {
+      put(f, on, 'Paper', f.name, f.day, [], { card: f.recordId })
       continue
     }
     put(f, 'money', f.kind === 'bill' ? 'Bill' : 'Bank statement', f.name, f.day, [...say('Account', f.account), ...say('For the spend', f.spendId && spent.get(f.spendId))])

@@ -38,6 +38,18 @@ export interface ExportOptions {
   hideNames: boolean
 }
 
+/** The periods people ask for. The money year starts in April. */
+export function exportRanges(now: Date): { label: string; from: string; to: string }[] {
+  const y = now.getFullYear(), m = now.getMonth(), today = localDay(now)
+  const monday = new Date(y, m, now.getDate() - ((now.getDay() + 6) % 7))
+  return [
+    { label: 'This week', from: localDay(monday), to: today },
+    { label: 'This month', from: localDay(new Date(y, m, 1)), to: today },
+    { label: 'Last month', from: localDay(new Date(y, m - 1, 1)), to: localDay(new Date(y, m, 0)) },
+    { label: 'Money year (from April)', from: localDay(new Date(m >= 3 ? y : y - 1, 3, 1)), to: today },
+  ]
+}
+
 export interface Table {
   name: string
   title: string

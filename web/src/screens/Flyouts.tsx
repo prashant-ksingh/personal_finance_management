@@ -1,7 +1,7 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
 import type { NeedItem } from '../dashboard'
 import { isLater, LATER_CHOICES, type Later } from '../later'
-import { localDay } from '../records'
+import { exportRanges } from '../export'
 
 export type ExportFormat = 'json' | 'md' | 'csv'
 /** What the Export panel hands to the export form. */
@@ -68,18 +68,6 @@ export function Notices({ needs, later, now, onOpen, onLater, onClose }: { needs
       )}
     </Flyout>
   )
-}
-
-/** The periods people ask for. The money year starts in April. */
-export function exportRanges(now: Date): { label: string; from: string; to: string }[] {
-  const y = now.getFullYear(), m = now.getMonth(), today = localDay(now)
-  const monday = new Date(y, m, now.getDate() - ((now.getDay() + 6) % 7))
-  return [
-    { label: 'This week', from: localDay(monday), to: today },
-    { label: 'This month', from: localDay(new Date(y, m, 1)), to: today },
-    { label: 'Last month', from: localDay(new Date(y, m - 1, 1)), to: localDay(new Date(y, m, 0)) },
-    { label: 'Money year (from April)', from: localDay(new Date(m >= 3 ? y : y - 1, 3, 1)), to: today },
-  ]
 }
 
 const FOR: [ExportFormat, string, string][] = [

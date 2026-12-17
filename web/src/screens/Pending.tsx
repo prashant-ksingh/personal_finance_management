@@ -1,3 +1,4 @@
+import { Papers } from './Papers'
 import { useState, type FormEvent } from 'react'
 import { AREA_SHORT, AREA_VIEWS } from '../area'
 import { latest, type BoardRecord, type Decision } from '../decisions'
@@ -182,22 +183,7 @@ function PendingDetail({ p, person, people, decisions, files, now, onSave, onSho
       {mode === 'facts' && (
         <>
           <dl className="facts pendfacts">{rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
-          <section aria-label="Proof">
-            <h3>Proof: screenshots, chats, bills</h3>
-            {files.length ? (
-              <ul className="strip">
-                {files.map((m) => (
-                  <li key={m.id}>
-                    <button type="button" className="tile" onClick={() => onShow(m)} aria-label={`Open ${m.name}`}>
-                      {m.thumb ? <img src={m.thumb} alt="" /> : <span className="tile-ic" aria-hidden="true">PDF</span>}
-                      <b>{m.name}</b>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            ) : <p className="muted">None yet.</p>}
-            <button type="button" className="ghost" onClick={onAddProof}>Add proof</button>
-          </section>
+          <Papers title="Proof: screenshots, chats, bills" add="Add proof" files={files} onShow={onShow} onAdd={onAddProof} />
         </>
       )}
       {error && <p role="alert" className="error">{error}</p>}

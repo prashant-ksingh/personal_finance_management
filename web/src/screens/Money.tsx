@@ -1,3 +1,4 @@
+import { AREA_SHORT } from '../area'
 import { useEffect, useState, type FormEvent } from 'react'
 import type { Person } from '../people'
 import { useFound } from '../use-found'
@@ -164,7 +165,7 @@ export function Money({ entries, limits, people = [], now, onSave, bills = [], s
             {spends.map((e) => (
               <li key={e.id} id={`rec-${e.id}`}>
                 <time>{e.day.slice(8)}</time>
-                <button type="button" className="text open-row" onClick={() => setOpenId(e.id)} aria-label={`Open ${e.text}`}>{e.text}{nameOf(e) && <small className="muted"> · {nameOf(e)}</small>}</button>
+                <button type="button" className="text open-row" onClick={() => setOpenId(e.id)} aria-label={`Open ${e.text}`}>{e.text}<small className="muted"> · {[AREA_SHORT[e.area], nameOf(e)].filter(Boolean).join(' · ')}</small></button>
                 <span className="tag cat">{e.category ? CATEGORY_LABEL[e.category] : 'Other'}</span>
                 <span className="tag need">{e.necessary === true ? 'Necessary' : e.necessary === false ? 'Not necessary' : ''}</span>
                 {e.important && <span className="kind">Important</span>}
@@ -192,7 +193,7 @@ export function Money({ entries, limits, people = [], now, onSave, bills = [], s
             {got.map((e) => (
               <li key={e.id} id={`rec-${e.id}`}>
                 <time>{e.day.slice(8)}</time>
-                <button type="button" className="text open-row" onClick={() => setOpenId(e.id)} aria-label={`Open ${e.text || 'money got'}`}>{e.text || 'Money got'}{nameOf(e) && <small className="muted"> · {nameOf(e)}</small>}</button>
+                <button type="button" className="text open-row" onClick={() => setOpenId(e.id)} aria-label={`Open ${e.text || 'money got'}`}>{e.text || 'Money got'}<small className="muted"> · {[AREA_SHORT[e.area], nameOf(e)].filter(Boolean).join(' · ')}</small></button>
                 <span className="amount">+{formatRupees(e.amount ?? 0)}</span>
               </li>
             ))}

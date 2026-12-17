@@ -85,7 +85,7 @@ export default function App() {
   const [fly, setFly] = useState<'notices' | 'export' | null>(null)
   const [preset, setPreset] = useState<ExportPreset>()
   const [later, setLater] = useState(() => keptLater.get())
-  const [upload, setUpload] = useState<{ mode: Exclude<FileKind, 'photo'>; spendId?: string; pendingId?: string } | null>(null)
+  const [upload, setUpload] = useState<{ mode: Exclude<FileKind, 'photo'>; spendId?: string; pendingId?: string; recordId?: string } | null>(null)
   const [viewing, setViewing] = useState<FileMeta | null>(null)
   const [asking, setAsking] = useState(false)
   /** The search over everything: closed (null), or open with these words already typed. */
@@ -507,6 +507,7 @@ export default function App() {
       const due = eveningDue(reviews, now)
       const since = records.reduce<string | null>((min, r) => (!min || r.created < min ? r.created : min), null)
       const bills = filesOf(records.filter(isType<FileMeta>('file')), 'bill')
+      const papers = { files: bills, onShow: setViewing, onAdd: (recordId: string) => setUpload({ mode: 'bill', recordId }) }
       const statements = filesOf(records.filter(isType<FileMeta>('file')), 'statement')
       const spendsNewestFirst = latestVersions(records.filter(isEntry)).filter((e) => e.kind === 'spend').sort((a, b) => b.created.localeCompare(a.created))
       const linked: SyncStatus = link ? sync : { state: 'off' }
@@ -604,10 +605,10 @@ export default function App() {
               onGo={setView}
             />
           )}
-          {view === 'money' && <Money find={find} people={latest(records.filter(isType<Person>('person')))} entries={records.filter(isEntry)} limits={records.filter(isType<Limit>('limit'))} now={now} onSave={save} bills={bills.filter((b) => !b.pendingId)} statements={statements} onUpload={(mode, spendId) => setUpload({ mode, spendId })} onShow={setViewing} load={loadFile} />}
+          {view === 'money' && <Money find={find} people={latest(records.filter(isType<Person>('person')))} entries={records.filter(isEntry)} limits={records.filter(isType<Limit>('limit'))} now={now} onSave={save} bills={bills.filter((b) => !b.pendingId && !b.recordId)} statements={statements} onUpload={(mode, spendId) => setUpload({ mode, spendId })} onShow={setViewing} load={loadFile} />}
           {view === 'pending' && <Pending items={pending} entries={records.filter(isEntry)} people={latestPeople(records)} decisions={records.filter(isType<Decision>('decision'))} files={bills} find={find} now={now} onSave={save} onTasks={() => goTo('tasks')} onShow={setViewing} onAddProof={(id) => setUpload({ mode: 'bill', pendingId: id })} />}
-          {view === 'tasks' && <Tasks labels={records.filter(isType<LabelBook>('labels'))} entries={records.filter(isEntry)} projects={latest(records.filter(isType<Project>('project')))} find={find} now={now} onSave={save} onAdd={add} />}
-          {view === 'projects' && <Projects labels={records.filter(isType<LabelBook>('labels'))} inbox={inbox} projects={records.filter(isType<Project>('project'))} entries={records.filter(isEntry)} find={find} now={now} onSave={save} onAdd={add} />}
+          {view === 'tasks' && <Tasks papers={papers} labels={records.filter(isType<LabelBook>('labels'))} entries={records.filter(isEntry)} projects={latest(records.filter(isType<Project>('project')))} find={find} now={now} onSave={save} onAdd={add} />}
+          {view === 'projects' && <Projects papers={papers} labels={records.filter(isType<LabelBook>('labels'))} inbox={inbox} projects={records.filter(isType<Project>('project'))} entries={records.filter(isEntry)} find={find} now={now} onSave={save} onAdd={add} />}
           {view === 'people' && <People people={records.filter(isType<Person>('person'))} entries={records.filter(isEntry)} contacts={records.filter(isType<Contact>('contact'))} decisions={records.filter(isType<Decision>('decision'))} pending={pending} find={find} now={now} onSave={save} onPending={(id) => openIt({ tab: 'pending', card: id })} onDecide={(id) => { goTo('decisions'); setAbout(id) }} />}
           {view === 'health' && <Health logs={records.filter(isType<HealthLog>('health'))} targets={records.filter(isType<HealthTarget>('healthTarget'))} now={now} onSave={save} find={find} onStore={storeFile} onShow={setViewing} usage={{ usage: records.filter(isType<Usage>('usage')), limits: records.filter(isType<UsageLimit>('usageLimit')) }} life={{
             habits: records.filter(isType<Habit>('habit')),
@@ -622,7 +623,7 @@ export default function App() {
             photos: filesOf(records.filter(isType<FileMeta>('file')), 'photo'),
           }} />}
           {view === 'inbox' && <Inbox items={inbox} projects={latest(records.filter(isType<Project>('project'))).filter(projectOpen)} now={now} onSave={save} findId={find?.tab === 'inbox' ? find.id : undefined} />}
-          {view === 'decisions' && <Decisions about={about} decisions={records.filter(isType<Decision>('decision'))} points={records.filter(isType<Point>('point'))} people={latestPeople(records)} find={find} inEveningReview={inReview(reviews, 'evening', now)} now={now} onSave={save} />}
+          {view === 'decisions' && <Decisions papers={papers} about={about} decisions={records.filter(isType<Decision>('decision'))} points={records.filter(isType<Point>('point'))} people={latestPeople(records)} find={find} inEveningReview={inReview(reviews, 'evening', now)} now={now} onSave={save} />}
           {view === 'bylaws' && <Bylaws bylaws={records.filter(isType<Bylaw>('bylaw'))} decisions={records.filter(isType<Decision>('decision'))} inMonthlyReview={inReview(reviews, 'monthly', now)} now={now} onSave={save} />}
           {view === 'reports' && <Reports preset={preset} records={records} now={now} hideNamesDefault={profile.hideNames} onGo={goTo} onOpen={(tab, card) => openIt({ tab, card })} />}
           </TabSearch>
@@ -636,6 +637,7 @@ export default function App() {
             spends={spendsNewestFirst}
             linkTo={upload?.spendId}
             pendingId={upload?.pendingId}
+            recordId={upload?.recordId}
             now={now}
             onStore={storeFile}
             onShow={setViewing}

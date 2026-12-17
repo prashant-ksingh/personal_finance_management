@@ -29,6 +29,7 @@ export const BASIC_LABELS: LabelBook = {
   list: [{ name: 'Bank', colour: 'blue' }, { name: 'Health', colour: 'green' }, { name: 'Home', colour: 'orange' }, { name: 'Clients', colour: 'purple' }, { name: 'Papers', colour: 'grey' }, { name: 'Family', colour: 'red' }],
 }
 export const currentLabels = (all: LabelBook[]): LabelBook => all.reduce((best, b) => (b.version > best.version ? b : best), BASIC_LABELS)
+export const bookOf = (all?: LabelBook[]) => currentLabels(all ?? [])
 export const colourOf = (book: LabelBook, name: string): LabelColour => book.list.find((l) => l.name === name)?.colour ?? 'grey'
 
 /** The whole list at once: added, renamed, recoloured or taken out. */

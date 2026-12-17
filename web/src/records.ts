@@ -87,6 +87,8 @@ export interface Entry {
   /** Tasks: what is blocking it (with status 'blocked'), and the project it belongs to. */
   blockedReason?: string;
   projectId?: string;
+  /** Tasks: anything worth keeping with it (D29). */
+  notes?: string;
   /** Spends and money received: the person it was given to or got from. */
   personId?: string;
   /** Spends and money received: why it was paid, and how. */
@@ -284,6 +286,7 @@ export function decodeEntry(bytes: Uint8Array, id: string, version: number): Ent
     (e.necessary === undefined || typeof e.necessary === 'boolean') &&
     (e.important === undefined || typeof e.important === 'boolean') &&
     (e.overReason === undefined || (typeof e.overReason === 'string' && e.overReason.length <= MAX_TEXT)) &&
+    (e.notes === undefined || (typeof e.notes === 'string' && e.notes.length >= 1 && e.notes.length <= MAX_TEXT)) &&
     (e.why === undefined || (typeof e.why === 'string' && e.why.length >= 1 && e.why.length <= MAX_WHY)) &&
     (e.method === undefined || METHODS.includes(e.method as Method));
   return ok ? (e as unknown as Entry) : null;

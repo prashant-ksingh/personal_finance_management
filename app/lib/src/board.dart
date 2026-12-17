@@ -84,6 +84,7 @@ class Entry {
     this.labels,
     this.personId,
     this.why,
+    this.notes,
     this.method,
     this.blockedReason,
     this.projectId,
@@ -112,6 +113,9 @@ class Entry {
   /// Spends and money received: the person.
   final String? personId;
 
+  /// Tasks: anything worth keeping with it (D29).
+  final String? notes;
+
   /// Spends and money received: why it was paid, and how.
   final String? why;
   final String? method;
@@ -126,7 +130,7 @@ class Entry {
 
   /// The next version, the same record with some fields changed. Pass a value of ''
   /// for [due], [label] or [projectId] to clear them. The reason goes when it is no longer blocked.
-  Entry next(DateTime now, {String? text, String? status, String? priority, String? due, String? label, List<String>? labels, bool? necessary, String? blockedReason, String? projectId}) => Entry(
+  Entry next(DateTime now, {String? text, String? status, String? priority, String? due, String? label, List<String>? labels, String? notes, bool? necessary, String? blockedReason, String? projectId}) => Entry(
         id: id,
         version: version + 1,
         created: isoOf(now),
@@ -147,6 +151,7 @@ class Entry {
         labels: labels != null ? (labels.length > 1 ? labels : null) : (label == null ? this.labels : null),
         personId: personId,
         why: why,
+        notes: notes == '' ? null : (notes ?? this.notes),
         method: method,
         blockedReason: (status ?? this.status) == 'blocked' ? (blockedReason ?? this.blockedReason) : null,
         projectId: projectId == '' ? null : (projectId ?? this.projectId),
@@ -204,6 +209,7 @@ class Entry {
         'labels': ?labels,
         'personId': ?personId,
         'why': ?why,
+        'notes': ?notes,
         'method': ?method,
         'blockedReason': ?blockedReason,
         'projectId': ?projectId,
@@ -232,6 +238,7 @@ class Entry {
         (e['necessary'] == null || e['necessary'] is bool) &&
         (e['important'] == null || e['important'] is bool) &&
         (e['overReason'] == null || (e['overReason'] is String && (e['overReason'] as String).length <= maxText)) &&
+        (e['notes'] == null || (e['notes'] is String && (e['notes'] as String).isNotEmpty && (e['notes'] as String).length <= maxText)) &&
         (e['why'] == null || (e['why'] is String && (e['why'] as String).isNotEmpty && (e['why'] as String).length <= maxWhy)) &&
         (e['method'] == null || methods.contains(e['method'])) &&
         (e['status'] == 'blocked'
@@ -260,6 +267,7 @@ class Entry {
       labels: (e['labels'] as List?)?.cast<String>(),
       personId: e['personId'] as String?,
       why: e['why'] as String?,
+      notes: e['notes'] as String?,
       method: e['method'] as String?,
       blockedReason: e['blockedReason'] as String?,
       projectId: e['projectId'] as String?,

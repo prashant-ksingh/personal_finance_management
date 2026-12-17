@@ -27,6 +27,17 @@ void main() {
     }
   });
 
+  test('notes and history of a task', () {
+    final a = newEntry(area: 'personal', kind: 'task', text: 'Pay the rent', now: now, id: 't');
+    final b = updateTask(a, now, status: 'blocked', blockedReason: 'Bank closed', notes: ' By transfer ');
+    final c = updateTask(b, now, status: 'done', due: '2026-12-18', text: 'Pay rent');
+    expect(c.notes, 'By transfer');
+    expect(Entry.fromJson(c.toJson(), c.id, c.version)!.notes, 'By transfer');
+    expect(updateTask(c, now, notes: ' ').toJson().containsKey('notes'), isFalse);
+    expect(Entry.fromJson({...c.toJson(), 'notes': ''}, c.id, c.version), isNull);
+    expect([for (final h in taskHistory([c, a, b], 't')) h.words], ['Done · Due 18/12/2026 · New words', 'Blocked: Bank closed · Notes changed', 'Written']);
+  });
+
   test('the list: basic until changed, no double names, refused when broken', () {
     final a = LabelBook.basic.changed(now, [(name: ' Garden ', colour: 'green')]);
     expect((currentLabels([]).names.length, currentLabels([a]).names.single, a.colourOf('Garden'), a.colourOf('Gone')), (6, 'Garden', 'green', 'grey'));

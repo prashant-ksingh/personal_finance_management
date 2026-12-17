@@ -2016,6 +2016,29 @@ test('tasks: a work board with status, priority, due day and label; today ticks 
   await p.getByRole('group', { name: 'Filter' }).getByLabel('Label').selectOption('Family');
   assert.equal(await p.locator('main article').count(), 1);
   await p.getByRole('button', { name: 'Show everything' }).click();
+  // A task opens: notes, a paper, and what happened to it.
+  await p.getByRole('button', { name: 'Open T-2' }).click();
+  const task = p.getByRole('dialog', { name: 'T-2' });
+  await task.getByLabel('Notes').fill('The green strip, not the blue one');
+  await task.getByRole('button', { name: 'Save' }).click();
+  await task.waitFor({ state: 'hidden' });
+  await p.getByRole('button', { name: 'Open T-2' }).click();
+  await task.getByRole('button', { name: 'Add papers' }).click();
+  const up = p.getByRole('dialog', { name: /bills/i });
+  await up.getByText('kept with the record').waitFor();
+  await up.getByLabel('Choose bills').setInputFiles([{ name: 'prescription.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 paper') }]);
+  await up.getByText('All bills saved').waitFor();
+  await p.keyboard.press('Escape');
+  await up.waitFor({ state: 'hidden' });
+  await task.getByRole('button', { name: 'Open prescription.pdf' }).waitFor();
+  await task.getByText('Notes changed').waitFor();
+  for (const [name, [width, height]] of Object.entries(VIEWPORTS)) {
+    await p.setViewportSize({ width, height });
+    assert.deepEqual(await check(`${name} task window`, p), []);
+    await p.screenshot({ path: `${SHOTS}/${name}-task-window.png` });
+  }
+  await p.setViewportSize({ width: 1440, height: 900 });
+  await task.getByRole('button', { name: 'Close' }).click();
   await p.getByLabel('Status of T-3').selectOption('progress');
   await p.getByRole('region', { name: 'In progress' }).getByRole('article', { name: 'T-3 Renew the car insurance' }).waitFor();
   assert.equal(await p.getByRole('region', { name: 'Backlog' }).getByRole('article').count(), 0);
