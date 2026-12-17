@@ -39,7 +39,7 @@ export function MoneyDetail({ entry, people, bills, onSave, onClose, onShow, onA
       onClose={onClose}
       actions={editing ? null : <>
         <button type="button" className="ghost" onClick={onClose}>Back</button>
-        <button type="button" onClick={() => setEditing(true)}>Edit</button>
+        <button type="button" className="primary" onClick={() => setEditing(true)}>Edit</button>
       </>}
     >
       {editing ? (
@@ -115,7 +115,7 @@ function EditForm({ entry, people, onSave, onDone }: { entry: Entry; people: Per
       {error && <p role="alert" className="error full">{error}</p>}
       <div className="confirm-actions full">
         <button type="button" className="ghost" onClick={onDone}>Cancel</button>
-        <button disabled={busy}>Save</button>
+        <button className="primary" disabled={busy}>Save</button>
       </div>
     </form>
   )
