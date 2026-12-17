@@ -14,6 +14,7 @@ import 'home.dart';
 import 'more.dart';
 import 'pending.dart';
 import 'people.dart';
+import 'private.dart';
 import 'theme.dart';
 
 Future<void> openAdd(BuildContext context, AppState s, {String? kind, String? personId, String? area, bool tomorrow = false}) {
@@ -220,7 +221,7 @@ class _AddSheetState extends State<AddSheet> {
                 ('☺ Person', addPerson),
                 ('§ Decision', newDecision),
                 ('⧗ Pending', (c, s) => openSheet(c, PendingForm(state: s))),
-                ('♥ Health', (c, s) => openPage(c, s, (x) => HealthPage(state: x))),
+                ('♥ Health', (c, s) => openPage(c, s, (x) => orPrivate(x, 'Health', HealthPage(state: x)))),
               ])
                 QuickButton(label, onPressed: () {
                   final nav = Navigator.of(context)..pop();

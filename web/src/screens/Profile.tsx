@@ -27,6 +27,8 @@ interface Props {
   onPreviewTheme?: (t: Theme | null) => void
   onScreen?: (s: Screen) => void
   onColours?: (c: Colours | null) => void
+  privateHidden?: boolean
+  onPrivate?: () => void
   /** Whether this browser made the recovery backup (option C). */
   backupMade?: boolean
   onBackup?: (code: string) => Promise<void>
@@ -48,7 +50,7 @@ function Row({ icon, title, sub, children }: { icon: string; title: ReactNode; s
 }
 
 /** The owner's profile, laid out like other apps: a header with photo and name, then grouped settings. */
-export function Profile({ profile, since, stats, sync, onSave, onSecurity, onLock, lockAfter, onLockAfter, onPreviewTheme = () => {}, onScreen = () => {}, onColours, backupMade = false, onBackup, onPair, onInvite }: Props) {
+export function Profile({ profile, since, stats, sync, onSave, onSecurity, onLock, lockAfter, onLockAfter, onPreviewTheme = () => {}, onScreen = () => {}, onColours, privateHidden = false, onPrivate, backupMade = false, onBackup, onPair, onInvite }: Props) {
   const [code, setCode] = useState('')
   const [pairing, setPairing] = useState<{ code: string; seconds: number; qr?: string } | null>(null)
   const [qrImg, setQrImg] = useState('')
@@ -235,6 +237,13 @@ export function Profile({ profile, since, stats, sync, onSave, onSecurity, onLoc
           <h2 className="sgh" id="files-title">Privacy</h2>
           <div className="scard">
             <ul className="slist">
+              {onPrivate && (
+                <li className="srow">
+                  <span className="sic" aria-hidden="true">🕶️</span>
+                  <span className="stx">Private things<span className="muted look-now">{privateHidden ? 'Hidden on this device' : 'Shown'}: people, health, food, habits, reviews and everything marked Personal, money too</span></span>
+                  <button type="button" className="ghost" onClick={onPrivate}>{privateHidden ? 'Show' : 'Hide'}</button>
+                </li>
+              )}
               <Row icon="🔒" title="Locked exports" sub="Every export is locked with a password of its own, and the board asks before an export or a printout." />
               <li className="srow">
                 <span className="sic" aria-hidden="true">🙈</span>

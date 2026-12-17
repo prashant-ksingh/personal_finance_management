@@ -3480,3 +3480,7 @@ label.check.stx input { display: inline-block; width: auto; flex: none; margin: 
 :root[data-accent] .cloud::before { background: linear-gradient(180deg, color-mix(in srgb, var(--fill), white 35%), var(--fill)); }
 :root[data-accent] .cloud::after { background: linear-gradient(180deg, color-mix(in srgb, var(--fill), white 50%), color-mix(in srgb, var(--fill), white 20%)); }
 :root[data-accent] .drop { background: var(--fill-soft); border-color: var(--fill); }
+
+/* Private things hidden (2026-12-17). */
+.private-bar { display: flex; flex-wrap: wrap; gap: 0.5rem 1rem; align-items: center; justify-content: space-between; margin: 0.75rem 1.25rem 0; padding: 0.5rem 0.5rem 0.5rem 1rem; background: var(--fill-soft); color: var(--text); border-radius: 14px; }
+.private-bar span { flex: 1 1 14rem; }

@@ -10,6 +10,7 @@ import 'home.dart';
 import 'more.dart';
 import 'pending.dart';
 import 'people.dart';
+import 'private.dart';
 import 'tasks_board.dart';
 import 'theme.dart';
 
@@ -23,7 +24,7 @@ VoidCallback? openRow(BuildContext context, AppState s, TopRow r, [String tab = 
           if (e != null) editTask(context, s, e);
         },
       'decisions' when tab != 'decisions' => () => openPage(context, s, (x) => DecisionsPage(state: x)),
-      'health' => () => openPage(context, s, (x) => HealthPage(state: x)),
+      'health' => () => openPage(context, s, (x) => orPrivate(x, 'Health', HealthPage(state: x))),
       'reviews' || 'money' when tab != r.tab => () {
           Navigator.of(context).popUntil((route) => route.isFirst);
           HomeShell.show(r.tab == 'money' ? AppTab.money : AppTab.reviews);

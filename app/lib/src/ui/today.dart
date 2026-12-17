@@ -26,6 +26,7 @@ import 'numbers.dart';
 import 'on_top.dart';
 import 'people.dart';
 import 'tasks_board.dart';
+import 'private.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -50,7 +51,7 @@ class TodayPage extends StatelessWidget {
     final upcoming = schedule.where((e) => (e.time ?? '').compareTo(hm) >= 0).toList();
     final money = moneyLeft(latest, monthOf(now));
     final notes = mine.where((e) => e.day == day && e.kind == 'note').toList()..sort((a, b) => b.created.compareTo(a.created));
-    final evening = currentReview(s.reviews, 'evening', now);
+    final evening = currentReview(s.reviewsHeld, 'evening', now);
     final reviewOpen = evening == null || evening.status == 'scheduled' || evening.status == 'open';
     final hello = greet(now, s.profile.name);
     final contactDue = s.people.where((x) => dueForContact(x, s.contacts, now)).toList();
@@ -93,7 +94,7 @@ class TodayPage extends StatelessWidget {
               (Icons.view_kanban_outlined, 'Tasks', () => openPage(context, s, (x) => TasksBoardPage(state: x))),
               (Icons.hourglass_empty, 'Pending', () => openPage(context, s, (x) => PendingPage(state: x))),
               (Icons.timeline, 'Projects', () => openPage(context, s, (x) => ProjectsPage(state: x))),
-              (Icons.favorite_border, 'Health', () => openPage(context, s, (x) => HealthPage(state: x))),
+              (Icons.favorite_border, 'Health', () => openPage(context, s, (x) => orPrivate(x, 'Health', HealthPage(state: x)))),
               (Icons.gavel, 'Decisions', () => openPage(context, s, (x) => DecisionsPage(state: x))),
               (Icons.inbox_outlined, 'Inbox', () => openPage(context, s, (x) => InboxPage(state: x))),
             ]),
@@ -164,7 +165,7 @@ class TodayPage extends StatelessWidget {
                     evening?.status == 'done' ? 'Evening review held' : (evening?.status == 'absent' ? 'Evening review: absent' : 'Evening review at 21:00'),
                     style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: p.text),
                   ),
-                  Text([evening?.status == 'done' ? 'See you tomorrow.' : '4 steps · about 10 minutes', if (reviewStreak(s.reviews, now) > 1) '${reviewStreak(s.reviews, now)} evenings in a row'].join(' · '), style: TextStyle(fontSize: 14, color: p.muted)),
+                  Text([evening?.status == 'done' ? 'See you tomorrow.' : '4 steps · about 10 minutes', if (reviewStreak(s.reviewsHeld, now) > 1) '${reviewStreak(s.reviewsHeld, now)} evenings in a row'].join(' · '), style: TextStyle(fontSize: 14, color: p.muted)),
                 ]),
               ),
               IconButton.filled(tooltip: 'Open the evening review', onPressed: () => go(AppTab.reviews), icon: const Icon(Icons.chevron_right), style: IconButton.styleFrom(minimumSize: const Size(48, 48))),

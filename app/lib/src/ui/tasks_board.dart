@@ -102,7 +102,7 @@ class _TasksBoardPageState extends State<TasksBoardPage> {
     final cols = {'all': [for (final x in taskStatuses) ...byStatus[x]!], ...byStatus};
     // A new task cannot start as blocked: that needs a reason.
     final newStatus = const ['all', 'blocked'].contains(tabs[column]) ? 'todo' : tabs[column];
-    final refs = taskRefs(s.entries);
+    final refs = s.taskNumbers;
     final open = openStatuses.fold<int>(0, (n, x) => n + cols[x]!.length);
     return Scaffold(
       appBar: AppBar(toolbarHeight: 60, leading: const BackButton(), title: Text(project?.name ?? 'Tasks board', style: const TextStyle(fontWeight: FontWeight.w800))),
@@ -448,7 +448,7 @@ class _TaskSheetState extends State<_TaskSheet> {
     final p = Pal.of(context);
     final today = localDay(widget.state.clock());
     final List<Project> choices = widget.state.projects.where((x) => x.open || x.id == projectId).toList()..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
-    final ref = widget.entry == null ? 'New task' : (taskRefs(widget.state.entries)[widget.entry!.id] ?? 'Task');
+    final ref = widget.entry == null ? 'New task' : (widget.state.taskNumbers[widget.entry!.id] ?? 'Task');
     return Padding(
       padding: EdgeInsets.fromLTRB(18, 0, 18, 18 + MediaQuery.viewInsetsOf(context).bottom),
       child: SingleChildScrollView(

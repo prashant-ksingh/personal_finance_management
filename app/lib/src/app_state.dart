@@ -28,6 +28,8 @@ import 'share_door.dart';
 import 'stickies.dart';
 import 'sync.dart';
 import 'usage.dart';
+import 'private.dart';
+import 'tasks.dart';
 import 'tour.dart';
 import 'views.dart';
 import 'widgets.dart';
@@ -132,7 +134,7 @@ class AppState extends ChangeNotifier {
   /// What this phone may read; null means nothing was ever turned on.
   PhoneSetup? get phoneSetup {
     PhoneSetup? best;
-    for (final p in latestOf(_of<PhoneSetup>())) {
+    for (final p in latestOf(_whole<PhoneSetup>())) {
       if (p.phone == _phoneId && (best == null || p.created.compareTo(best.created) > 0)) best = p;
     }
     return best;
@@ -189,7 +191,7 @@ class AppState extends ChangeNotifier {
       if (kinds.isEmpty || _vault != v) return;
       final first = DateTime(now.year, now.month, now.day - 7);
       final read = await m.health(first, DateTime(now.year, now.month, now.day), kinds);
-      for (final l in healthLogsFrom(read, _of<HealthLog>(), first: localDay(first), now: now, id: newId)) {
+      for (final l in healthLogsFrom(read, _whole<HealthLog>(), first: localDay(first), now: now, id: newId)) {
         if (_vault != v || !healthOn.any((k) => healthKindOf[k] == l.kind)) return;
         await save(l);
       }
@@ -207,7 +209,7 @@ class AppState extends ChangeNotifier {
         // One day more is asked for, to see whether Android still has the first one in full.
         final read = await m.usage(DateTime(now.year, now.month, now.day - 8), now);
         final days = usageFromEvents(read.events, from: first, until: now, names: read.names, skip: read.skip);
-        final today = localDay(now), have = {for (final u in _of<Usage>()) if (u.phone == _phoneId) u.day};
+        final today = localDay(now), have = {for (final u in _whole<Usage>()) if (u.phone == _phoneId) u.day};
         for (final d in days) {
           // Locked meanwhile, or another board opened: nothing is written there.
           if (_vault != v || !screenTimeOn) return;
@@ -258,9 +260,9 @@ class AppState extends ChangeNotifier {
   bool? fingerOn;
   List<SetupStep> get setup => setupSteps(
         fingerprint: fingerOn,
-        budget: latest.any((e) => e.kind == 'budget'),
-        person: people.isNotEmpty,
-        spend: latest.any((e) => e.kind == 'spend'),
+        budget: _allEntries.any((e) => e.kind == 'budget'),
+        person: _whole<Person>().isNotEmpty,
+        spend: _allEntries.any((e) => e.kind == 'spend'),
       );
 
   Future<void> setColours({String? accent, String? back}) async {
@@ -314,13 +316,25 @@ class AppState extends ChangeNotifier {
     await _remind();
   }
 
-  Future<void> _remind() async {
-    final now = clock(), f = focus;
-    final all = [
+  List<Alert> _alerts(List<Entry> entries, Iterable<Rec> others) {
+    final now = clock(), f = focus, latest = latestVersions(entries);
+    return [
       ...alertsFor(entries, now),
-      ...dayAlerts(now: now, on: remindersOn, entries: latest, pending: pending, people: people, contacts: contacts),
+      ...dayAlerts(
+        now: now,
+        on: remindersOn,
+        entries: latest,
+        pending: others.whereType<Pending>(),
+        people: latestOf(others.whereType<Person>()).where((p) => p.status == 'active'),
+        contacts: others.whereType<Contact>(),
+      ),
       if (f != null && focusEnd(f).isAfter(now)) Alert(stableId('focus'), focusEnd(f), 'Time is up', latest.where((e) => e.id == f.taskId).firstOrNull?.text ?? 'Your focus time is over.'),
     ]..sort((a, b) => a.at.compareTo(b.at));
+  }
+
+  Future<void> _remind() async {
+    final whole = _alerts(_allEntries, _allOthers);
+    final all = privateHidden ? quietAlerts(whole, _alerts(entries, others)) : whole;
     await reminders.replaceAll(all);
   }
 
@@ -360,7 +374,8 @@ class AppState extends ChangeNotifier {
   }
 
   /// Everything waiting on the owner, also what is put off.
-  List<TopRow> get waiting => notices(now: clock(), entries: latest, pending: pending, people: people, contacts: contacts, projects: projects, decisions: decisions, reviews: reviews, health: healthLogs, targets: targets);
+  List<TopRow> get waiting => _waiting.where((r) => !(privateHidden && const {'people', 'health', 'reviews'}.contains(r.tab))).toList();
+  List<TopRow> get _waiting => notices(now: clock(), entries: latest, pending: pending, people: people, contacts: contacts, projects: projects, decisions: decisions, reviews: reviews, health: healthLogs, targets: targets);
   List<TopRow> get waitingNow => [for (final r in waiting) if (!isLater(later, r.key, clock())) r];
 
   /// The fingerprint can open the board on this phone now.
@@ -410,11 +425,67 @@ class AppState extends ChangeNotifier {
   bool paired = false;
   Vault? _vault;
   ServerLink? _link;
-  List<Entry> entries = [];
+  List<Entry> _allEntries = [];
+  List<Rec> _allOthers = [];
+
+  /// Private things are hidden on this phone (D11). Screens read [entries] and [others]; what is
+  /// saved, synced and measured here is always the whole board.
+  bool privateHidden = false;
+  ({List<Entry> entries, List<Rec> others, int hidden})? _seeable;
+  ({List<Entry> entries, List<Rec> others, int hidden}) get _seen =>
+      !privateHidden ? (entries: _allEntries, others: _allOthers, hidden: 0) : (_seeable ??= withoutPrivate(_allEntries, _allOthers));
+  List<Entry> get entries => _seen.entries;
+  int get privateCount => _seen.hidden;
+
+  /// T-5 stays T-5 when other tasks are hidden.
+  Map<String, String> get taskNumbers => taskRefs(_allEntries);
+
+  /// When reviews were held, also while their words are hidden.
+  List<Review> get reviewsHeld => _whole<Review>().toList();
+
+  Future<void> hidePrivate() => _setPrivate(true);
+
+  /// Only with the password of this board, or the fingerprint.
+  Future<void> showPrivate(String password) async {
+    final h = await store.header();
+    if (h == null) throw StateError('This phone is not paired yet.');
+    Vault? again;
+    try {
+      again = await _open(h, password);
+      // It must open this board, not the other one.
+      final probe = _vault!.sealRecord(recordId: 'probe', version: BigInt.one, plaintext: utf8.encode('{}'));
+      again.openRecord(recordId: 'probe', version: BigInt.one, envelope: probe);
+    } catch (_) {
+      throw StateError("That password doesn't open this board.");
+    } finally {
+      again?.dispose();
+    }
+    await _setPrivate(false);
+  }
+
+  Future<void> showPrivateWithFingerprint() async {
+    String? password;
+    try {
+      password = await fingerprint?.read();
+    } catch (_) {
+      password = null;
+    }
+    if (password == null) throw StateError('Fingerprint not read. Use your password.');
+    await showPrivate(password);
+  }
+
+  Future<void> _setPrivate(bool hidden) async {
+    privateHidden = hidden;
+    _seeable = null;
+    notifyListeners();
+    await settings.write('private', hidden ? 'hidden' : 'shown');
+    await _remind();
+  }
+
   List<Limit> limits = [];
 
   /// People, contacts, decisions, bylaws, projects, health, reviews and the profile (all versions).
-  List<Rec> others = [];
+  List<Rec> get others => _seen.others;
   SyncState sync = SyncState.off;
   String syncError = '';
 
@@ -439,6 +510,7 @@ class AppState extends ChangeNotifier {
     todayArea = areas.contains(kept) ? kept! : 'both';
     later = readLater(await settings.read('later'));
     widgets = readPref(await settings.read('widgets'));
+    privateHidden = await settings.read('private') == 'hidden';
     final a = await settings.read('accent'), b = await settings.read('back');
     accent = accentLabel.containsKey(a) ? a! : 'look';
     back = backLabel.containsKey(b) ? b! : 'look';
@@ -515,15 +587,19 @@ class AppState extends ChangeNotifier {
     if (_vault != null) unawaited(_look());
     _vault?.dispose();
     _vault = null;
-    entries = [];
+    _allEntries = [];
     limits = [];
-    others = [];
+    _allOthers = [];
+    _seeable = null;
     clash = '';
     usageToday = null;
     notifyListeners();
   }
 
   Iterable<T> _of<T extends Rec>() => others.whereType<T>();
+
+  /// The whole board, for what this phone measures and reminds of, hidden or not.
+  Iterable<T> _whole<T extends Rec>() => _allOthers.whereType<T>();
   List<Person> get people => latestOf(_of<Person>()).where((p) => p.status == 'active').toList()..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
   /// Every kept version of one person, for the rating's history.
   List<Person> personVersions(String id) => _of<Person>().where((p) => p.id == id).toList();
@@ -578,9 +654,10 @@ class AppState extends ChangeNotifier {
           break;
       }
     }
-    entries = es;
+    _allEntries = es;
     limits = ls;
-    others = os;
+    _allOthers = os;
+    _seeable = null;
     await _remind();
   }
 
@@ -590,6 +667,8 @@ class AppState extends ChangeNotifier {
   Future<void> save(Object r) async {
     final v = _vault;
     if (v == null) throw StateError('The board is locked.');
+    // A new budget would take the place of the hidden one, unseen.
+    if (privateHidden && r is Entry && r.kind == 'budget') throw ArgumentError('Show private things first: the budget is one of them.');
     await _look();
     var (id, version) = switch (r) {
       Entry e => (e.id, e.version),
@@ -605,12 +684,13 @@ class AppState extends ChangeNotifier {
     final env = v.sealRecord(recordId: id, version: BigInt.from(version), plaintext: encodeAny(r));
     await store.add(StoredRecord(id, version, env));
     if (r is Entry) {
-      entries = [...entries, r];
+      _allEntries = [..._allEntries, r];
     } else if (r is Limit) {
       limits = [...limits, r];
     } else {
-      others = [...others, r as Rec];
+      _allOthers = [..._allOthers, r as Rec];
     }
+    _seeable = null;
     notifyListeners();
     await _remind();
     unawaited(syncNow());

@@ -778,6 +778,50 @@ void main() {
     await check(tester, '66-view-picked');
   });
 
+  testWidgets('private things: hidden everywhere, kept through a lock, shown again only with the password', (tester) async {
+    await phoneSize(tester);
+    final s = await board(tester);
+    await tester.runAsync(() async {
+      await s.save(newEntry(area: 'personal', kind: 'task', text: 'Own errand', now: now.subtract(const Duration(days: 9)), id: 'own'));
+      await s.save(newEntry(area: 'professional', kind: 'task', text: 'Office errand', now: now, id: 'office'));
+    });
+    final people = s.people.length, whole = s.entries.length, number = s.taskNumbers['office'];
+    expect(people, greaterThan(0));
+    await tester.runAsync(s.hidePrivate);
+    await settle(tester);
+    expect((s.people, s.healthLogs, s.reviews, s.latest.where((e) => e.area == 'personal')), (isEmpty, isEmpty, isEmpty, isEmpty));
+    expect(s.taskNumbers['office'], number, reason: 'the numbers of the tasks do not move');
+    expect(find.textContaining('Private hidden'), findsOneWidget);
+    await check(tester, '69-private-today');
+    await expectLater(tester, meetsGuideline(textContrastGuideline));
+    await tapIt(tester, find.text('People').last);
+    expect(find.text('People is private'), findsOneWidget);
+    expect(find.textContaining('Ravi'), findsNothing);
+    await check(tester, '70-private-people');
+    expect(() => s.save(newBudget(100, now, 'b')), throwsArgumentError, reason: 'it would take the place of the hidden one');
+
+    // Still hidden after a lock.
+    await tester.runAsync(() async {
+      s.lock();
+      await s.unlock(password);
+    });
+    await settle(tester);
+    expect((s.privateHidden, s.people), (true, isEmpty));
+
+    await tapIt(tester, find.text('Show').first);
+    await tester.enterText(find.descendant(of: find.byType(AlertDialog), matching: find.byType(TextField)), 'not the password');
+    await tapIt(tester, find.descendant(of: find.byType(AlertDialog), matching: find.widgetWithText(FilledButton, 'Show')));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(seconds: 3)));
+    await settle(tester);
+    expect(find.textContaining("doesn't open this board"), findsOneWidget);
+    expect(s.privateHidden, isTrue);
+    await tester.enterText(find.descendant(of: find.byType(AlertDialog), matching: find.byType(TextField)), password);
+    await tapIt(tester, find.descendant(of: find.byType(AlertDialog), matching: find.widgetWithText(FilledButton, 'Show')));
+    await tester.runAsync(() => Future<void>.delayed(const Duration(seconds: 3)));
+    await settle(tester);
+    expect((s.privateHidden, s.people.length, s.entries.length), (false, people, whole));
+  });
+
   testWidgets('income: a salary with a comment and nobody named, then opened', (tester) async {
     await phoneSize(tester);
     final s = await board(tester);

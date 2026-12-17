@@ -53,6 +53,9 @@ interface Props {
   /** Today's evening review is due or open. */
   reviewDue?: boolean
   onReview?: () => void
+  /** Reviews held, also while their words are hidden: the card tells only when. */
+  reviewsHeld?: Review[]
+  privateHidden?: boolean
   numbers?: ReactNode
   onGo?: (v: Section) => void
   /** Opens one record on its tab. */
@@ -78,7 +81,7 @@ interface Props {
 
 const EMPTY: BoardData = { people: [], contacts: [], projects: [], decisions: [], reviews: [], health: [], healthTargets: [] }
 
-export function Home({ start, entries, limits, board = EMPTY, bylaws = [], name = '', reviewDue = false, numbers, later = {}, onLater, onReview, onGo, onOpen, quickSpend = 0, quickKind = 'spend', stickies = [], onSticky, catchUp, onAsk, now, onAdd, onSave }: Props) {
+export function Home({ start, entries, limits, board = EMPTY, bylaws = [], name = '', reviewDue = false, reviewsHeld, privateHidden = false, numbers, later = {}, onLater, onReview, onGo, onOpen, quickSpend = 0, quickKind = 'spend', stickies = [], onSticky, catchUp, onAsk, now, onAdd, onSave }: Props) {
   const day = localDay(now)
   const month = day.slice(0, 7)
   const [area, setArea] = useState(() => todayArea.get())
@@ -97,7 +100,7 @@ export function Home({ start, entries, limits, board = EMPTY, bylaws = [], name 
 
   const cards: Record<Widget, ReactNode> = {
     review: (
-        <ReviewCard reviewDue={reviewDue} onReview={onReview} reviews={board.reviews} bylaws={bylaws} now={now} />
+        <ReviewCard reviewDue={reviewDue} onReview={onReview} reviews={reviewsHeld ?? board.reviews} bylaws={bylaws} now={now} />
     ),
     tasks: (
         onSave && <TodayTasksCard entries={entries} area={area} now={now} onSave={onSave} onBoard={() => onGo?.('tasks')} />
@@ -134,7 +137,7 @@ export function Home({ start, entries, limits, board = EMPTY, bylaws = [], name 
     dots: (
         <SpendDots entries={entries} month={month} today={day} onSee={() => setChart('spend')} />
     ),
-    health: (
+    health: !privateHidden && (
         <HealthRing board={board} now={now} onGo={onGo} onSee={() => setChart('steps')} />
     ),
     projects: (

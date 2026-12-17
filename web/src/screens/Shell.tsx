@@ -24,7 +24,7 @@ export interface Badges {
   inbox: number
 }
 
-export type QuickAction = 'spend' | 'bills' | 'ask' | 'notices' | 'export' | 'add'
+export type QuickAction = 'spend' | 'bills' | 'ask' | 'notices' | 'export' | 'add' | 'private'
 
 interface Props {
   view: View
@@ -40,6 +40,7 @@ interface Props {
   name: string
   badges: Badges
   onQuick: (a: QuickAction) => void
+  privateHidden?: boolean
   onSearch: () => void
   children: ReactNode
 }
@@ -47,7 +48,7 @@ interface Props {
 const FOLD_KEY = 'prfc.menu.folded'
 
 /** The frame around every section of an open board: left menu, top bar, section tabs, server link. */
-export function Shell({ view, onView, now, sync, syncNote, clashNote, onClashSeen, onSync, onConnect, onLock, name, badges, onQuick, onSearch, children }: Props) {
+export function Shell({ view, onView, now, sync, syncNote, clashNote, onClashSeen, onSync, onConnect, onLock, name, badges, onQuick, onSearch, privateHidden = false, children }: Props) {
   const [connecting, setConnecting] = useState(false)
   const [folded, setFolded] = useState(() => localStorage.getItem(FOLD_KEY) === '1')
   const [drawer, setDrawer] = useState(false)
@@ -119,6 +120,10 @@ export function Shell({ view, onView, now, sync, syncNote, clashNote, onClashSee
         <button className="s-item" title="Export (locked file)" onClick={() => { setDrawer(false); onQuick('export') }}>
           <span className="ic" aria-hidden="true">⇩</span>
           <span className="lbl">Export (locked file)</span>
+        </button>
+        <button className="s-item" title={privateHidden ? 'Show private things' : 'Hide private things'} onClick={() => { setDrawer(false); onQuick('private') }}>
+          <span className="ic" aria-hidden="true">{privateHidden ? '◉' : '◌'}</span>
+          <span className="lbl">{privateHidden ? 'Show private things' : 'Hide private things'}</span>
         </button>
         <div className="s-group">Watch</div>
         {item('inbox', ICON.inbox, 'Inbox', badges.inbox)}

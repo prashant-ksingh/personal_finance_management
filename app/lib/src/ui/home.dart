@@ -21,6 +21,7 @@ import 'profile.dart';
 import 'reviews.dart';
 import 'search.dart';
 import 'tasks_board.dart';
+import 'private.dart';
 import 'theme.dart';
 import 'today.dart';
 
@@ -77,8 +78,8 @@ class _HomeShellState extends State<HomeShell> {
     final body = switch (tab) {
       AppTab.today => TodayPage(state: s, go: go),
       AppTab.money => MoneyPage(state: s),
-      AppTab.people => PeoplePage(state: s),
-      AppTab.reviews => ReviewsPage(state: s),
+      AppTab.people => s.privateHidden ? PrivatePage('People', state: s) : PeoplePage(state: s),
+      AppTab.reviews => s.privateHidden ? PrivatePage('Reviews', state: s) : ReviewsPage(state: s),
     };
     return Scaffold(
       drawer: AppDrawer(state: s, go: go),
@@ -86,6 +87,7 @@ class _HomeShellState extends State<HomeShell> {
         bottom: false,
         child: Column(children: [
           _Header(state: s),
+          if (s.privateHidden) PrivateBar(state: s),
           Expanded(child: KeyedSubtree(key: ValueKey(tab), child: body)),
         ]),
       ),
@@ -378,8 +380,10 @@ class AppDrawer extends StatelessWidget {
           item(Icons.currency_rupee, 'Finance', () => go(AppTab.money)),
           item(Icons.hourglass_empty, 'Pending', () => openPage(context, state, (s) => PendingPage(state: s)), badge: latePending == 0 ? null : '$latePending'),
           item(Icons.person_outline, 'People', () => go(AppTab.people)),
-          item(Icons.favorite_border, 'Health', () => openPage(context, state, (s) => HealthPage(state: s))),
+          item(Icons.favorite_border, 'Health', () => openPage(context, state, (s) => orPrivate(s, 'Health', HealthPage(state: s)))),
           group('Board'),
+          item(state.privateHidden ? Icons.visibility_outlined : Icons.visibility_off_outlined, state.privateHidden ? 'Show private things' : 'Hide private things',
+              () => state.privateHidden ? showPrivateThings(context, state) : state.hidePrivate()),
           item(Icons.menu_book_outlined, 'Bylaws', () => openPage(context, state, (s) => BylawsPage(state: s))),
           item(Icons.bar_chart, 'Reports', () => openPage(context, state, (s) => ReportsPage(state: s))),
           item(Icons.lock_outline, 'Lock the board', state.lock),

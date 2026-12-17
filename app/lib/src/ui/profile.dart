@@ -13,6 +13,7 @@ import '../phone_health.dart';
 import '../tasks.dart';
 import 'common.dart';
 import 'home.dart';
+import 'private.dart';
 import 'theme.dart';
 import 'tour.dart';
 import 'usage.dart';
@@ -289,6 +290,12 @@ class _ProfilePageState extends State<ProfilePage> {
           ),
         ]),
         _group('Privacy', [
+          Line(
+            lead: const Icon(Icons.lock_person_outlined),
+            title: 'Private things',
+            sub: '${s.privateHidden ? 'Hidden on this phone' : 'Shown'}: people, health, food, habits, reviews and everything marked Personal, money too',
+            trailing: QuickButton(s.privateHidden ? 'Show' : 'Hide', onPressed: () => s.privateHidden ? showPrivateThings(context, s) : s.hidePrivate()),
+          ),
           Line(
             lead: const Icon(Icons.visibility_off_outlined),
             title: 'Hide names in exports',

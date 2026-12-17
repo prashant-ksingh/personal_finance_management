@@ -3,8 +3,9 @@ import { useMemo, useState, type FormEvent } from 'react'
 import { AREA_SHORT, inView } from '../area'
 import { projectOpen, type Project } from '../projects'
 import { latestVersions, localDay, MAX_BLOCKED, MAX_TEXT, PRIORITIES, TASK_STATUSES, type Area, type Entry, type NewEntry, type Priority, type TaskStatus } from '../records'
-import { board, nextDay, OPEN_STATUSES, PRIORITY_LABEL, labelsOf, projectWork, STATUS_LABEL, taskHistory, taskRefs, todayTasks, updateTask, type TaskPatch } from '../tasks'
+import { board, nextDay, OPEN_STATUSES, PRIORITY_LABEL, labelsOf, projectWork, STATUS_LABEL, taskHistory, todayTasks, updateTask, type TaskPatch } from '../tasks'
 import { bookOf, type LabelBook } from '../labels'
+import { useTaskRefs } from '../task-numbers'
 import { useFound } from '../use-found'
 import { ConfirmDialog } from './Confirm'
 import { RecordPapers, type PaperTools } from './Papers'
@@ -59,7 +60,7 @@ export function Tasks({ entries, projects = [], labels, papers, find = null, now
   const [msg, setMsg] = useState('')
   const today = localDay(now)
   const latest = useMemo(() => latestVersions(entries), [entries])
-  const refs = useMemo(() => taskRefs(entries), [entries])
+  const refs = useTaskRefs(entries)
   const cols = useMemo(() => {
     const keep = (e: Entry) => (filter === 'all' || e.area === filter || e.area === 'both') && (!label || labelsOf(e).includes(label)) && (!priority || (e.priority ?? 'none') === priority)
     const b = board(latest)
@@ -182,7 +183,7 @@ export function WorkItems({ project, entries, labels, papers, now, onSave, onAdd
   const [tab, setTab] = useState<TaskStatus | 'all'>('all')
   const [msg, setMsg] = useState('')
   const today = localDay(now)
-  const refs = useMemo(() => taskRefs(entries), [entries])
+  const refs = useTaskRefs(entries)
   const work = useMemo(() => projectWork(latestVersions(entries), project.id), [entries, project.id])
   const cols = useMemo(() => board(work.items), [work])
   const shown = TASK_STATUSES.filter((s) => tab === 'all' || tab === s)
@@ -230,8 +231,9 @@ export function WorkItems({ project, entries, labels, papers, now, onSave, onAdd
 
 /** One task with everything about it: its words, notes, papers and what happened to it. */
 function TaskWindow({ id, entries, projects, book, papers, today, onChange, onClose }: { id: string; entries: Entry[]; projects: Project[]; book: LabelBook; papers?: PaperTools; today: string; onChange: (e: Entry, p: TaskPatch, said: string) => void; onClose: () => void }) {
+  const refs = useTaskRefs(entries)
   const e = latestVersions(entries).find((x) => x.id === id)
-  return e ? <TaskForm key={e.id} e={e} ref_={taskRefs(entries).get(id) ?? 'Task'} history={taskHistory(entries, id)} project={projects.find((p) => p.id === e.projectId)?.name} book={book} papers={papers} today={today} onChange={onChange} onClose={onClose} /> : null
+  return e ? <TaskForm key={e.id} e={e} ref_={refs.get(id) ?? 'Task'} history={taskHistory(entries, id)} project={projects.find((p) => p.id === e.projectId)?.name} book={book} papers={papers} today={today} onChange={onChange} onClose={onClose} /> : null
 }
 
 function TaskForm({ e, ref_, history, project, book, papers, today, onChange, onClose }: { e: Entry; ref_: string; history: { at: string; words: string }[]; project?: string; book: LabelBook; papers?: PaperTools; today: string; onChange: (e: Entry, p: TaskPatch, said: string) => void; onClose: () => void }) {
@@ -349,7 +351,7 @@ function NewTask({ status, area, today, onAdd }: { status: TaskStatus; area: Are
 export function TodayTasksCard({ entries, area = 'both', now, onSave, onBoard }: { entries: Entry[]; area?: Area; now: Date; onSave: (e: Entry) => Promise<void>; onBoard: () => void }) {
   const today = localDay(now)
   const latest = useMemo(() => latestVersions(entries), [entries])
-  const refs = useMemo(() => taskRefs(entries), [entries])
+  const refs = useTaskRefs(entries)
   const list = todayTasks(latest, today).filter((e) => inView(area, e.area))
   const done = list.filter((e) => e.status === 'done').length
   const [msg, setMsg] = useState('')

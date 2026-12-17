@@ -888,6 +888,68 @@ test("start and colours: what's new, the setup list, an accent with a background
   await ctx.close();
 });
 
+test('private things: hidden on every page and after a reload, shown again only with the password, at all three sizes', async () => {
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  await ctx.clock.install({ time: new Date('2026-12-17T10:00:00') });
+  const p = await freshBoard(ctx);
+  const form = p.getByRole('form', { name: 'Add to the board' });
+  const write = async (text, area) => {
+    await form.locator('textarea').first().fill(text);
+    await form.getByLabel('Type').selectOption('note');
+    await form.getByLabel('Area').selectOption(area);
+    await form.getByRole('button', { name: 'Add', exact: true }).click();
+  };
+  await write('Own secret note', 'personal');
+  await write('Office note', 'professional');
+  const nav = p.getByRole('navigation', { name: 'Sections' });
+  await p.getByRole('button', { name: 'Hide private things' }).click();
+  const bar = p.getByRole('note').filter({ hasText: 'Private things are hidden.' });
+  await bar.waitFor();
+  const find = async (words) => {
+    await p.keyboard.press('Control+k');
+    const box = p.getByRole('dialog').getByRole('searchbox');
+    await box.fill(words);
+    await p.waitForTimeout(400);
+    const said = await p.getByRole('dialog').innerText();
+    await p.keyboard.press('Escape');
+    return said;
+  };
+  assert.match(await find('Office note'), /Office note/);
+  assert.doesNotMatch(await find('secret'), /Own secret note/);
+  for (const [name, [width, height]] of Object.entries(VIEWPORTS)) {
+    await p.setViewportSize({ width, height });
+    assert.deepEqual(await check(`${name} private hidden`, p), []);
+    await p.screenshot({ path: `${SHOTS}/${name}-private-today.png` });
+  }
+  await p.setViewportSize({ width: 1440, height: 900 });
+  for (const [tab, word] of [['People', 'People'], ['Health', 'Health'], ['Reviews', 'Reviews']]) {
+    await nav.getByRole('button', { name: tab }).click();
+    await p.getByRole('heading', { name: `${word} is private` }).waitFor();
+  }
+  await p.screenshot({ path: `${SHOTS}/desktop-private-page.png` });
+
+  await p.reload();
+  await unlock(p);
+  await bar.waitFor();
+  await bar.getByRole('button', { name: 'Show' }).click();
+  const ask = p.getByRole('dialog', { name: 'Show private things' });
+  for (const [name, [width, height]] of Object.entries(VIEWPORTS)) {
+    await p.setViewportSize({ width, height });
+    assert.deepEqual(await check(`${name} private password`, p), []);
+    await p.screenshot({ path: `${SHOTS}/${name}-private-ask.png` });
+  }
+  await p.setViewportSize({ width: 1440, height: 900 });
+  await ask.getByLabel('Board password').fill('not the password');
+  await ask.getByRole('button', { name: 'Show', exact: true }).click();
+  await ask.getByText("That password doesn't open this board.").waitFor();
+  assert.equal(await bar.count(), 1);
+  await ask.getByLabel('Board password').fill(PASSWORD);
+  await ask.getByRole('button', { name: 'Show', exact: true }).click();
+  await bar.waitFor({ state: 'detached' });
+  assert.match(await find('secret'), /Own secret note/);
+  await ctx.close();
+});
+
 test('income: a salary without a person, with a comment, from Quick add; counted, opened and changed, at all three sizes', async () => {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   await ctx.clock.install({ time: new Date('2026-12-17T10:00:00') });

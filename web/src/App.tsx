@@ -1,8 +1,11 @@
+import { AllTasks } from './task-numbers'
+import { keptPrivate, PRIVATE_PAGES, withoutPrivate } from './private'
+import { PrivateBar, PrivatePage, ShowPrivateDialog } from './screens/Private'
 import { coloursOver, keptColours } from './colours'
 import { StartButtons } from './screens/Tour'
 import { setupSteps } from './tour'
 import type { Sticky } from './stickies'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { isLater, keptLater, putOff } from './later'
 import { catchUp, looked } from './catch-up'
 import { CatchUpCard, CatchUpList, ExportFlyout, Notices, QuickAdd, type ExportPreset } from './screens/Flyouts'
@@ -87,7 +90,7 @@ export default function App() {
   const [view, setView] = useState<View>('home')
   /** Bumped by the "Add a spend" quick action: Today opens the input box as a spend. */
   const [quickSpend, setQuickSpend] = useState(0)
-  const [fly, setFly] = useState<'notices' | 'export' | 'add' | 'news' | null>(null)
+  const [fly, setFly] = useState<'notices' | 'export' | 'add' | 'news' | 'private' | null>(null)
   const [quickKind, setQuickKind] = useState<'spend' | 'received' | 'task' | 'schedule' | 'note'>('spend')
   /** The heading of a form to go to, once its page is drawn. */
   const [jump, setJump] = useState<{ to: string } | null>(null)
@@ -400,7 +403,8 @@ export default function App() {
   }
 
   /** Change password or set the decoy, after checking the current password opens this same board. */
-  async function changeSecurity(action: SecurityAction, current: string, next: string) {
+  /** Throws when this password does not open this board. */
+  async function checkPassword(current: string) {
     await paint()
     const v = vault.current
     const header = headerStore.get()
@@ -416,6 +420,11 @@ export default function App() {
     const same = again.open(probe) !== null
     again.close()
     if (!same) throw new Error('wrong current password')
+    return { v, header }
+  }
+
+  async function changeSecurity(action: SecurityAction, current: string, next: string) {
+    const { v, header } = await checkPassword(current)
     headerStore.set(action === 'password' ? v.changePassword(header, next) : v.setDecoy(header, next))
   }
 
@@ -444,9 +453,22 @@ export default function App() {
     soon.current = setTimeout(() => void runSync(), SYNC_AFTER_WRITE_MS)
   }
 
+  /** Private things (D11): hidden on this device until the password is typed. */
+  const [privateHidden, setPrivateHidden] = useState(() => keptPrivate.hidden())
+  const seeable = useMemo(() => (privateHidden ? withoutPrivate(records) : { shown: records, hidden: 0 }), [records, privateHidden])
+  const allRecords = records
+  const allTasks = useMemo(() => records.filter(isEntry).filter((e) => e.kind === 'task'), [records])
+  const hidePrivate = (hidden: boolean) => {
+    keptPrivate.set(hidden)
+    setPrivateHidden(hidden)
+    setFly(null)
+  }
+
   const loadFile = useCallback((m: FileMeta) => assemble(m, records.filter(isType<FileChunk>('fileChunk')).filter((c) => c.fileId === m.id)), [records])
 
   async function add(fields: NewEntry) {
+    // A new budget would take the place of the hidden one, unseen.
+    if (privateHidden && fields.kind === 'budget') return setFly('private')
     await save(newEntry(fields, new Date(), crypto.randomUUID()))
   }
 
@@ -514,6 +536,10 @@ export default function App() {
     case 'newPassword':
       return <NewPassword onSave={setNewPassword} />
     case 'open': {
+      // Every screen below reads this; what is saved and synced is always the whole board.
+      const records = seeable.shown
+      const showPrivate = () => setFly('private')
+      const locked = privateHidden && PRIVATE_PAGES.has(view)
       const reviews = records.filter(isType<Review>('review'))
       const bylaws = records.filter(isType<Bylaw>('bylaw'))
       const pending = records.filter(isType<PendingItem>('pending'))
@@ -529,7 +555,8 @@ export default function App() {
       }
       const topData = { ...board, entries: records.filter(isEntry), limits: records.filter(isType<Limit>('limit')), pending }
       const inbox = records.filter(isType<InboxItem>('inbox'))
-      const needs = needsYou(board, now)
+      // Without the hidden records these pages would only say that nothing was done.
+      const needs = needsYou(board, now).filter((n) => !(privateHidden && PRIVATE_PAGES.has(n.view)))
       const news = seen ? catchUp(records, seen.since, seen.opened, now) : []
       const unread = news.filter((n) => !seen?.read.has(n.key)).length
       const postpone = (key: string, days: number) => {
@@ -538,14 +565,14 @@ export default function App() {
         setLater(next)
       }
       const count = (v: View) => needs.filter((n) => n.view === v).length
-      const due = eveningDue(reviews, now)
-      const since = records.reduce<string | null>((min, r) => (!min || r.created < min ? r.created : min), null)
+      const due = eveningDue(allRecords.filter(isType<Review>('review')), now)
+      const since = allRecords.reduce<string | null>((min, r) => (!min || r.created < min ? r.created : min), null)
       const bills = filesOf(records.filter(isType<FileMeta>('file')), 'bill')
       const papers = { files: bills, onShow: setViewing, onAdd: (recordId: string) => setUpload({ mode: 'bill', recordId }) }
       const statements = filesOf(records.filter(isType<FileMeta>('file')), 'statement')
       const spendsNewestFirst = latestVersions(records.filter(isEntry)).filter((e) => e.kind === 'spend').sort((a, b) => b.created.localeCompare(a.created))
       const linked: SyncStatus = link ? sync : { state: 'off' }
-      const distinct = new Set(records.filter((r) => !('type' in r) || r.type !== 'fileChunk').map((r) => ('type' in r ? r.type : 'entry') + ':' + r.id)).size
+      const distinct = new Set(allRecords.filter((r) => !('type' in r) || r.type !== 'fileChunk').map((r) => ('type' in r ? r.type : 'entry') + ':' + r.id)).size
       // Any other way to a screen ends a quick "Add a spend", so Today opens as usual next time.
       const goTo = (v: View) => {
         setView(v)
@@ -577,17 +604,22 @@ export default function App() {
           onQuick={(a) => {
             if (a === 'bills') return setUpload({ mode: 'bill' })
             if (a === 'ask') return setAsking(true)
+            if (a === 'private') return privateHidden ? showPrivate() : hidePrivate(true)
             if (a !== 'spend') return setFly(a)
             setQuickKind('spend')
             setView('home')
             setQuickSpend((n) => n + 1)
           }}
           onSearch={() => setSearching('')}
+          privateHidden={privateHidden}
         >
+          {privateHidden && <PrivateBar count={seeable.hidden} onShow={showPrivate} />}
+          {fly === 'private' && <ShowPrivateDialog check={async (p) => { await checkPassword(p) }} onShown={() => hidePrivate(false)} onClose={() => setFly(null)} />}
+          {locked && <PrivatePage name={view === 'people' ? 'People' : view === 'health' ? 'Health' : 'Reviews'} onShow={showPrivate} />}
           <TabSearch key={view} tab={view === 'home' || view === 'reports' || view === 'profile' ? undefined : view} records={records} now={now} onGo={goToRecord} onEverywhere={setSearching}>
-          <OnTop key={view} rows={onTop(view, topData, now)} onGo={openIt} />
-          {view !== 'home' && <div className="nums-wrap"><Numbers key={view} rows={numbersFor(view, topData, now)} /></div>}
-          {view === 'home' && <Home start={<StartButtons onGo={(to) => goTo(to)} steps={setupSteps({ backup: backupMade, linked: link !== null, budget: records.some((r) => isEntry(r) && r.kind === 'budget'), person: records.some(isType<Person>('person')), spend: records.some((r) => isEntry(r) && r.kind === 'spend') })} />} stickies={records.filter(isType<Sticky>('sticky'))} onSticky={save} quickKind={quickKind} catchUp={seen && unread > 0 && <CatchUpCard count={unread} since={seen.since} now={now} onOpen={() => setFly('news')} />} later={later} onLater={postpone} numbers={<Numbers rows={numbersFor('home', topData, now)} />} entries={records.filter(isEntry)} onSave={save} limits={records.filter(isType<Limit>('limit'))} board={board} bylaws={bylaws} name={profile.name} reviewDue={due} onReview={() => setView('reviews')} onGo={goTo} onOpen={(tab, card) => openIt({ tab, card })} quickSpend={quickSpend} onAsk={() => setAsking(true)} now={now} onAdd={add} />}
+          {!locked && <OnTop key={view} rows={onTop(view, topData, now)} onGo={openIt} />}
+          {view !== 'home' && !locked && <div className="nums-wrap"><Numbers key={view} rows={numbersFor(view, topData, now)} /></div>}
+          {view === 'home' && <AllTasks value={allTasks}><Home start={<StartButtons onGo={(to) => goTo(to)} steps={setupSteps({ backup: backupMade, linked: link !== null, budget: allRecords.some((r) => isEntry(r) && r.kind === 'budget'), person: allRecords.some(isType<Person>('person')), spend: allRecords.some((r) => isEntry(r) && r.kind === 'spend') })} />} stickies={records.filter(isType<Sticky>('sticky'))} onSticky={save} quickKind={quickKind} catchUp={seen && unread > 0 && <CatchUpCard count={unread} since={seen.since} now={now} onOpen={() => setFly('news')} />} later={later} onLater={postpone} numbers={<Numbers rows={numbersFor('home', topData, now)} />} entries={records.filter(isEntry)} onSave={save} limits={records.filter(isType<Limit>('limit'))} board={board} bylaws={bylaws} name={profile.name} privateHidden={privateHidden} reviewsHeld={allRecords.filter(isType<Review>('review'))} reviewDue={due} onReview={() => setView('reviews')} onGo={goTo} onOpen={(tab, card) => openIt({ tab, card })} quickSpend={quickSpend} onAsk={() => setAsking(true)} now={now} onAdd={add} /></AllTasks>}
           {view === 'profile' && (
             <Profile
               profile={profile}
@@ -601,6 +633,8 @@ export default function App() {
               onLockAfter={(m) => { lockMinutes.set(m); setLockAfter(m) }}
               onPreviewTheme={setPreviewTheme}
               onScreen={setScreen}
+              privateHidden={privateHidden}
+              onPrivate={() => (privateHidden ? showPrivate() : hidePrivate(true))}
               onColours={(c) => setColours(c ?? keptColours.get())}
               backupMade={backupMade}
               onBackup={makeBackup}
@@ -608,7 +642,7 @@ export default function App() {
               onInvite={link && canInvite ? invite : undefined}
             />
           )}
-          {view === 'reviews' && (
+          {view === 'reviews' && !locked && (
             <Reviews
               reviews={reviews}
               data={{
@@ -642,12 +676,12 @@ export default function App() {
               onGo={setView}
             />
           )}
-          {view === 'money' && <Money find={find} people={latest(records.filter(isType<Person>('person')))} entries={records.filter(isEntry)} limits={records.filter(isType<Limit>('limit'))} now={now} onSave={save} bills={bills.filter((b) => !b.pendingId && !b.recordId)} statements={statements} onUpload={(mode, spendId) => setUpload({ mode, spendId })} onShow={setViewing} load={loadFile} />}
+          {view === 'money' && <Money find={find} people={latest(records.filter(isType<Person>('person')))} entries={records.filter(isEntry)} limits={records.filter(isType<Limit>('limit'))} now={now} onSave={save} bills={bills.filter((b) => !b.pendingId && !b.recordId)} statements={statements} onUpload={(mode, spendId) => (privateHidden && mode === 'statement' ? showPrivate() : setUpload({ mode, spendId }))} onShow={setViewing} load={loadFile} />}
           {view === 'pending' && <Pending items={pending} entries={records.filter(isEntry)} people={latestPeople(records)} decisions={records.filter(isType<Decision>('decision'))} files={bills} find={find} now={now} onSave={save} onTasks={() => goTo('tasks')} onShow={setViewing} onAddProof={(id) => setUpload({ mode: 'bill', pendingId: id })} />}
-          {view === 'tasks' && <Tasks papers={papers} labels={records.filter(isType<LabelBook>('labels'))} entries={records.filter(isEntry)} projects={latest(records.filter(isType<Project>('project')))} find={find} now={now} onSave={save} onAdd={add} />}
-          {view === 'projects' && <Projects papers={papers} labels={records.filter(isType<LabelBook>('labels'))} inbox={inbox} projects={records.filter(isType<Project>('project'))} entries={records.filter(isEntry)} find={find} now={now} onSave={save} onAdd={add} />}
-          {view === 'people' && <People people={records.filter(isType<Person>('person'))} entries={records.filter(isEntry)} contacts={records.filter(isType<Contact>('contact'))} decisions={records.filter(isType<Decision>('decision'))} pending={pending} find={find} now={now} onSave={save} onPending={(id) => openIt({ tab: 'pending', card: id })} onDecide={(id) => { goTo('decisions'); setAbout(id) }} />}
-          {view === 'health' && <Health logs={records.filter(isType<HealthLog>('health'))} targets={records.filter(isType<HealthTarget>('healthTarget'))} now={now} onSave={save} find={find} onStore={storeFile} onShow={setViewing} usage={{ usage: records.filter(isType<Usage>('usage')), limits: records.filter(isType<UsageLimit>('usageLimit')) }} life={{
+          {view === 'tasks' && <AllTasks value={allTasks}><Tasks papers={papers} labels={records.filter(isType<LabelBook>('labels'))} entries={records.filter(isEntry)} projects={latest(records.filter(isType<Project>('project')))} find={find} now={now} onSave={save} onAdd={add} /></AllTasks>}
+          {view === 'projects' && <AllTasks value={allTasks}><Projects papers={papers} labels={records.filter(isType<LabelBook>('labels'))} inbox={inbox} projects={records.filter(isType<Project>('project'))} entries={records.filter(isEntry)} find={find} now={now} onSave={save} onAdd={add} /></AllTasks>}
+          {view === 'people' && !locked && <People people={records.filter(isType<Person>('person'))} entries={records.filter(isEntry)} contacts={records.filter(isType<Contact>('contact'))} decisions={records.filter(isType<Decision>('decision'))} pending={pending} find={find} now={now} onSave={save} onPending={(id) => openIt({ tab: 'pending', card: id })} onDecide={(id) => { goTo('decisions'); setAbout(id) }} />}
+          {view === 'health' && !locked && <Health logs={records.filter(isType<HealthLog>('health'))} targets={records.filter(isType<HealthTarget>('healthTarget'))} now={now} onSave={save} find={find} onStore={storeFile} onShow={setViewing} usage={{ usage: records.filter(isType<Usage>('usage')), limits: records.filter(isType<UsageLimit>('usageLimit')) }} life={{
             habits: records.filter(isType<Habit>('habit')),
             ticks: records.filter(isType<HabitTick>('habitTick')),
             portions: records.filter(isType<Portion>('portion')),
