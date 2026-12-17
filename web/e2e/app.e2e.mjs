@@ -855,6 +855,79 @@ test('life: water, habits, food with a photo and its cost, groceries, the planne
   assert.deepEqual(problems, []);
 });
 
+test('inbox: a link is pasted, cleaned, never fetched, and becomes a task, a plan, a note or part of a project', async () => {
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  await ctx.clock.install({ time: new Date('2026-12-17T20:00:00') });
+  const p = await freshBoard(ctx);
+  const outside = [];
+  p.on('request', (r) => { if (!r.url().startsWith(BASE) && !/^(data|blob):/.test(r.url())) outside.push(r.url()); });
+  const section = (name) => p.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name, exact: true }).click();
+  await section('Projects');
+  await p.getByLabel('Name', { exact: true }).fill('Balcony');
+  await p.getByLabel('Due', { exact: true }).fill('2027-01-20');
+  await p.getByRole('button', { name: /Add project/ }).click();
+  await p.getByRole('article', { name: 'Balcony' }).waitFor();
+
+  await section('Inbox');
+  const box = p.getByLabel('Paste a link, or write anything');
+  const keep = async (text) => { await box.fill(text); await p.getByRole('button', { name: 'Keep it' }).click(); };
+  await keep('');
+  await p.getByText('Paste a link or write something first.').waitFor();
+  await box.fill('Garden on a small balcony\nhttps://www.instagram.com/reel/DAbc123/?igsh=MTc4\nTry before March');
+  await p.getByText('Instagram · Garden on a small balcony').waitFor();
+  await p.getByRole('group', { name: 'Idea for' }).getByRole('button', { name: 'Plan' }).click();
+  await p.getByLabel('Tags (optional)').fill('#garden diy');
+  await p.getByRole('button', { name: 'Keep it' }).click();
+  const garden = p.getByRole('article', { name: 'Garden on a small balcony' });
+  assert.equal(await garden.getByRole('link').getAttribute('href'), 'https://www.instagram.com/reel/DAbc123/');
+  assert.equal(await garden.getByRole('link').getAttribute('rel'), 'noopener noreferrer');
+  await garden.getByText('#garden #diy').waitFor();
+  await box.fill('https://www.instagram.com/reel/DAbc123/?igsh=other');
+  await p.getByText('Already in the Inbox (New)').waitFor();
+  await keep('Meal prep https://youtu.be/xYz?si=abc');
+  await keep('Read about SIP https://example.com/sip');
+  await keep('A very long title that somebody wrote without stopping about curtains, colours, plants and where to buy them at a fair price https://example.com/' + 'long-address-'.repeat(12));
+  await p.getByRole('button', { name: 'New 4' }).waitFor();
+  for (const [name, [width, height]] of Object.entries(VIEWPORTS)) {
+    await p.setViewportSize({ width, height });
+    await p.evaluate(() => window.scrollTo(0, 0));
+    assert.deepEqual(await check(`${name} inbox`, p), []);
+    await p.screenshot({ path: `${SHOTS}/${name}-inbox.png`, fullPage: true });
+  }
+  await p.setViewportSize({ width: 1440, height: 900 });
+
+  await p.getByRole('article', { name: 'Meal prep' }).getByRole('button', { name: 'Make a task' }).click();
+  await p.getByRole('button', { name: 'New 3' }).waitFor();
+  const sip = p.getByRole('article', { name: 'Read about SIP' });
+  await sip.getByRole('button', { name: 'Plan a time' }).click();
+  await sip.getByLabel('Time').fill('21:30');
+  await sip.getByRole('button', { name: 'Plan it' }).click();
+  await garden.getByRole('button', { name: 'File under a project' }).click();
+  await garden.getByLabel('Project').selectOption('Balcony');
+  await garden.getByRole('button', { name: 'File it' }).click();
+  await p.getByRole('button', { name: 'Used 3' }).click();
+  await garden.getByText('Project: Balcony').waitFor();
+  await garden.getByRole('button', { name: 'Edit' }).click();
+  await p.getByRole('dialog').getByLabel('Note').fill('Try in February');
+  await p.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
+  await garden.getByText('Try in February').waitFor();
+
+  await section('Tasks');
+  await p.getByRole('article', { name: /Meal prep https:\/\/youtu.be\/xYz/ }).waitFor();
+  await section('Today');
+  await p.getByText('Read about SIP https://example.com/sip').first().waitFor();
+  await section('Projects');
+  await p.getByRole('article', { name: 'Balcony' }).getByRole('link', { name: /Garden on a small balcony/ }).waitFor();
+  await p.keyboard.press('Control+k');
+  await p.getByRole('dialog', { name: 'Search the board' }).getByRole('textbox').fill('february');
+  await p.getByRole('dialog', { name: 'Search the board' }).getByRole('button', { name: /Garden on a small/ }).click();
+  await p.getByRole('button', { name: 'Open Inbox', exact: true }).click();
+  await garden.getByText('Try in February').waitFor();
+  assert.deepEqual(outside, [], 'nothing is asked from the links');
+  await ctx.close();
+  assert.deepEqual(problems, []);
+});
+
 test('reviews: periods hold, absent needs a reason, overturn and bylaw edits only inside their review', async () => {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   await ctx.clock.install({ time: new Date('2026-12-17T20:00:00') }); // Thursday evening
@@ -1680,6 +1753,10 @@ test('every kind of record syncs; a second browser reads it; trouble is said in 
   await p.getByLabel('What to buy').fill('Milk');
   await p.getByRole('button', { name: 'Add', exact: true }).click();
   await p.getByRole('checkbox', { name: 'Milk' }).waitFor();
+  await section(p, 'Inbox');
+  await p.getByLabel('Paste a link, or write anything').fill('Balcony garden https://www.instagram.com/reel/DAbc123/?igsh=x');
+  await p.getByRole('button', { name: 'Keep it' }).click();
+  await p.getByRole('article', { name: 'Balcony garden' }).waitFor();
   await section(p, 'Reviews');
   await p.getByRole('article', { name: 'Evening review' }).getByRole('button', { name: 'Start evening review' }).click();
   await rename(p, 'Prashant');

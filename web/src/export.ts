@@ -6,13 +6,14 @@
 import { latest, statusOf, type BoardRecord, type Bylaw, type Decision } from './decisions'
 import type { Limit } from './finance'
 import { currentLogs, HEALTH_LABEL, HEALTH_UNIT, type HealthLog } from './health'
+import { IDEA_LABEL, INBOX_STATUS_LABEL, inboxList, type InboxItem } from './inbox'
 import { groceryList, HABIT_MODE_LABEL, MEAL_LABEL, MEALS, measure, planFor, type Grocery, type Habit, type HabitTick, type Meal, type MealPlan } from './life'
 import { HOW_LABEL, type Contact, type Person } from './people'
 import type { Project } from './projects'
 import { CATEGORY_LABEL, latestVersions, localDay, type Area, type Entry } from './records'
 import { PERIOD_LABEL, periodBounds, type Review } from './reviews'
 
-export const SECTIONS = ['diary', 'money', 'projects', 'people', 'health', 'decisions', 'bylaws', 'reviews'] as const
+export const SECTIONS = ['diary', 'money', 'projects', 'people', 'health', 'decisions', 'bylaws', 'reviews', 'inbox'] as const
 export type Section = (typeof SECTIONS)[number]
 export const SECTION_LABEL: Record<Section, string> = {
   diary: 'Diary and schedule',
@@ -23,6 +24,7 @@ export const SECTION_LABEL: Record<Section, string> = {
   decisions: 'Decisions',
   bylaws: 'Bylaws',
   reviews: 'Reviews',
+  inbox: 'Inbox',
 }
 
 export interface ExportOptions {
@@ -154,6 +156,12 @@ export function buildTables(records: BoardRecord[], o: ExportOptions, now: Date)
         return s <= o.to && new Date(end.getTime() - 1).toISOString().slice(0, 10) >= o.from
       }).sort((a, b) => a.scheduledAt.localeCompare(b.scheduledAt)).map((r) => [
         PERIOD_LABEL[r.period], r.key, r.status, r.scheduledAt, String(r.moves.length), r.conclusion ?? '', r.absentReason ?? '',
+      ]))
+
+  if (want('inbox'))
+    add('inbox', 'Inbox', ['Kept on', 'Title', 'Link', 'Note', 'Idea for', 'Tags', 'Column', 'Status'],
+      inboxList(of<InboxItem>(records, 'inbox')).filter((i) => inRange(localDay(new Date(i.since))) && inCols(i.area)).reverse().map((i) => [
+        localDay(new Date(i.since)), i.title, i.url ?? '', i.note, i.idea ? IDEA_LABEL[i.idea] : '', i.tags.join(', '), i.area, INBOX_STATUS_LABEL[i.status],
       ]))
 
   if (!o.hideNames) return tables

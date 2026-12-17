@@ -4,6 +4,7 @@
 
 import { bindingAt, latest, statusOf, type BoardRecord, type Status } from './decisions'
 import { HEALTH_LABEL, HEALTH_UNIT, TARGET_LABEL } from './health'
+import { IDEA_LABEL, INBOX_STATUS_LABEL, inboxList, sourceOf } from './inbox'
 import { HABIT_MODE_LABEL, HABIT_WHEN_LABEL, MEAL_LABEL, measure } from './life'
 import { HOW_LABEL, PERSON_COLOURS } from './people'
 import { PERIOD_LABEL, type Review } from './reviews'
@@ -64,6 +65,7 @@ export function searchDocs(records: BoardRecord[], now: Date): BoardDoc[] {
   const decisions = of<Of<'decision'>>('decision')
   const decided = new Map(decisions.map((d) => [d.id, d.title]))
   const entries = of<Entry>('entry') as Entry[]
+  const projects = new Map(of<Of<'project'>>('project').map((p) => [p.id, p.name]))
   const spent = new Map(entries.filter((e) => e.kind === 'spend').map((e) => [e.id, e.text]))
 
   const out: BoardDoc[] = []
@@ -196,6 +198,18 @@ export function searchDocs(records: BoardRecord[], now: Date): BoardDoc[] {
   }
   for (const p of newest(of<Of<'mealPlan'>>('mealPlan'), (x) => `${x.day} ${x.meal}`)) {
     if (p.text) put(p, 'health', 'Meal plan', p.text, p.day, say('Meal', MEAL_LABEL[p.meal]), { card: `plan-${p.day}-${p.meal}` })
+  }
+  for (const i of inboxList((kinds.get('inbox') ?? []) as Of<'inbox'>[])) {
+    put(i, 'inbox', 'Inbox', i.title, dayOf(i.since), [
+      ...say('From', i.url && sourceOf(i.url)),
+      ...show('Link', i.url),
+      ...say('Note', i.note),
+      ...say('Idea for', i.idea && IDEA_LABEL[i.idea]),
+      ...say('Tags', i.tags.join(', ')),
+      ...say('Project', projects.get(i.projectId ?? '')),
+      ...say('Status', INBOX_STATUS_LABEL[i.status]),
+      ...say('Area', AREA_LABEL[i.area]),
+    ])
   }
   for (const r of of<Of<'review'>>('review')) {
     put(r, 'reviews', 'Review', PERIOD_LABEL[r.period], dayOf(r.scheduledAt), [...show('For', r.key), ...say('Status', REVIEW_STATUS[r.status]), ...say('Conclusion', r.conclusion), ...say('Absent because', r.absentReason)])

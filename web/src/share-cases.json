@@ -1,0 +1,18 @@
+{
+  "note": "What was shared or pasted, and what is kept. The website and the phone must give the same answers.",
+  "cases": [
+    { "name": "an Instagram reel", "text": "https://www.instagram.com/reel/DAbc123/?igsh=MTc4MmM1", "title": "Instagram link", "url": "https://www.instagram.com/reel/DAbc123/", "note": "", "source": "Instagram" },
+    { "name": "YouTube sends the title too", "subject": "Meal prep for a week", "text": "https://youtu.be/xYz?si=abcDEF", "title": "Meal prep for a week", "url": "https://youtu.be/xYz", "note": "", "source": "YouTube" },
+    { "name": "other parts of the address stay", "text": "https://www.youtube.com/watch?v=abc&si=q1&t=42s", "title": "YouTube link", "url": "https://www.youtube.com/watch?v=abc&t=42s", "note": "", "source": "YouTube" },
+    { "name": "words around a link", "text": "Try this for the balcony\nhttps://example.com/garden?utm_source=ig&id=7.\nBefore March", "title": "Try this for the balcony", "url": "https://example.com/garden?id=7", "note": "Before March", "source": "example.com" },
+    { "name": "words on the same line", "text": "Look at this: https://www.reddit.com/r/india/comments/1/", "title": "Look at this:", "url": "https://www.reddit.com/r/india/comments/1/", "note": "", "source": "Reddit" },
+    { "name": "only words", "text": "Ask Ravi about the plumber\nand the price", "title": "Ask Ravi about the plumber", "note": "and the price" },
+    { "name": "the title is not repeated in the note", "subject": "Budget tips", "text": "Budget tips\nhttps://a.example/x", "title": "Budget tips", "url": "https://a.example/x", "note": "", "source": "a.example" },
+    { "name": "a second link stays in the note", "text": "https://a.example/1 https://b.example/2", "title": "https://b.example/2", "url": "https://a.example/1", "note": "", "source": "a.example" },
+    { "name": "not a web link", "text": "javascript:alert(1)", "title": "javascript:alert(1)", "note": "" },
+    { "name": "brackets and a capital scheme", "text": "(HTTPS://Example.com/A)", "title": "Example.com link", "url": "HTTPS://Example.com/A", "note": "", "source": "Example.com" },
+    { "name": "the mark after # stays", "text": "https://a.example/p?fbclid=1#part", "title": "a.example link", "url": "https://a.example/p#part", "note": "", "source": "a.example" },
+    { "name": "a look-alike address is not called Instagram", "text": "https://instagram.com.evil.example/x?igsh=1", "title": "instagram.com.evil.example link", "url": "https://instagram.com.evil.example/x", "note": "", "source": "instagram.com.evil.example" },
+    { "name": "a name before @ is not the site", "text": "https://youtube.com@evil.example/x", "title": "evil.example link", "url": "https://youtube.com@evil.example/x", "note": "", "source": "evil.example" }
+  ]
+}

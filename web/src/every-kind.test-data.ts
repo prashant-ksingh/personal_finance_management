@@ -5,6 +5,7 @@ import { amendBylaw, change, newBylaw, newDecision, newPoint, type BoardRecord }
 import { newFile } from './files'
 import { newLimit } from './finance'
 import { newHealthLog, newHealthTarget, removeLog } from './health'
+import { changeInbox, newInbox } from './inbox'
 import { changeGrocery, changeHabit, changeMeal, changePortion, newGrocery, newHabit, newMeal, newPlan, newPortion, newTick, BASIC_PLANNER, changePlanner } from './life'
 import { newContact, newPerson, updatePerson } from './people'
 import { currentProfile, updateProfile } from './profile'
@@ -26,6 +27,7 @@ export async function oneOfEveryKind(now: Date, id: () => string = () => crypto.
   const bottle = newPortion({ use: 'water', name: 'Green tin bottle', amount: 750, unit: 'ml', icon: '🟢' }, now, id())
   const meal = newMeal({ day: '2026-12-17', meal: 'lunch', text: 'Dal and rice', place: 'home', area: 'personal', amount: 350, unit: 'g', protein: 14, kcal: 420, note: 'Felt good' }, now, id())
   const milk = newGrocery('Milk', '2 L', now, id())
+  const reel = newInbox({ title: 'Balcony garden reel', url: 'https://www.instagram.com/reel/DAbc123/', note: 'Try in March', idea: 'plan', tags: ['garden'], area: 'personal' }, now, id())
   const { meta, chunks } = await newFile({ kind: 'bill', name: 'bill.jpg', mime: 'image/jpeg', bytes: new Uint8Array([1, 2, 3]), day: '2026-12-17' }, now, id)
   return [
     entry({ area: 'both', kind: 'note', text: 'A thought' }),
@@ -62,6 +64,8 @@ export async function oneOfEveryKind(now: Date, id: () => string = () => crypto.
     milk,
     changeGrocery(milk, { got: true }, now),
     newPlan('2026-12-18', 'dinner', 'Khichdi', now, id()),
+    reel,
+    changeInbox(reel, { status: 'used', projectId: project.id }, now),
     changePlanner(BASIC_PLANNER, { off: ['groceries'], own: ['Gym log'] }, now),
     review,
     start(review, now),

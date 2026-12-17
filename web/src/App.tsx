@@ -6,6 +6,7 @@ import type { Limit } from './finance'
 import type { Project } from './projects'
 import type { Contact, Person } from './people'
 import { currentLogs, type HealthLog, type HealthTarget } from './health'
+import { inboxList, type InboxItem } from './inbox'
 import { currentPlanner, type Grocery, type Habit, type HabitTick, type Meal, type MealPlan, type Planner, type Portion } from './life'
 import { eveningDue, inReview, type Review } from './reviews'
 import { latestVersions, newEntry, type Entry, type NewEntry } from './records'
@@ -20,6 +21,7 @@ import { Money } from './screens/Money'
 import { Projects } from './screens/Projects'
 import { People } from './screens/People'
 import { Health } from './screens/Health'
+import { Inbox } from './screens/Inbox'
 import { Reviews } from './screens/Reviews'
 import { Reports } from './screens/Reports'
 import { Shell, type View } from './screens/Shell'
@@ -407,6 +409,7 @@ export default function App() {
         health: currentLogs(records.filter(isType<HealthLog>('health'))),
         healthTargets: records.filter(isType<HealthTarget>('healthTarget')),
       }
+      const inbox = records.filter(isType<InboxItem>('inbox'))
       const needs = needsYou(board, now)
       const count = (v: View) => needs.filter((n) => n.view === v).length
       const due = eveningDue(reviews, now)
@@ -439,7 +442,7 @@ export default function App() {
           onConnect={connect}
           onLock={lock}
           name={profile.name}
-          badges={{ home: needs.length, reviews: due ? 'Due' : '', decisions: count('decisions'), projects: count('projects'), people: count('people') }}
+          badges={{ home: needs.length, reviews: due ? 'Due' : '', decisions: count('decisions'), projects: count('projects'), people: count('people'), inbox: inboxList(inbox, 'new').length }}
           onQuick={(a) => {
             if (a === 'bills') return setUpload({ mode: 'bill' })
             if (a === 'ask') return setAsking(true)
@@ -487,7 +490,7 @@ export default function App() {
           )}
           {view === 'money' && <Money entries={records.filter(isEntry)} limits={records.filter(isType<Limit>('limit'))} now={now} onSave={save} bills={bills} statements={statements} onUpload={(mode, spendId) => setUpload({ mode, spendId })} onShow={setViewing} load={loadFile} />}
           {view === 'tasks' && <Tasks entries={records.filter(isEntry)} now={now} onSave={save} onAdd={add} />}
-          {view === 'projects' && <Projects projects={records.filter(isType<Project>('project'))} now={now} onSave={save} />}
+          {view === 'projects' && <Projects inbox={inbox} projects={records.filter(isType<Project>('project'))} now={now} onSave={save} />}
           {view === 'people' && <People people={records.filter(isType<Person>('person'))} entries={records.filter(isEntry)} contacts={records.filter(isType<Contact>('contact'))} decisions={records.filter(isType<Decision>('decision'))} now={now} onSave={save} />}
           {view === 'health' && <Health logs={records.filter(isType<HealthLog>('health'))} targets={records.filter(isType<HealthTarget>('healthTarget'))} now={now} onSave={save} find={find} onStore={storeFile} onShow={setViewing} life={{
             habits: records.filter(isType<Habit>('habit')),
@@ -501,6 +504,7 @@ export default function App() {
             limits: records.filter(isType<Limit>('limit')),
             photos: filesOf(records.filter(isType<FileMeta>('file')), 'photo'),
           }} />}
+          {view === 'inbox' && <Inbox items={inbox} projects={latest(records.filter(isType<Project>('project'))).filter((p) => p.status !== 'done')} now={now} onSave={save} findId={find?.tab === 'inbox' ? find.id : undefined} />}
           {view === 'decisions' && <Decisions decisions={records.filter(isType<Decision>('decision'))} points={records.filter(isType<Point>('point'))} people={latestPeople(records)} inEveningReview={inReview(reviews, 'evening', now)} now={now} onSave={save} />}
           {view === 'bylaws' && <Bylaws bylaws={records.filter(isType<Bylaw>('bylaw'))} inMonthlyReview={inReview(reviews, 'monthly', now)} now={now} onSave={save} />}
           {view === 'reports' && <Reports records={records} now={now} hideNamesDefault={profile.hideNames} />}

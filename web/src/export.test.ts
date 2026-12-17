@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest'
 import { newDecision } from './decisions'
 import { buildTables, csvCell, hideNames, lockExport, openLocked, toCsv, toJson, toMarkdown, zip, crc32, type ExportOptions } from './export'
 import { newHealthLog, removeLog } from './health'
+import { changeInbox, newInbox } from './inbox'
 import { changeGrocery, changeMeal, newGrocery, newHabit, newMeal, newPlan, newTick } from './life'
 import { newContact, newPerson } from './people'
 import { newEntry } from './records'
@@ -40,6 +41,19 @@ describe('what goes in', () => {
     const m = table('money')!
     expect(m.columns).toEqual(['Day', 'Column', 'What', 'Category', 'Necessary', 'Important', 'Amount (₹)', 'Over-limit reason'])
     expect(m.rows[0]).toEqual(['2026-12-16', 'both', 'Dinner with Ravindra', 'Food', 'No', '', '1250.50', ''])
+  })
+})
+
+describe('the Inbox', () => {
+  const reel = newInbox({ title: 'Garden', url: 'https://example.com/g', note: 'Ask Ravi', idea: 'plan', tags: ['diy'], area: 'personal' }, T, 'in1')
+  const old = newInbox({ title: 'Too old', note: '', tags: [], area: 'personal' }, new Date('2026-10-01T10:00:00'), 'in2')
+  const rows = (o?: Partial<ExportOptions>) => buildTables([...records, reel, old, changeInbox(reel, { status: 'used' }, T)], opts({ sections: ['inbox'], ...o }), T).find((t) => t.name === 'inbox')?.rows
+
+  test('goes out once each, with the area, the dates and the sections kept', () => {
+    expect(rows()).toEqual([['2026-12-17', 'Garden', 'https://example.com/g', 'Ask Ravi', 'Plan', 'diy', 'personal', 'Used']])
+    expect(rows({ columns: ['professional'] })).toEqual([])
+    expect(rows({ sections: ['money'] })).toBeUndefined()
+    expect(rows({ hideNames: true })![0][3]).toBe('Ask Person A')
   })
 })
 
