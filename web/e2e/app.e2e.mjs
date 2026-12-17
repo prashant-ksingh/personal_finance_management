@@ -862,7 +862,7 @@ test("start and colours: what's new, the setup list, an accent with a background
   const primary = () => p.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--primary').trim());
   const before = await primary();
   await look.getByRole('group', { name: /Accent colour/ }).getByText('Green').click();
-  assert.equal(await primary(), '#1f6f48');
+  assert.equal(await primary(), '#86d6a8', 'the green for a dark look');
   await look.getByRole('button', { name: 'Cancel' }).click();
   assert.equal(await primary(), before, 'Cancel gives the old colour back');
   await p.getByRole('button', { name: 'Change look' }).click();
@@ -871,7 +871,7 @@ test("start and colours: what's new, the setup list, an accent with a background
   await atAll('look-accent');
   await look.getByRole('button', { name: 'Save' }).click();
   await p.getByText('Look saved.').waitFor();
-  assert.equal(await primary(), '#6a3fb5');
+  assert.equal(await primary(), '#c3a6ff');
 
   await p.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Tasks' }).click();
   await p.getByRole('group', { name: 'Filter' }).getByRole('combobox').nth(1).selectOption('high');
