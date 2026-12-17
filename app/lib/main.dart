@@ -90,14 +90,14 @@ class _PrfcAppState extends State<PrfcApp> with WidgetsBindingObserver {
           listenable: widget.state,
           builder: (context, _) {
             final s = widget.state;
-            final theme = s.unlocked ? s.profile.theme : 'system';
+            final look = lookOf(s.unlocked ? s.profile.theme : 'system');
             return MaterialApp(
               title: 'PRFC',
               navigatorKey: _nav,
               debugShowCheckedModeBanner: false,
-              theme: prfcTheme(),
-              darkTheme: prfcTheme(Brightness.dark),
-              themeMode: switch (theme) { 'light' => ThemeMode.light, 'dark' => ThemeMode.dark, _ => ThemeMode.system },
+              theme: prfcTheme(look.day),
+              darkTheme: prfcTheme(look.night),
+              themeMode: look.mode,
               home: !s.ready
                   ? const Scaffold(body: Center(child: CircularProgressIndicator()))
                   : !s.paired

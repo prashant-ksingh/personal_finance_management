@@ -175,7 +175,7 @@ void main() {
     await tester.runAsync(s.start);
     await tester.pumpWidget(PrfcApp(state: s));
     await settle(tester);
-    expect(tester.widget<Text>(find.text('Link this phone')).style?.color, Pal.black.text);
+    expect(tester.widget<Text>(find.text('Link this phone')).style?.color, Pal.plum.text);
     await expectLater(tester, meetsGuideline(textContrastGuideline));
     await check(tester, '00-link-dark');
   });
@@ -402,6 +402,36 @@ void main() {
     await tapIt(tester, find.bySemanticsLabel('Your profile'));
     expect(find.text('Prashant Singh'), findsWidgets);
     await check(tester, '20-profile');
+  });
+
+  testWidgets('looks: the phone setting is Peach by day and Plum at night; each look shows and Undo goes back', (tester) async {
+    await phoneSize(tester);
+    tester.platformDispatcher.platformBrightnessTestValue = Brightness.light;
+    addTearDown(tester.platformDispatcher.clearPlatformBrightnessTestValue);
+    final s = await board(tester, theme: 'system');
+    Pal shown() => Pal.of(tester.element(find.byType(Scaffold).first));
+    expect(shown(), same(Pal.peach));
+    await expectLater(tester, meetsGuideline(textContrastGuideline));
+    await check(tester, '23-today-peach');
+    tester.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
+    await settle(tester, 300);
+    expect(shown(), same(Pal.plum));
+    await expectLater(tester, meetsGuideline(textContrastGuideline));
+    await check(tester, '24-today-plum');
+
+    await tapIt(tester, find.bySemanticsLabel('Your profile'));
+    for (final (name, pal) in [('Peach', Pal.peach), ('Light', Pal.light), ('Plum', Pal.plum), ('Black', Pal.black)]) {
+      await tapIt(tester, find.text(name));
+      await settle(tester, 300);
+      expect(shown(), same(pal), reason: name);
+      await expectLater(tester, meetsGuideline(textContrastGuideline), reason: name);
+      await check(tester, '25-profile-${name.toLowerCase()}');
+    }
+    expect(s.profile.theme, 'dark');
+    await tapIt(tester, find.text('Undo').last);
+    await settle(tester, 300);
+    expect(s.profile.theme, 'plum');
+    expect(shown(), same(Pal.plum));
   });
 
   testWidgets('drawer, dark (black) theme and the wider 411 px screen', (tester) async {

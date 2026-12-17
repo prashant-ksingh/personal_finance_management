@@ -36,7 +36,7 @@
 }
 
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme='light']) {
+  :root:not([data-mode]) {
     --bg: #0b0f14;
     --surface: #151b24;
     --soft: #1b2330;
@@ -63,7 +63,7 @@
 }
 
 /* The profile's choice wins over the device. */
-:root[data-theme='dark'] {
+:root[data-mode='dark'] {
   --bg: #0b0f14;
   --surface: #151b24;
   --soft: #1b2330;
@@ -88,8 +88,58 @@
   color-scheme: dark;
 }
 
-:root[data-theme='light'] {
+:root[data-mode='light'] {
   color-scheme: light;
+}
+
+/* v2 looks (owner 2026-12-17). The device setting shows Peach by day and Plum at night; Light and
+   Black are the looks above. Gold stays for approvals and binding decisions only. */
+:root[data-theme='peach'] {
+  --bg: #fbf2ea;
+  --surface: #ffffff;
+  --soft: #fff7f1;
+  --text: #2a1e16;
+  --muted: #6b5b4f;
+  --primary: #b04a24;
+  --accent: #8f3a1b;
+  --chart: #c9653d;
+  --gold: #7f5f16;
+  --gold-soft: #fbf1dc;
+  --danger: #a8281f;
+  --danger-soft: #fbe4e1;
+  --good: #2f6b40;
+  --good-soft: #e2efe4;
+  --line: #efdccd;
+  --on-primary: #ffffff;
+  --fill: #b04a24;
+  --fill-soft: #fde6d9;
+  --fill-ink: #8f3a1b;
+  --ink: #24170f;
+  --shadow: 0 1px 2px rgb(60 30 10 / 0.05), 0 8px 24px rgb(60 30 10 / 0.06);
+}
+
+:root[data-theme='plum'] {
+  --bg: #170f1b;
+  --surface: #241828;
+  --soft: #2f2134;
+  --text: #f5ecf2;
+  --muted: #c4b0bf;
+  --primary: #ffb08c;
+  --accent: #ffc4a8;
+  --chart: #e7865f;
+  --gold: #e0bd68;
+  --gold-soft: #33281a;
+  --danger: #ffb9b3;
+  --danger-soft: #47201f;
+  --good: #9fdcb2;
+  --good-soft: #1f3326;
+  --line: #43304a;
+  --on-primary: #24120a;
+  --fill: #a8441f;
+  --fill-soft: #43263a;
+  --fill-ink: #ffc4a8;
+  --ink: #0e0811;
+  --shadow: none;
 }
 
 *,
@@ -144,12 +194,12 @@ p {
   min-width: 0;
 }
 
-:root[data-theme='dark'] .card {
+:root[data-mode='dark'] .card {
   border-color: var(--line);
 }
 
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme='light']) .card {
+  :root:not([data-mode]) .card {
     border-color: var(--line);
   }
 }
@@ -1834,12 +1884,12 @@ ul.plain {
   border: 0;
 }
 
-:root[data-theme='dark'] .gold-btn {
+:root[data-mode='dark'] .gold-btn {
   color: #10161f;
 }
 
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme='light']) .gold-btn {
+  :root:not([data-mode]) .gold-btn {
     color: #10161f;
   }
 }
@@ -2348,26 +2398,26 @@ ul.plain {
   color: #566170;
 }
 
-:root[data-theme='dark'] .drop {
+:root[data-mode='dark'] .drop {
   background: linear-gradient(180deg, #152033, #111a29);
   border-color: #2b3c5c;
   color: var(--text);
 }
 
-:root[data-theme='dark'] .drop .muted,
-:root[data-theme='dark'] .drop-foot {
+:root[data-mode='dark'] .drop .muted,
+:root[data-mode='dark'] .drop-foot {
   color: var(--muted);
 }
 
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme='light']) .drop {
+  :root:not([data-mode]) .drop {
     background: linear-gradient(180deg, #152033, #111a29);
     border-color: #2b3c5c;
     color: var(--text);
   }
 
-  :root:not([data-theme='light']) .drop .muted,
-  :root:not([data-theme='light']) .drop-foot {
+  :root:not([data-mode]) .drop .muted,
+  :root:not([data-mode]) .drop-foot {
     color: var(--muted);
   }
 }
@@ -2888,9 +2938,9 @@ ul.plain {
   --pc-blue: #1a5fd0; --pcs-blue: rgb(26 115 232 / 0.13);
 }
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme='light']) { --pc-red: #ff8a80; --pc-orange: #ffb35c; --pc-green: #6fd59a; --pc-blue: #8ab4ff; }
+  :root:not([data-mode]) { --pc-red: #ff8a80; --pc-orange: #ffb35c; --pc-green: #6fd59a; --pc-blue: #8ab4ff; }
 }
-:root[data-theme='dark'] { --pc-red: #ff8a80; --pc-orange: #ffb35c; --pc-green: #6fd59a; --pc-blue: #8ab4ff; }
+:root[data-mode='dark'] { --pc-red: #ff8a80; --pc-orange: #ffb35c; --pc-green: #6fd59a; --pc-blue: #8ab4ff; }
 .pfil { display: flex; gap: 8px; flex-wrap: wrap; margin: 12px 0; }
 .pfil .chip { flex: none; display: inline-flex; align-items: center; gap: 6px; }
 .pdot { width: 11px; height: 11px; border-radius: 50%; display: inline-block; flex: none; }
@@ -2978,3 +3028,13 @@ label.check.stx > span { color: var(--text); font-size: 0.9rem; }
 .pairbox img { border-radius: 12px; background: #fff; padding: 6px; }
 .lockall { display: block; width: 100%; max-width: 520px; margin: 22px auto 6px; min-height: 52px; border-radius: 999px; border: 0; background: var(--danger-soft); color: var(--danger); font: inherit; font-weight: 800; cursor: pointer; }
 .pver { text-align: center; color: var(--muted); font-size: 0.875rem; margin: 6px 0 20px; }
+
+/* Look dialog (2026-12-17): five looks, each a full-width row of at least 56px. */
+.looks { border: 0; margin: 0 0 0.5rem; padding: 0; display: grid; gap: 0.5rem; }
+.looks legend { margin-bottom: 0.5rem; }
+.look { display: flex; align-items: center; gap: 0.75rem; min-height: 56px; padding: 0.5rem 0.75rem; border: 1px solid var(--line); border-radius: 14px; cursor: pointer; background: var(--surface); }
+.look.on { border-color: var(--primary); box-shadow: 0 0 0 2px var(--primary) inset; }
+.look input { width: 20px; height: 20px; accent-color: var(--primary); margin: 0; flex: none; }
+.look-sw { width: 36px; height: 36px; border-radius: 50%; border: 1px solid var(--line); flex: none; }
+.look small { display: block; font-size: 0.875rem; }
+.look-now { display: block; font-size: 0.875rem; }

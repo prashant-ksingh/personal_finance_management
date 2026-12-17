@@ -24,7 +24,7 @@ import { Reports } from './screens/Reports'
 import { Shell, type View } from './screens/Shell'
 import { Tasks } from './screens/Tasks'
 import { Profile } from './screens/Profile'
-import { currentProfile, updateProfile, type Profile as ProfileRecord } from './profile'
+import { currentProfile, lookOf, updateProfile, type Profile as ProfileRecord, type Theme } from './profile'
 import { needsYou, type BoardData } from './dashboard'
 import { FileViewer, UploadDialog } from './screens/Upload'
 import { AskDialog } from './screens/Ask'
@@ -311,12 +311,23 @@ export default function App() {
 
   const profile = currentProfile(records.filter(isType<ProfileRecord>('profile')))
 
-  // Light, dark, or the device setting (the default).
+  // The look: the device setting (the default: Peach by day, Plum at night) or one chosen look.
+  // A preview from the Look dialog shows until it is saved or cancelled.
+  const [previewTheme, setPreviewTheme] = useState<Theme | null>(null)
+  const shownTheme = previewTheme ?? profile.theme
   useEffect(() => {
     const root = document.documentElement
-    if (profile.theme === 'system') delete root.dataset.theme
-    else root.dataset.theme = profile.theme
-  }, [profile.theme])
+    const media = window.matchMedia?.('(prefers-color-scheme: dark)')
+    const apply = () => {
+      const look = lookOf(shownTheme, media?.matches ?? false)
+      root.dataset.theme = look.palette
+      root.dataset.mode = look.dark ? 'dark' : 'light'
+    }
+    apply()
+    if (shownTheme !== 'system' || !media) return
+    media.addEventListener('change', apply)
+    return () => media.removeEventListener('change', apply)
+  }, [shownTheme])
 
   async function saveProfile(patch: Partial<Pick<ProfileRecord, 'name' | 'theme' | 'hideNames'>>) {
     await save(updateProfile(profile, patch, new Date()))
@@ -402,6 +413,7 @@ export default function App() {
               onLock={lock}
               lockAfter={lockAfter}
               onLockAfter={(m) => { lockMinutes.set(m); setLockAfter(m) }}
+              onPreviewTheme={setPreviewTheme}
               backupMade={backupMade}
               onBackup={makeBackup}
               onPair={link ? pair : undefined}

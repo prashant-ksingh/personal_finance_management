@@ -183,7 +183,7 @@ class Avatar extends StatelessWidget {
       height: size,
       alignment: Alignment.center,
       decoration: BoxDecoration(gradient: LinearGradient(colors: [p.blue, p.blueInk]), shape: BoxShape.circle),
-      child: Text(initials(state.profile.name), style: TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: size * 0.34)),
+      child: Text(initials(state.profile.name), style: TextStyle(color: p.onBlue, fontWeight: FontWeight.w800, fontSize: size * 0.34)),
     );
     if (onTap == null) return circle;
     return Semantics(button: true, label: 'Your profile', excludeSemantics: true, child: InkWell(customBorder: const CircleBorder(), onTap: onTap, child: circle));

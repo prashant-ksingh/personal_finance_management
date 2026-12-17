@@ -190,11 +190,18 @@ class _ProfilePageState extends State<ProfilePage> {
           Line(lead: const Icon(Icons.shield_outlined), title: 'Locked on the server', sub: 'The server keeps only sealed records; it cannot read them', divider: false),
         ]),
         _group('Appearance', [
-          for (final (v, l, i) in [('system', 'Same as the phone', Icons.brightness_auto), ('light', 'Light', Icons.light_mode_outlined), ('dark', 'Dark (black)', Icons.dark_mode_outlined)])
+          for (final (v, l, i) in [('system', 'Same as the phone', Icons.brightness_auto), ('peach', 'Peach', Icons.wb_sunny_outlined), ('light', 'Light', Icons.light_mode_outlined), ('plum', 'Plum', Icons.nights_stay_outlined), ('dark', 'Black', Icons.dark_mode_outlined)])
             Line(
               lead: Icon(i),
               title: l,
-              onTap: () => s.save(prof.update(s.clock(), theme: v)),
+              sub: v == 'system' ? 'Peach by day, Plum when the phone is dark' : null,
+              onTap: prof.theme == v
+                  ? null
+                  : () async {
+                      final before = prof.theme;
+                      await s.save(prof.update(s.clock(), theme: v));
+                      if (context.mounted) toast(context, 'Look: $l.', undo: () => s.save(s.profile.update(s.clock(), theme: before)));
+                    },
               trailing: prof.theme == v ? Icon(Icons.check, color: p.blue) : null,
               divider: v != 'dark',
               semantic: prof.theme == v ? '$l, chosen' : l,

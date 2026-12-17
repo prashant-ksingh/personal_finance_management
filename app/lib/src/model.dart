@@ -602,6 +602,10 @@ const profileId = '70f11e00-0000-4000-8000-000000000001';
 /// Before 2026-12-17 the profile was saved as "profile": still read, never sent (the server refuses it).
 const legacyProfileId = 'profile';
 
+/// The looks, the same list as the website: the phone's own setting is the default (Peach by day,
+/// Plum at night). 'dark' is shown as Black.
+const themes = ['system', 'peach', 'light', 'plum', 'dark'];
+
 class Profile extends Rec {
   Profile(super.m);
   String get name => m['name'] as String;
@@ -609,14 +613,14 @@ class Profile extends Rec {
   bool get hideNames => m['hideNames'] as bool;
 
   static bool valid(Json v) =>
-      (v['id'] == profileId || v['id'] == legacyProfileId) && _str(v['name'], 40) && const ['system', 'light', 'dark'].contains(v['theme']) && v['hideNames'] is bool;
+      (v['id'] == profileId || v['id'] == legacyProfileId) && _str(v['name'], 40) && themes.contains(v['theme']) && v['hideNames'] is bool;
 
   static final empty = Profile({'type': 'profile', 'id': profileId, 'version': 0, 'created': '', 'name': '', 'theme': 'system', 'hideNames': true});
 
   Profile update(DateTime now, {String? name, String? theme, bool? hideNames}) {
     final n = name?.trim();
     if (n != null && n.length > 40) throw ArgumentError('Keep the name under 40 characters.');
-    if (theme != null && !const ['system', 'light', 'dark'].contains(theme)) throw ArgumentError('Choose light, dark or the device setting.');
+    if (theme != null && !themes.contains(theme)) throw ArgumentError('Choose a look: the phone setting, Peach, Light, Plum or Black.');
     return Profile(bump(now, {'id': profileId, 'name': ?n, 'theme': ?theme, 'hideNames': ?hideNames}));
   }
 }

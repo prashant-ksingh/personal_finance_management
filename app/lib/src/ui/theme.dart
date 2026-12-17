@@ -31,10 +31,14 @@ class Pal extends ThemeExtension<Pal> {
     required this.redSoft,
     required this.green,
     required this.greenSoft,
+    required this.hero,
     required this.dark,
   });
 
   final Color bg, surface, soft, text, muted, line, blue, blueSoft, blueInk, ink, gold, goldSoft, red, redSoft, green, greenSoft;
+
+  /// The two colours of the "Next up" card, dark enough for white words.
+  final List<Color> hero;
   final bool dark;
 
   static const light = Pal(
@@ -54,6 +58,7 @@ class Pal extends ThemeExtension<Pal> {
     redSoft: Color(0xFFFBE9E7),
     green: Color(0xFF1E7A46),
     greenSoft: Color(0xFFE4F4EA),
+    hero: [Color(0xFF1F5FD6), Color(0xFF1747A6)],
     dark: false,
   );
 
@@ -74,6 +79,51 @@ class Pal extends ThemeExtension<Pal> {
     redSoft: Color(0xFF3A1715),
     green: Color(0xFF7FD3A0),
     greenSoft: Color(0xFF12291C),
+    hero: [Color(0xFF14284A), Color(0xFF0E1B33)],
+    dark: true,
+  );
+
+  /// Warm and light: what the phone setting shows by day. The values are the website's.
+  static const peach = Pal(
+    bg: Color(0xFFFBF2EA),
+    surface: Colors.white,
+    soft: Color(0xFFFFF7F1),
+    text: Color(0xFF2A1E16),
+    muted: Color(0xFF6B5B4F),
+    line: Color(0xFFEFDCCD),
+    blue: Color(0xFFB04A24),
+    blueSoft: Color(0xFFFDE6D9),
+    blueInk: Color(0xFF8F3A1B),
+    ink: Color(0xFF24170F),
+    gold: Color(0xFF7F5F16),
+    goldSoft: Color(0xFFFBF1DC),
+    red: Color(0xFFA8281F),
+    redSoft: Color(0xFFFBE4E1),
+    green: Color(0xFF2F6B40),
+    greenSoft: Color(0xFFE2EFE4),
+    hero: [Color(0xFFB04A24), Color(0xFF8F3A1B)],
+    dark: false,
+  );
+
+  /// Warm and dark: what the phone setting shows at night.
+  static const plum = Pal(
+    bg: Color(0xFF170F1B),
+    surface: Color(0xFF241828),
+    soft: Color(0xFF2F2134),
+    text: Color(0xFFF5ECF2),
+    muted: Color(0xFFC4B0BF),
+    line: Color(0xFF43304A),
+    blue: Color(0xFFFFB08C),
+    blueSoft: Color(0xFF43263A),
+    blueInk: Color(0xFFFFC4A8),
+    ink: Color(0xFF0E0811),
+    gold: Color(0xFFE0BD68),
+    goldSoft: Color(0xFF33281A),
+    red: Color(0xFFFFB9B3),
+    redSoft: Color(0xFF47201F),
+    green: Color(0xFF9FDCB2),
+    greenSoft: Color(0xFF1F3326),
+    hero: [Color(0xFF5A2E4A), Color(0xFF3A1F38)],
     dark: true,
   );
 
@@ -89,8 +139,15 @@ class Pal extends ThemeExtension<Pal> {
   Pal lerp(Pal? other, double t) => t < 0.5 || other == null ? this : other;
 }
 
-ThemeData prfcTheme([Brightness brightness = Brightness.light]) {
-  final p = brightness == Brightness.dark ? Pal.black : Pal.light;
+/// The palettes to use by day and at night, and which of them to show, for a look in the profile.
+({Pal day, Pal night, ThemeMode mode}) lookOf(String theme) => (
+      day: theme == 'light' ? Pal.light : Pal.peach,
+      night: theme == 'dark' ? Pal.black : Pal.plum,
+      mode: switch (theme) { 'peach' || 'light' => ThemeMode.light, 'plum' || 'dark' => ThemeMode.dark, _ => ThemeMode.system },
+    );
+
+ThemeData prfcTheme([Pal p = Pal.peach]) {
+  final brightness = p.dark ? Brightness.dark : Brightness.light;
   final scheme = ColorScheme.fromSeed(
     seedColor: p.blue,
     brightness: brightness,

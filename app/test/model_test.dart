@@ -179,4 +179,13 @@ void main() {
     expect(currentProfile([old, next]).theme, 'light');
     expect(Profile.empty.m['id'], profileId);
   });
+
+  test('looks: the same five as the website; an unknown one is refused', () {
+    expect(themes, ['system', 'peach', 'light', 'plum', 'dark']);
+    for (final t in themes) {
+      expect(Profile.valid(Profile.empty.update(DateTime.utc(2026, 12, 17), theme: t).m), isTrue, reason: t);
+    }
+    expect(() => Profile.empty.update(DateTime.utc(2026, 12, 17), theme: 'glass'), throwsArgumentError);
+    expect(Profile.valid({...Profile.empty.m, 'theme': 'glass'}), isFalse);
+  });
 }

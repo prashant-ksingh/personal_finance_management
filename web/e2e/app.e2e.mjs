@@ -1110,7 +1110,25 @@ test('dashboard: left menu folds, drawer on tablet, needs-you opens its screen, 
   await p.getByRole('button', { name: 'Save name' }).click();
   await p.getByText('Name saved.').waitFor();
   assert.equal(await p.getByRole('button', { name: 'Your profile', exact: true }).textContent(), 'PK');
-  await p.getByLabel('Theme').selectOption('dark');
+  // Looks (owner 2026-12-17): the device setting is the default — Peach on a light device.
+  await p.waitForFunction(() => document.documentElement.dataset.theme === 'peach' && document.documentElement.dataset.mode === 'light');
+  await p.getByRole('button', { name: 'Change look' }).click();
+  const look = p.getByRole('dialog', { name: 'Look' });
+  await look.waitFor();
+  await look.getByLabel(/^Plum/).check();
+  await p.waitForFunction(() => document.documentElement.dataset.theme === 'plum' && document.documentElement.dataset.mode === 'dark');
+  for (const [name, [width, height]] of Object.entries(VIEWPORTS)) {
+    await p.setViewportSize({ width, height });
+    assert.deepEqual(await check(`${name} look dialog`, p), []);
+    await p.screenshot({ path: `${SHOTS}/${name}-look-plum.png` });
+  }
+  await p.setViewportSize({ width: 1440, height: 900 });
+  await look.getByRole('button', { name: 'Cancel' }).click();
+  await p.waitForFunction(() => document.documentElement.dataset.theme === 'peach');
+  await p.getByRole('button', { name: 'Change look' }).click();
+  await look.getByLabel(/^Black/).check();
+  await look.getByRole('button', { name: 'Save' }).click();
+  await p.getByText('Look saved.').waitFor();
   await p.waitForFunction(() => document.documentElement.dataset.theme === 'dark');
   for (const [name, [width, height]] of Object.entries(VIEWPORTS)) {
     await p.setViewportSize({ width, height });

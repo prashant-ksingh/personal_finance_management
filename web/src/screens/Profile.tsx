@@ -4,6 +4,8 @@ import { initials, type Profile as ProfileRecord, type Theme } from '../profile'
 import { LOCK_CHOICES, lockChoiceLabel, type LockChoice } from '../lock'
 import { SecurityCard, type SecurityAction } from './Security'
 import type { SyncStatus } from './Connect'
+import { LOOK_LABEL } from '../looks'
+import { LookDialog } from './Look'
 
 interface Props {
   profile: ProfileRecord
@@ -17,6 +19,8 @@ interface Props {
   /** Minutes without use before this device locks the board; null = never. */
   lockAfter: LockChoice
   onLockAfter: (m: LockChoice) => void
+  /** Shows a look before it is saved; null takes the preview away. */
+  onPreviewTheme?: (t: Theme | null) => void
   /** Whether this browser made the recovery backup (option C). */
   backupMade?: boolean
   onBackup?: (code: string) => Promise<void>
@@ -24,7 +28,6 @@ interface Props {
   onPair?: () => Promise<{ code: string; seconds: number; qr?: string }>
 }
 
-const THEME_LABEL: Record<Theme, string> = { system: 'Follow the device', light: 'Light', dark: 'Dark' }
 
 function Row({ icon, title, sub, children }: { icon: string; title: ReactNode; sub?: ReactNode; children?: ReactNode }) {
   return (
@@ -37,11 +40,12 @@ function Row({ icon, title, sub, children }: { icon: string; title: ReactNode; s
 }
 
 /** The owner's profile, laid out like other apps: a header with photo and name, then grouped settings. */
-export function Profile({ profile, since, stats, sync, onSave, onSecurity, onLock, lockAfter, onLockAfter, backupMade = false, onBackup, onPair }: Props) {
+export function Profile({ profile, since, stats, sync, onSave, onSecurity, onLock, lockAfter, onLockAfter, onPreviewTheme = () => {}, backupMade = false, onBackup, onPair }: Props) {
   const [code, setCode] = useState('')
   const [pairing, setPairing] = useState<{ code: string; seconds: number; qr?: string } | null>(null)
   const [qrImg, setQrImg] = useState('')
   const [name, setName] = useState(profile.name)
+  const [lookOpen, setLookOpen] = useState(false)
   const [notice, setNotice] = useState('')
   const [error, setError] = useState('')
   const nameRef = useRef<HTMLInputElement>(null)
@@ -172,11 +176,16 @@ export function Profile({ profile, since, stats, sync, onSave, onSecurity, onLoc
             <ul className="slist">
               <li className="srow">
                 <span className="sic" aria-hidden="true">🎨</span>
-                <label className="stx">Theme
-                  <select value={profile.theme} onChange={(e) => void save({ theme: e.target.value as Theme }, 'Theme changed.')}>
-                    {(Object.keys(THEME_LABEL) as Theme[]).map((t) => <option key={t} value={t}>{THEME_LABEL[t]}</option>)}
-                  </select>
-                </label>
+                <span className="stx">Look<span className="muted look-now">{LOOK_LABEL[profile.theme].name}</span></span>
+                <button type="button" className="ghost" onClick={() => setLookOpen(true)}>Change look</button>
+                <LookDialog
+                  key={lookOpen ? 'open' : 'shut'}
+                  open={lookOpen}
+                  current={profile.theme}
+                  onPreview={onPreviewTheme}
+                  onSave={(t) => save({ theme: t }, 'Look saved.')}
+                  onClose={() => setLookOpen(false)}
+                />
               </li>
             </ul>
           </div>

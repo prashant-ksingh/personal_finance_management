@@ -4,7 +4,8 @@
 export const PROFILE_ID = '70f11e00-0000-4000-8000-000000000001'
 /** Before 2026-12-17 the profile was saved as "profile": still read, never sent (the server refuses it). */
 export const LEGACY_PROFILE_ID = 'profile'
-export const THEMES = ['system', 'light', 'dark'] as const
+/** The looks (owner 2026-12-17): the device setting is the default — Peach by day, Plum at night. 'dark' is Black. */
+export const THEMES = ['system', 'peach', 'light', 'plum', 'dark'] as const
 export type Theme = (typeof THEMES)[number]
 const MAX_NAME = 40
 
@@ -30,8 +31,14 @@ export function updateProfile(p: Profile, patch: Partial<Pick<Profile, 'name' | 
   const next: Profile = { ...p, ...patch, id: PROFILE_ID, version: p.version + 1, created: now.toISOString() }
   next.name = next.name.trim()
   if (next.name.length > MAX_NAME) throw new Error(`Keep the name under ${MAX_NAME} characters.`)
-  if (!THEMES.includes(next.theme)) throw new Error('Choose light, dark or the device setting.')
+  if (!THEMES.includes(next.theme)) throw new Error('Choose a look: the device setting, Peach, Light, Plum or Black.')
   return next
+}
+
+/** The palette a look shows, and whether it is a dark one. The device setting follows light or dark on the device. */
+export function lookOf(theme: Theme, deviceDark: boolean): { palette: Exclude<Theme, 'system'>; dark: boolean } {
+  if (theme === 'system') return deviceDark ? { palette: 'plum', dark: true } : { palette: 'peach', dark: false }
+  return { palette: theme, dark: theme === 'plum' || theme === 'dark' }
 }
 
 export function initials(name: string): string {

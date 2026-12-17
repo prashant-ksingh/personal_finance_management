@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import { decodeAny } from './decisions'
-import { currentProfile, initials, LEGACY_PROFILE_ID, PROFILE_ID, updateProfile, type Profile } from './profile'
+import { currentProfile, initials, LEGACY_PROFILE_ID, lookOf, PROFILE_ID, THEMES, updateProfile, type Profile } from './profile'
 
 const T = new Date('2026-12-15T07:00:00')
 const enc = (v: unknown) => new TextEncoder().encode(JSON.stringify(v))
@@ -18,7 +18,7 @@ describe('profile', () => {
     expect(currentProfile([b, a]).version).toBe(2)
   })
 
-  test('a name is at most 40 characters and a theme is one of three', () => {
+  test('a name is at most 40 characters and a theme is one of the five looks', () => {
     expect(() => updateProfile(currentProfile([]), { name: 'x'.repeat(41) }, T)).toThrow('Keep the name under 40 characters.')
     expect(() => updateProfile(currentProfile([]), { theme: 'blue' as never }, T)).toThrow()
   })
@@ -51,5 +51,22 @@ describe('profile', () => {
     const next = updateProfile(currentProfile([read]), { theme: 'light' }, T)
     expect(next).toMatchObject({ id: PROFILE_ID, version: 4, name: 'Prashant', theme: 'light' })
     expect(currentProfile([read, next])).toBe(next)
+  })
+
+  test('five looks; the device setting stays the default (owner 2026-12-17)', () => {
+    expect(THEMES).toEqual(['system', 'peach', 'light', 'plum', 'dark'])
+    expect(currentProfile([]).theme).toBe('system')
+    for (const t of THEMES) expect(updateProfile(currentProfile([]), { theme: t }, T).theme).toBe(t)
+    const plum = updateProfile(currentProfile([]), { theme: 'plum' }, T)
+    expect(decodeAny(enc(plum), PROFILE_ID, 1)).toMatchObject({ theme: 'plum' })
+  })
+
+  test('the device setting means Peach by day and Plum at night; a chosen look ignores the device', () => {
+    expect(lookOf('system', false)).toEqual({ palette: 'peach', dark: false })
+    expect(lookOf('system', true)).toEqual({ palette: 'plum', dark: true })
+    expect(lookOf('peach', true)).toEqual({ palette: 'peach', dark: false })
+    expect(lookOf('light', true)).toEqual({ palette: 'light', dark: false })
+    expect(lookOf('plum', false)).toEqual({ palette: 'plum', dark: true })
+    expect(lookOf('dark', false)).toEqual({ palette: 'dark', dark: true })
   })
 })

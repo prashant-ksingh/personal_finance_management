@@ -143,7 +143,7 @@ class _NextUp extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(radius),
-        gradient: LinearGradient(colors: p.dark ? [const Color(0xFF14284A), const Color(0xFF0E1B33)] : [const Color(0xFF1F5FD6), const Color(0xFF1747A6)]),
+        gradient: LinearGradient(colors: p.hero),
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         const Text('NEXT UP', style: TextStyle(color: Colors.white70, fontSize: 14, fontWeight: FontWeight.w800, letterSpacing: 1)),
@@ -221,7 +221,7 @@ class TaskTick extends StatelessWidget {
                     borderRadius: BorderRadius.circular(8),
                     border: Border.all(color: done ? p.green : p.muted, width: 2),
                   ),
-                  child: done ? const Icon(Icons.check, size: 20, color: Colors.white) : null,
+                  child: done ? Icon(Icons.check, size: 20, color: p.onBlue) : null,
                 ),
               ),
             ),
