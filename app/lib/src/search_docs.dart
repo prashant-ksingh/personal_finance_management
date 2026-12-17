@@ -6,6 +6,7 @@ import 'board.dart';
 import 'inbox.dart';
 import 'life.dart';
 import 'model.dart';
+import 'pending.dart';
 import 'search.dart';
 import 'tasks.dart';
 import 'usage.dart';
@@ -32,7 +33,7 @@ class BoardDoc extends Doc {
 }
 
 /// The tabs in words, as on the website.
-const tabLabel = {'home': 'Today', 'tasks': 'Tasks', 'inbox': 'Inbox', 'reviews': 'Reviews', 'money': 'Finance', 'projects': 'Projects', 'people': 'People', 'health': 'Health', 'decisions': 'Decisions', 'bylaws': 'Bylaws'};
+const tabLabel = {'home': 'Today', 'tasks': 'Tasks', 'inbox': 'Inbox', 'reviews': 'Reviews', 'money': 'Finance', 'pending': 'Pending', 'projects': 'Projects', 'people': 'People', 'health': 'Health', 'decisions': 'Decisions', 'bylaws': 'Bylaws'};
 
 const _decisionStatus = {'cooling': 'Cooling', 'binding': 'Binding', 'withdrawn': 'Withdrawn', 'overturned': 'Overturned', 'completed': 'Completed', 'expired': 'Expired'};
 const _reviewStatus = {'scheduled': 'Scheduled', 'open': 'Open', 'done': 'Done', 'absent': 'Absent'};
@@ -134,6 +135,18 @@ List<BoardDoc> searchDocs(Iterable<Entry> entries, Iterable<Limit> limits, Itera
       ..._say('Against the decision', decided[c.m['againstDecision']]),
       ..._say('Reason', c.reason),
     ], card: c.personId);
+  }
+  for (final p in of<Pending>()) {
+    put(p.id, p.created, 'pending', p.kindWords, p.title, p.day, [
+      ..._say('Person', names[p.personId]),
+      ..._show('Due', p.due == null ? null : _dayWords(p.due!)),
+      ..._say('Reason', p.why),
+      ..._say('Paid by', methodLabel[p.method]),
+      ..._say('Decision', decided[p.decisionId]),
+      ..._say('Notes', p.notes),
+      ..._say('Status', p.status == 'open' ? 'Open' : (p.status == 'done' ? 'Settled' : 'Dropped')),
+      ..._say('Area', areaLabel[p.area]),
+    ], amount: p.amount);
   }
   for (final d in decisions) {
     put(d.id, d.created, 'decisions', 'Decision', d.title, _dayOf(d.startedAt), [

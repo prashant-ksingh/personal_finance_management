@@ -5,12 +5,15 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../app_state.dart';
+import '../board.dart';
 import '../model.dart';
+import '../pending.dart';
 import '../tasks.dart';
 import 'add.dart';
 import 'common.dart';
 import 'inbox.dart';
 import 'more.dart';
+import 'pending.dart';
 import 'money.dart';
 import 'people.dart';
 import 'profile.dart';
@@ -306,6 +309,7 @@ class AppDrawer extends StatelessWidget {
     final p = Pal.of(context);
     final open = board(state.latest).entries.where((e) => e.key == 'todo' || e.key == 'progress' || e.key == 'backlog').fold<int>(0, (n, e) => n + e.value.length);
     final waiting = state.inbox.where((x) => x.item.status == 'new').length;
+    final latePending = openPending(state.pending).where((x) => x.lateOn(localDay(state.clock()))).length;
     Widget item(IconData icon, String label, VoidCallback onTap, {String? badge}) => Semantics(
           button: true,
           child: InkWell(
@@ -370,6 +374,7 @@ class AppDrawer extends StatelessWidget {
           item(Icons.timeline, 'Projects', () => openPage(context, state, (s) => ProjectsPage(state: s))),
           group('Life'),
           item(Icons.currency_rupee, 'Finance', () => go(AppTab.money)),
+          item(Icons.hourglass_empty, 'Pending', () => openPage(context, state, (s) => PendingPage(state: s)), badge: latePending == 0 ? null : '$latePending'),
           item(Icons.person_outline, 'People', () => go(AppTab.people)),
           item(Icons.favorite_border, 'Health', () => openPage(context, state, (s) => HealthPage(state: s))),
           group('Board'),

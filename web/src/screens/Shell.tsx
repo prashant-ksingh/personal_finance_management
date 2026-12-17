@@ -4,11 +4,11 @@ import { initials } from '../profile'
 import { LABEL } from '../view-labels'
 import { Glass } from './Search'
 
-export const VIEWS = ['home', 'tasks', 'inbox', 'reviews', 'money', 'projects', 'people', 'health', 'decisions', 'bylaws', 'reports'] as const
+export const VIEWS = ['home', 'tasks', 'inbox', 'reviews', 'money', 'pending', 'projects', 'people', 'health', 'decisions', 'bylaws', 'reports'] as const
 export type Section = (typeof VIEWS)[number]
 /** The sections, plus the profile page (opened from the avatar, not a tab). */
 export type View = Section | 'profile'
-const ICON: Record<Section, string> = { home: '⌂', tasks: '☑', inbox: '✉', reviews: '◷', money: '₹', projects: '▤', people: '☺', health: '♥', decisions: '§', bylaws: '✎', reports: '▦' }
+const ICON: Record<Section, string> = { home: '⌂', tasks: '☑', inbox: '✉', reviews: '◷', money: '₹', pending: '⧗', projects: '▤', people: '☺', health: '♥', decisions: '§', bylaws: '✎', reports: '▦' }
 
 /** Counts shown beside the left-menu items. */
 export interface Badges {
@@ -17,6 +17,8 @@ export interface Badges {
   decisions: number
   projects: number
   people: number
+  /** Past their day: money owed and promises. */
+  pending: number
   /** New in the Inbox. */
   inbox: number
 }
@@ -88,6 +90,7 @@ export function Shell({ view, onView, now, sync, syncNote, clashNote, onClashSee
         {item('home', ICON.home, 'Today', badges.home)}
         {item('reviews', ICON.reviews, 'Evening review', badges.reviews)}
         {item('money', ICON.money, 'Finance')}
+        {item('pending', ICON.pending, 'Pending', badges.pending)}
         {item('decisions', ICON.decisions, 'Decisions', badges.decisions)}
         <div className="s-group">Quick actions</div>
         <button className="s-item" title="Add a spend" onClick={() => { setDrawer(false); onQuick('spend') }}>

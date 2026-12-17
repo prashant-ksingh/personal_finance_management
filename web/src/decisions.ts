@@ -12,6 +12,7 @@ import { decodeContact, decodePerson, type Contact, type Person } from './people
 import { decodeProject, type Project } from './projects'
 import { decodeReview, type Review } from './reviews'
 import { decodeInbox, type InboxItem } from './inbox'
+import { decodePending, type Pending } from './pending'
 import { decodeLife, type LifeRecord } from './life'
 import { decodeUsage, type PhoneSetup, type Usage, type UsageLimit } from './usage'
 import { decodeProfile, type Profile } from './profile'
@@ -81,7 +82,7 @@ export interface Bylaw {
   status: 'in-force' | 'repealed'
 }
 
-export type BoardRecord = Entry | Decision | Point | Bylaw | Limit | Project | Person | Contact | HealthLog | HealthTarget | Review | Profile | FileMeta | FileChunk | LifeRecord | InboxItem | Usage | UsageLimit | PhoneSetup
+export type BoardRecord = Entry | Decision | Point | Bylaw | Limit | Project | Person | Contact | HealthLog | HealthTarget | Review | Profile | FileMeta | FileChunk | LifeRecord | InboxItem | Pending | Usage | UsageLimit | PhoneSetup
 
 export const MAX_TITLE = 200
 const DAY = /^\d{4}-\d{2}-\d{2}$/
@@ -338,6 +339,8 @@ export function decodeAny(bytes: Uint8Array, id: string, version: number): Board
       return decodeReview(v)
     case 'inbox':
       return decodeInbox(v)
+    case 'pending':
+      return decodePending(v)
     default:
       return decodeLife(v, version) ?? decodeUsage(v, version)
   }

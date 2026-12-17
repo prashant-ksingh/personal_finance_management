@@ -12,6 +12,7 @@ import 'board.dart';
 import 'inbox.dart';
 import 'life.dart';
 import 'model.dart';
+import 'pending.dart';
 import 'phone_health.dart';
 import 'phone_meter.dart';
 import 'rust/api/crypto.dart';
@@ -384,6 +385,7 @@ class AppState extends ChangeNotifier {
   List<Person> get people => latestOf(_of<Person>()).where((p) => p.status == 'active').toList()..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
   /// Every kept version of one person, for the rating's history.
   List<Person> personVersions(String id) => _of<Person>().where((p) => p.id == id).toList();
+  List<Pending> get pending => _of<Pending>().toList();
   List<Contact> get contacts => _of<Contact>().toList();
   List<Decision> get decisions => latestOf(_of<Decision>());
   List<Point> get points => _of<Point>().toList();

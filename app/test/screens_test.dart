@@ -556,6 +556,37 @@ void main() {
     expect(tester.widgetList<ChoiceChip>(find.descendant(of: find.byType(BottomSheet), matching: find.widgetWithText(ChoiceChip, 'Professional'))).every((c) => c.selected), isTrue);
   });
 
+  testWidgets('pending: add money owed, record a part payment that also goes into Finance', (tester) async {
+    await phoneSize(tester);
+    final s = await board(tester);
+    await openMenu(tester, 'Pending');
+    await tapIt(tester, find.byType(FloatingActionButton).last);
+    await tester.enterText(find.widgetWithText(TextField, 'In short'), 'Rent help');
+    await tester.enterText(find.widgetWithText(TextField, 'Amount (₹)'), '15000');
+    await settle(tester);
+    final ravi = find.widgetWithText(ChoiceChip, 'Ravi').last;
+    await tester.ensureVisible(ravi);
+    await tapIt(tester, ravi);
+    await check(tester, '37-pending-form');
+    final save = find.widgetWithText(FilledButton, 'Save').last;
+    await tester.ensureVisible(save);
+    await tapIt(tester, save);
+    expect(s.pending.single.personId, 'p-ravi');
+    await tapIt(tester, find.widgetWithText(ChoiceChip, 'Owed to me 1'));
+    await check(tester, '38-pending');
+    await tapIt(tester, find.text('Rent help'));
+    await check(tester, '39-pending-detail');
+    final pay = find.text('Record a payment');
+    await tester.ensureVisible(pay);
+    await tapIt(tester, pay);
+    await tester.enterText(find.widgetWithText(TextField, 'Amount (₹)').last, '5000');
+    await settle(tester);
+    await tapIt(tester, find.text('Save payment'));
+    expect(s.pending.reduce((a, b) => a.version > b.version ? a : b).left, 1000000);
+    final got = s.latest.singleWhere((e) => e.text == 'Rent help');
+    expect((got.kind, got.amount, got.personId), ('received', 500000, 'p-ravi'));
+  });
+
   testWidgets('projects: status tabs, Blocked asks why, and a project opens its own work', (tester) async {
     await phoneSize(tester);
     final s = await board(tester);

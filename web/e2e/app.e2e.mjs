@@ -589,6 +589,61 @@ test('finance: a spend opens its details, the reason and how it was paid are kep
   assert.deepEqual(problems, []);
 });
 
+test('pending: money owed with proof, a part payment reaches Finance, at all three sizes', async () => {
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const p = await freshBoard(ctx);
+  const nav = p.getByRole('navigation', { name: 'Sections' });
+  await nav.getByRole('button', { name: 'Pending' }).click();
+  await p.getByRole('button', { name: 'Add to pending' }).click();
+  const form = p.getByRole('form', { name: 'New pending item' });
+  await form.getByLabel('In short').fill('Deposit for the shop');
+  await form.getByLabel('Amount (₹)').fill('15000');
+  await form.getByLabel('Whose turn?').selectOption('mine');
+  await form.getByLabel('Due (optional)').fill('2026-01-05');
+  await form.getByLabel('Reason').fill('Agreed on the phone');
+  for (const [name, [width, height]] of Object.entries(VIEWPORTS)) {
+    await p.setViewportSize({ width, height });
+    assert.deepEqual(await check(`${name} pending form`, p), []);
+    await p.screenshot({ path: `${SHOTS}/${name}-pending-form.png`, fullPage: true });
+  }
+  await form.getByRole('button', { name: 'Save' }).click();
+  const row = p.getByRole('button', { name: 'Open Deposit for the shop' });
+  await row.click();
+  const d = p.getByRole('dialog', { name: 'Deposit for the shop' });
+  await d.getByRole('button', { name: 'Add proof' }).click();
+  const up = p.getByRole('dialog', { name: /bills/i });
+  await up.getByText('kept as proof').waitFor();
+  await up.getByLabel('Choose bills').setInputFiles([{ name: 'upi-deposit.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4 proof') }]);
+  await up.getByText('All bills saved').waitFor();
+  await p.keyboard.press('Escape');
+  await up.waitFor({ state: 'hidden' });
+  for (const [name, [width, height]] of Object.entries(VIEWPORTS)) {
+    await p.setViewportSize({ width, height });
+    assert.deepEqual(await check(`${name} pending`, p), []);
+    await p.screenshot({ path: `${SHOTS}/${name}-pending.png`, fullPage: true });
+    await row.click();
+    await d.getByRole('button', { name: 'Open upi-deposit.pdf' }).waitFor();
+    assert.ok(await onTop(d.getByRole('button', { name: 'Record a payment' })), `${name}: Record a payment is covered`);
+    assert.deepEqual(await check(`${name} pending detail`, p), []);
+    await p.screenshot({ path: `${SHOTS}/${name}-pending-detail.png` });
+    await d.getByRole('button', { name: 'Record a payment' }).click();
+    await d.getByLabel('Amount (₹)').fill('5000');
+    assert.deepEqual(await check(`${name} pending payment`, p), []);
+    await d.getByRole('button', { name: 'Save payment' }).click();
+    if (name === Object.keys(VIEWPORTS).at(-1)) await d.getByText('Settled').waitFor();
+    else await d.getByRole('button', { name: 'Record a payment' }).waitFor();
+    await d.getByRole('button', { name: 'Back' }).click();
+    await d.waitFor({ state: 'hidden' });
+  }
+  await p.getByRole('button', { name: 'Settled 1' }).click();
+  await row.waitFor();
+  await nav.getByRole('button', { name: 'Finance' }).click();
+  assert.equal(await p.getByRole('button', { name: 'Open Deposit for the shop' }).count(), 3, 'each part is one spend');
+  assert.equal(await p.getByRole('button', { name: 'Open upi-deposit.pdf' }).count(), 0, 'proof is not a Finance bill');
+  await ctx.close();
+  assert.deepEqual(problems, []);
+});
+
 test('projects: behind is named, an update that stays behind needs a reason', async () => {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   await ctx.clock.install({ time: new Date('2026-12-15T10:00:00') });

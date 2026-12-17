@@ -10,6 +10,7 @@ import { IDEA_LABEL, INBOX_STATUS_LABEL, inboxList, type InboxItem } from './inb
 import { usageDays, type Usage } from './usage'
 import { groceryList, HABIT_MODE_LABEL, MEAL_LABEL, MEALS, measure, planFor, type Grocery, type Habit, type HabitTick, type Meal, type MealPlan } from './life'
 import { HOW_LABEL, type Contact, type Person } from './people'
+import { kindOf, type Pending } from './pending'
 import type { Project } from './projects'
 import { CATEGORY_LABEL, METHOD_LABEL, latestVersions, localDay, type Area, type Entry } from './records'
 import { PERIOD_LABEL, periodBounds, type Review } from './reviews'
@@ -100,6 +101,12 @@ export function buildTables(records: BoardRecord[], o: ExportOptions, now: Date)
       ...of<Limit>(records, 'limit').filter((l) => inRange(l.created.slice(0, 10))).map((l) => [l.created.slice(0, 10), `${CATEGORY_LABEL[l.category]} limit`, rupees(l.amount)]),
     ].sort((a, b) => a[0].localeCompare(b[0])))
   }
+
+  if (want('money'))
+    add('pending', 'Pending', ['Given or promised on', 'Kind', 'What', 'Person', 'Amount (₹)', 'Paid (₹)', 'Due', 'Status', 'Reason', 'Notes'],
+      latest(of<Pending>(records, 'pending')).filter((p) => inRange(p.day) && inCols(p.area)).sort(byDay).map((p) => [
+        p.day, kindOf(p), p.title, nameOf(p.personId), p.amount === undefined ? '' : rupees(p.amount), p.paid ? rupees(p.paid) : '', p.due ?? '', p.status === 'open' ? 'Open' : p.status === 'done' ? 'Settled' : 'Dropped', p.why ?? '', p.notes ?? '',
+      ]))
 
   if (want('projects'))
     add('projects', 'Projects', ['Name', 'Column', 'Start', 'Due', 'Progress (%)', 'Status', 'Why behind', 'Blocked by'],

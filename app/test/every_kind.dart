@@ -4,6 +4,7 @@ import 'package:prfc_app/src/board.dart';
 import 'package:prfc_app/src/inbox.dart';
 import 'package:prfc_app/src/life.dart';
 import 'package:prfc_app/src/model.dart';
+import 'package:prfc_app/src/pending.dart';
 import 'package:prfc_app/src/tasks.dart';
 import 'package:prfc_app/src/usage.dart';
 
@@ -22,7 +23,11 @@ List<Object> oneOfEveryKind(DateTime now, String Function() id) {
   final eggs = Grocery.fresh('Eggs', '12', now, id());
   final reel = InboxItem.fresh(title: 'Balcony reel', url: 'https://www.instagram.com/reel/DAbc123/', note: 'Before March', idea: 'plan', tags: ['garden'], area: 'personal', now: now, id: id());
   final chai = newEntry(area: 'personal', kind: 'spend', text: 'Chai', now: now, id: id(), amount: 2000, category: 'food', necessary: false);
+  final loan = Pending.fresh(area: 'personal', side: 'mine', title: 'Gift share', amount: 200000, personId: person.id, day: '2026-12-10', due: '2026-12-21', why: 'She paid my share', method: 'cash', decisionId: settled.id, notes: 'Before Sunday', now: now, id: id());
   return [
+    loan,
+    loan.paidBack(50000, now),
+    Pending.fresh(area: 'both', side: 'theirs', title: 'Signed copy', day: '2026-12-16', now: now, id: id()),
     newEntry(area: 'both', kind: 'note', text: 'A thought', now: now, id: id()),
     task,
     updateTask(task, now, status: 'progress'),

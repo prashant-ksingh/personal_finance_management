@@ -4,6 +4,7 @@ import { lockMinutes, watchForLock, type LockChoice } from './lock'
 import { inviteUrl, PLACE, ROOT, startStore } from './place'
 import { inForce, latest, type BoardRecord, type Bylaw, type Decision, type Point } from './decisions'
 import type { Limit } from './finance'
+import { isLate, openPending, type Pending as PendingItem } from './pending'
 import { projectOpen, type Project } from './projects'
 import type { Contact, Person } from './people'
 import { currentLogs, type HealthLog, type HealthTarget } from './health'
@@ -19,6 +20,7 @@ import { Bylaws } from './screens/Bylaws'
 import { Decisions } from './screens/Decisions'
 import { Home } from './screens/Home'
 import { Money } from './screens/Money'
+import { Pending } from './screens/Pending'
 import { Projects } from './screens/Projects'
 import { People } from './screens/People'
 import { Health } from './screens/Health'
@@ -72,7 +74,7 @@ export default function App() {
   const [view, setView] = useState<View>('home')
   /** Bumped by the "Add a spend" quick action: Today opens the input box as a spend. */
   const [quickSpend, setQuickSpend] = useState(0)
-  const [upload, setUpload] = useState<{ mode: Exclude<FileKind, 'photo'>; spendId?: string } | null>(null)
+  const [upload, setUpload] = useState<{ mode: Exclude<FileKind, 'photo'>; spendId?: string; pendingId?: string } | null>(null)
   const [viewing, setViewing] = useState<FileMeta | null>(null)
   const [asking, setAsking] = useState(false)
   /** The search over everything: closed (null), or open with these words already typed. */
@@ -467,6 +469,7 @@ export default function App() {
         healthTargets: records.filter(isType<HealthTarget>('healthTarget')),
       }
       const inbox = records.filter(isType<InboxItem>('inbox'))
+      const pending = records.filter(isType<PendingItem>('pending'))
       const needs = needsYou(board, now)
       const count = (v: View) => needs.filter((n) => n.view === v).length
       const due = eveningDue(reviews, now)
@@ -499,7 +502,7 @@ export default function App() {
           onConnect={connect}
           onLock={lock}
           name={profile.name}
-          badges={{ home: needs.length, reviews: due ? 'Due' : '', decisions: count('decisions'), projects: count('projects'), people: count('people'), inbox: inboxList(inbox, 'new').length }}
+          badges={{ home: needs.length, reviews: due ? 'Due' : '', decisions: count('decisions'), projects: count('projects'), people: count('people'), pending: openPending(pending).filter((p) => isLate(p, now)).length, inbox: inboxList(inbox, 'new').length }}
           onQuick={(a) => {
             if (a === 'bills') return setUpload({ mode: 'bill' })
             if (a === 'ask') return setAsking(true)
@@ -560,7 +563,8 @@ export default function App() {
               onGo={setView}
             />
           )}
-          {view === 'money' && <Money people={latest(records.filter(isType<Person>('person')))} entries={records.filter(isEntry)} limits={records.filter(isType<Limit>('limit'))} now={now} onSave={save} bills={bills} statements={statements} onUpload={(mode, spendId) => setUpload({ mode, spendId })} onShow={setViewing} load={loadFile} />}
+          {view === 'money' && <Money people={latest(records.filter(isType<Person>('person')))} entries={records.filter(isEntry)} limits={records.filter(isType<Limit>('limit'))} now={now} onSave={save} bills={bills.filter((b) => !b.pendingId)} statements={statements} onUpload={(mode, spendId) => setUpload({ mode, spendId })} onShow={setViewing} load={loadFile} />}
+          {view === 'pending' && <Pending items={pending} entries={records.filter(isEntry)} people={latestPeople(records)} decisions={records.filter(isType<Decision>('decision'))} files={bills} find={find} now={now} onSave={save} onTasks={() => goTo('tasks')} onShow={setViewing} onAddProof={(id) => setUpload({ mode: 'bill', pendingId: id })} />}
           {view === 'tasks' && <Tasks entries={records.filter(isEntry)} projects={latest(records.filter(isType<Project>('project')))} find={find} now={now} onSave={save} onAdd={add} />}
           {view === 'projects' && <Projects inbox={inbox} projects={records.filter(isType<Project>('project'))} entries={records.filter(isEntry)} find={find} now={now} onSave={save} onAdd={add} />}
           {view === 'people' && <People people={records.filter(isType<Person>('person'))} entries={records.filter(isEntry)} contacts={records.filter(isType<Contact>('contact'))} decisions={records.filter(isType<Decision>('decision'))} now={now} onSave={save} />}
@@ -588,6 +592,7 @@ export default function App() {
             files={upload?.mode === 'statement' ? statements : bills}
             spends={spendsNewestFirst}
             linkTo={upload?.spendId}
+            pendingId={upload?.pendingId}
             now={now}
             onStore={storeFile}
             onShow={setViewing}

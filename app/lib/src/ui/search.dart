@@ -12,6 +12,7 @@ import 'home.dart';
 import 'inbox.dart';
 import 'life.dart';
 import 'more.dart';
+import 'pending.dart';
 import 'people.dart';
 import 'tasks_board.dart';
 import 'theme.dart';
@@ -71,6 +72,7 @@ void openDoc(BuildContext context, AppState state, BoardDoc d) {
     'tasks' => (AppState s) => TasksBoardPage(state: s) as Widget,
     'inbox' => (AppState s) => InboxPage(state: s, show: state.inbox.where((x) => x.item.id == d.id).firstOrNull?.item.status ?? 'new') as Widget,
     'decisions' => (AppState s) => DecisionsPage(state: s) as Widget,
+    'pending' => (AppState s) => PendingPage(state: s) as Widget,
     'projects' => (AppState s) => ProjectsPage(state: s) as Widget,
     'health' => switch (d.type) {
         'Habit' => (AppState s) => HabitsPage(state: s) as Widget,

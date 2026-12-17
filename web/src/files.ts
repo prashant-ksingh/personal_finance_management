@@ -37,6 +37,8 @@ export interface FileMeta {
   day: string
   /** Bills: the spend it is for. */
   spendId?: string
+  /** Proof for something pending (money owed, a promise). */
+  pendingId?: string
   /** Statements: which account. */
   account?: string
   /** Statements read from CSV. PDF and spreadsheet statements are kept but not read yet. */
@@ -84,7 +86,7 @@ function cleanName(name: string): string {
 }
 
 export async function newFile(
-  f: { kind: FileKind; name: string; mime: string; bytes: Uint8Array; day: string; spendId?: string; account?: string; statement?: StatementSummary; thumb?: string },
+  f: { kind: FileKind; name: string; mime: string; bytes: Uint8Array; day: string; spendId?: string; pendingId?: string; account?: string; statement?: StatementSummary; thumb?: string },
   now: Date,
   makeId: () => string,
 ): Promise<{ meta: FileMeta; chunks: FileChunk[] }> {
@@ -116,6 +118,7 @@ export async function newFile(
     day: f.day,
   }
   if (f.spendId) meta.spendId = f.spendId
+  if (f.pendingId) meta.pendingId = f.pendingId
   if (f.account) meta.account = f.account.slice(0, 80)
   if (f.statement) meta.statement = f.statement
   if (f.thumb && f.thumb.length <= 60_000) meta.thumb = f.thumb
@@ -169,6 +172,7 @@ export function decodeFile(v: Record<string, unknown>): FileMeta | null {
     typeof v.sha256 === 'string' && /^[0-9a-f]{64}$/.test(v.sha256) &&
     typeof v.day === 'string' && DAY.test(v.day) &&
     (v.spendId === undefined || isStr(v.spendId, 100)) &&
+    (v.pendingId === undefined || isStr(v.pendingId, 100)) &&
     (v.account === undefined || isStr(v.account, 80)) &&
     (v.thumb === undefined || (isStr(v.thumb, 60_000) && (v.thumb as string).startsWith('data:image/'))) &&
     (s === undefined ||

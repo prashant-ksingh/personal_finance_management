@@ -3228,9 +3228,21 @@ label.check.stx > span { color: var(--text); font-size: 0.9rem; }
 .tch h3 { font-size: 1rem; margin: 0; }
 .blockedby { display: block; margin: 0.25rem 0; color: var(--danger); font-size: 0.875rem; font-weight: 600; overflow-wrap: anywhere; }
 .blockform { margin: 0.5rem 0; }
-.wlist { list-style: none; margin: 0; }
+.wlist { list-style: none; margin: 0; padding: 0; }
 .wlist li { padding: 0.5rem 0; border-top: 1px solid var(--line); }
 .wlist li:first-child { border-top: 0; }
 .wrow { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem 0.75rem; }
 .wrow .tt { flex: 1 1 12rem; min-width: 0; overflow-wrap: anywhere; }
 .wrow .strike { text-decoration: line-through; color: var(--muted); }
+
+/* Pending: money and promises both ways (2026-12-17) */
+.pendrow { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.75rem; width: 100%; min-height: 48px; padding: 0.25rem 0; border: 0; border-radius: 8px; background: none; color: var(--text); font-weight: 500; text-align: left; cursor: pointer; }
+.pendrow:hover .tt { color: var(--primary); }
+/* A long detail scrolls under its buttons, so what can be done is always in sight. */
+.dialog:has(.pendfacts) .dialog-body > .confirm-actions { position: sticky; bottom: -1.5rem; margin: 0 -1.5rem -1.5rem; padding: 0.75rem 1.5rem; background: var(--surface); border-top: 1px solid var(--line); }
+/* Twelve tabs in one row on a 14 or 15 inch laptop. */
+@media (min-width: 900px) { .tab { padding-inline: 0.9rem; } }
+.pendrow .tt { flex: 1 1 12rem; min-width: 0; overflow-wrap: anywhere; }
+.pendrow .tmeta { display: block; }
+.checkline { display: flex; align-items: center; gap: 0.5rem; min-height: 44px; }
+.checkline input { width: 20px; height: 20px; min-height: 0; flex: none; }

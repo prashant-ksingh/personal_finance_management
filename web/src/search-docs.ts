@@ -12,6 +12,7 @@ import { PERIOD_LABEL, type Review } from './reviews'
 import { AREA_LABEL, CATEGORY_LABEL, METHOD_LABEL, formatRupees, KIND_LABEL, localDay, type Entry } from './records'
 import type { Doc } from './search'
 import { PRIORITY_LABEL, STATUS_LABEL, taskStatus } from './tasks'
+import { kindOf } from './pending'
 import { PROJECT_STATUS_LABEL } from './projects'
 
 export interface Row {
@@ -126,6 +127,10 @@ export function searchDocs(records: BoardRecord[], now: Date): BoardDoc[] {
   }
   for (const f of of<Of<'file'>>('file')) {
     if (f.kind === 'photo') continue // found through its meal
+    if (f.pendingId) {
+      put(f, 'pending', 'Proof', f.name, f.day, [], { card: f.pendingId })
+      continue
+    }
     put(f, 'money', f.kind === 'bill' ? 'Bill' : 'Bank statement', f.name, f.day, [...say('Account', f.account), ...say('For the spend', f.spendId && spent.get(f.spendId))])
   }
   for (const p of people) {
@@ -211,6 +216,18 @@ export function searchDocs(records: BoardRecord[], now: Date): BoardDoc[] {
   }
   for (const l of usageLimits((kinds.get('usageLimit') ?? []) as Of<'usageLimit'>[])) {
     put(l, 'health', 'Screen-time limit', l.name, dayOf(l.created), [...show('Each day', timeWords(l.minutes)), ...say('Apps', l.apps.map((a) => a.name).join(', ') || 'The whole phone')])
+  }
+  for (const p of of<Of<'pending'>>('pending')) {
+    put(p, 'pending', kindOf(p), p.title, p.day, [
+      ...say('Person', p.personId && names.get(p.personId)),
+      ...show('Due', p.due && dayWords(p.due)),
+      ...say('Reason', p.why),
+      ...say('Paid by', p.method && METHOD_LABEL[p.method]),
+      ...say('Decision', p.decisionId && decided.get(p.decisionId)),
+      ...say('Notes', p.notes),
+      ...say('Status', p.status === 'open' ? 'Open' : p.status === 'done' ? 'Settled' : 'Dropped'),
+      ...say('Area', AREA_LABEL[p.area]),
+    ], p.amount === undefined ? {} : { amount: p.amount })
   }
   for (const i of inboxList((kinds.get('inbox') ?? []) as Of<'inbox'>[])) {
     put(i, 'inbox', 'Inbox', i.title, dayOf(i.since), [

@@ -9,6 +9,7 @@ import { changeInbox, newInbox } from './inbox'
 import { changeGrocery, changeHabit, changeMeal, changePortion, newGrocery, newHabit, newMeal, newPlan, newPortion, newTick, BASIC_PLANNER, changePlanner } from './life'
 import { newContact, newPerson, ratePerson, updatePerson } from './people'
 import { currentProfile, updateProfile } from './profile'
+import { newPending, payPending } from './pending'
 import { newProject, setProgress } from './projects'
 import { editMoney, newEntry } from './records'
 import { newReview, start } from './reviews'
@@ -33,7 +34,11 @@ export async function oneOfEveryKind(now: Date, id: () => string = () => crypto.
   const reel = newInbox({ title: 'Balcony garden reel', url: 'https://www.instagram.com/reel/DAbc123/', note: 'Try in March', idea: 'plan', tags: ['garden'], area: 'personal' }, now, id())
   const { meta, chunks } = await newFile({ kind: 'bill', name: 'bill.jpg', mime: 'image/jpeg', bytes: new Uint8Array([1, 2, 3]), day: '2026-12-17' }, now, id)
   const social = newUsageLimit({ name: 'Social media', apps: [{ app: 'com.instagram.android', name: 'Instagram' }], minutes: 60 }, now, id())
+  const loan = newPending({ area: 'personal', side: 'theirs', title: 'Rent help', amount: 1500000, personId: person.id, day: '2026-12-01', due: '2026-12-15', why: 'He set the date himself', method: 'upi', decisionId: settled.id, notes: 'Second time' }, now, id())
   return [
+    loan,
+    payPending(loan, 500000, now),
+    newPending({ area: 'both', side: 'mine', title: 'Send the plan', day: '2026-12-16' }, now, id()),
     entry({ area: 'both', kind: 'note', text: 'A thought' }),
     task,
     updateTask(task, { status: 'progress' }, now),

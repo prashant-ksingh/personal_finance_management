@@ -52,13 +52,15 @@ interface Props {
   spends: Entry[]
   /** Bills: the spend picked before opening (from the spends list). */
   linkTo?: string
+  /** Proof for something pending: every file added now belongs to it. */
+  pendingId?: string
   now: Date
   onStore: (meta: FileMeta, chunks: FileChunk[], progress: (pct: number) => void) => Promise<void>
   onShow: (m: FileMeta) => void
   onClose: () => void
 }
 
-export function UploadDialog({ mode, open, files, spends, linkTo = '', now, onStore, onShow, onClose }: Props) {
+export function UploadDialog({ mode, open, files, spends, linkTo = '', pendingId, now, onStore, onShow, onClose }: Props) {
   const M = MODE[mode]
   const dialog = useRef<HTMLDialogElement>(null)
   const browse = useRef<HTMLInputElement>(null)
@@ -109,7 +111,8 @@ export function UploadDialog({ mode, open, files, spends, linkTo = '', now, onSt
           mime: p.mime,
           bytes: p.bytes,
           day: localDay(now),
-          spendId: mode === 'bill' && link ? link : undefined,
+          spendId: mode === 'bill' && link && !pendingId ? link : undefined,
+          pendingId: mode === 'bill' ? pendingId : undefined,
           account: mode === 'statement' && account.trim() ? account.trim() : undefined,
           statement,
           thumb: p.thumb,
@@ -244,7 +247,9 @@ export function UploadDialog({ mode, open, files, spends, linkTo = '', now, onSt
               <li className="empty muted">Files you add appear here.</li>
             )}
           </ul>
-          {mode === 'bill' ? (
+          {pendingId ? (
+            <p className="muted">These are kept as proof for the pending item.</p>
+          ) : mode === 'bill' ? (
             <label>
               Link to a spend (optional)
               <select value={link} onChange={(e) => setLink(e.target.value)}>

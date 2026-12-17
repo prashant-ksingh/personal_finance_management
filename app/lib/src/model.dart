@@ -7,6 +7,7 @@
 import 'board.dart';
 import 'inbox.dart';
 import 'life.dart';
+import 'pending.dart';
 
 typedef Json = Map<String, Object?>;
 
@@ -79,6 +80,8 @@ Rec? decodeOther(Json v, String id, int version) {
       return Review.valid(v) ? Review(v) : null;
     case 'inbox':
       return InboxItem.valid(v) ? InboxItem(v) : null;
+    case 'pending':
+      return Pending.valid(v) ? Pending(v) : null;
     case 'profile':
       return Profile.valid(v) ? Profile(v) : null;
     default:

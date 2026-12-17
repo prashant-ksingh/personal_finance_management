@@ -41,6 +41,8 @@ test('every kind of record can be found, each on its own tab', async () => {
     'money: Got money: Paid back',
     'money: Limit: Food limit',
     'money: Spend: Lunch',
+    'pending: I promised: Send the plan',
+    'pending: Owed to me: Rent help',
     'people: Contact: Call with Ravi',
     'people: Person: Ravi',
     'projects: Project: New kitchen',
