@@ -34,7 +34,7 @@ test('everything: grouped by tab with counts, matches marked, detail, and open o
   expect(screen.queryByRole('region')).toBeNull()
   type('Search everything', 'salary')
   expect(screen.getByRole('status').textContent).toContain('2 found')
-  const money = screen.getByRole('region', { name: 'Money, 1 found' })
+  const money = screen.getByRole('region', { name: 'Finance, 1 found' })
   expect(within(money).getByText('Salary', { selector: 'mark' })).toBeTruthy()
   fireEvent.click(within(screen.getByRole('region', { name: 'Tasks, 1 found' })).getByRole('button', { name: /salary slip/ }))
   expect(screen.getByRole('article', { name: 'Ask about the salary slip' }).textContent).toContain('LabelBank')

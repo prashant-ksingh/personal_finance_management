@@ -32,7 +32,7 @@ class BoardDoc extends Doc {
 }
 
 /// The tabs in words, as on the website.
-const tabLabel = {'home': 'Today', 'tasks': 'Tasks', 'inbox': 'Inbox', 'reviews': 'Reviews', 'money': 'Money', 'projects': 'Projects', 'people': 'People', 'health': 'Health', 'decisions': 'Decisions', 'bylaws': 'Bylaws'};
+const tabLabel = {'home': 'Today', 'tasks': 'Tasks', 'inbox': 'Inbox', 'reviews': 'Reviews', 'money': 'Finance', 'projects': 'Projects', 'people': 'People', 'health': 'Health', 'decisions': 'Decisions', 'bylaws': 'Bylaws'};
 
 const _decisionStatus = {'cooling': 'Cooling', 'binding': 'Binding', 'withdrawn': 'Withdrawn', 'overturned': 'Overturned', 'completed': 'Completed', 'expired': 'Expired'};
 const _projectStatus = {'active': 'Active', 'paused': 'Paused', 'done': 'Done'};
@@ -105,6 +105,8 @@ List<BoardDoc> searchDocs(Iterable<Entry> entries, Iterable<Limit> limits, Itera
           ..._show('Necessary?', e.necessary == null ? null : (e.necessary! ? 'Necessary' : 'Not necessary')),
           if (e.important == true) ..._say('Marked', 'Important'),
           ..._say('Over a limit because', e.overReason),
+          ..._say('Reason', e.why),
+          ..._show('Paid by', methodLabel[e.method]),
           ...area,
         ], amount: e.amount);
     }

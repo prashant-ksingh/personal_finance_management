@@ -11,6 +11,20 @@ Entry spend(int paise, String category, {String day = '2026-12-15'}) =>
     newEntry(area: 'personal', kind: 'spend', text: 'x', now: now, id: id(), amount: paise, category: category, day: day);
 
 void main() {
+  test('a spend put right is a new version; the reason and method are kept by every later edit, and can be cleared', () {
+    final now = DateTime.utc(2026, 12, 17, 4);
+    final e = newEntry(area: 'personal', kind: 'spend', text: 'rent', now: now, id: 's1', amount: 150000, category: 'family', personId: 'p1');
+    final a = e.editMoney(now, why: ' late rent ', method: 'upi', amount: 160000);
+    expect((a.version, a.why, a.method, a.amount, a.personId), (2, 'late rent', 'upi', 160000, 'p1'));
+    expect(Entry.fromJson(jsonDecode(utf8.decode(encode(a))) as Map<String, Object?>, 's1', 2)!.why, 'late rent');
+    expect(a.next(now, necessary: true).why, 'late rent', reason: 'the evening review must not drop it');
+    final b = a.editMoney(now, why: '', method: '', personId: '');
+    expect((b.why, b.method, b.personId), (null, null, null));
+    expect(() => e.editMoney(now, amount: 0), throwsArgumentError);
+    expect(() => e.editMoney(now, why: 'x' * 501), throwsArgumentError);
+    expect(Entry.fromJson({...a.toJson(), 'method': 'shells'}, 's1', 2), isNull);
+  });
+
   group('records are the same as the website writes and reads', () {
     test('an entry written by the website opens on the phone, and the phone writes the same shape', () {
       final fromWeb = {

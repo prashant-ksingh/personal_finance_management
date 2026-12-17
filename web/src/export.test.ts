@@ -39,8 +39,8 @@ describe('what goes in', () => {
 
   test('money is in rupees with its answers', () => {
     const m = table('money')!
-    expect(m.columns).toEqual(['Day', 'Column', 'What', 'Category', 'Necessary', 'Important', 'Amount (₹)', 'Over-limit reason'])
-    expect(m.rows[0]).toEqual(['2026-12-16', 'both', 'Dinner with Ravindra', 'Food', 'No', '', '1250.50', ''])
+    expect(m.columns).toEqual(['Day', 'Column', 'What', 'Category', 'Necessary', 'Important', 'Amount (₹)', 'Over-limit reason', 'Paid by', 'Reason'])
+    expect(m.rows[0]).toEqual(['2026-12-16', 'both', 'Dinner with Ravindra', 'Food', 'No', '', '1250.50', '', '', ''])
   })
 })
 

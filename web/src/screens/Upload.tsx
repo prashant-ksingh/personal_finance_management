@@ -6,7 +6,7 @@ import { formatRupees, localDay, type Entry } from '../records'
 /** One upload screen, two uses: bills and bank statements (owner, 2026-12-15). */
 const MODE = {
   bill: {
-    crumb: 'Money · Bills',
+    crumb: 'Finance · Bills',
     title: 'Upload bills',
     sub: 'Each bill is locked on this device before it is synced. Originals are kept.',
     drop: 'Drag and drop bills here',
@@ -19,7 +19,7 @@ const MODE = {
     waiting: 'Waiting for bills',
   },
   statement: {
-    crumb: 'Money · Bank statements',
+    crumb: 'Finance · Bank statements',
     title: 'Upload bank statement',
     sub: 'The statement is read on this device. Each line that is not already a spend is asked about; nothing is added until you say so.',
     drop: 'Drag and drop statements here',
@@ -263,7 +263,7 @@ export function UploadDialog({ mode, open, files, spends, linkTo = '', now, onSt
           {mode === 'statement' && read.lines > 0 && (
             <p className="parsed">
               <b>Read on this device</b>
-              {`${read.lines} money-out lines · ${read.matched} already spends · ${read.toCheck} to check in Money`}
+              {`${read.lines} money-out lines · ${read.matched} already spends · ${read.toCheck} to check in Finance`}
             </p>
           )}
           <button className={`upbtn${allOk ? ' done' : ''}`} disabled={!n || busy} onClick={onClose}>

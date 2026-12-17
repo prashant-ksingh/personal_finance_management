@@ -499,7 +499,7 @@ void main() {
   testWidgets('money, reviews (4 steps), and the menu screens draw without problems', (tester) async {
     await phoneSize(tester);
     final s = await board(tester);
-    await tapIt(tester, find.text('Money').last);
+    await tapIt(tester, find.text('Finance').last);
     expect(find.text('Money left this month'), findsOneWidget);
     await check(tester, '11-money');
 
@@ -552,6 +552,28 @@ void main() {
     await tester.scrollUntilVisible(find.text('Add anything'), 300, scrollable: find.byType(Scrollable).first);
     await tapIt(tester, find.text('Add anything'));
     expect(tester.widgetList<ChoiceChip>(find.descendant(of: find.byType(BottomSheet), matching: find.widgetWithText(ChoiceChip, 'Professional'))).every((c) => c.selected), isTrue);
+  });
+
+  testWidgets('finance: a row opens its details; the reason and how it was paid are written and kept', (tester) async {
+    await phoneSize(tester);
+    final s = await board(tester);
+    await tapIt(tester, find.text('Finance').last);
+    await tester.scrollUntilVisible(find.textContaining('rent help'), 300, scrollable: find.byType(Scrollable).first);
+    await tapIt(tester, find.textContaining('rent help'));
+    final sheet = find.byType(BottomSheet);
+    expect(find.descendant(of: sheet, matching: find.text('Not written')), findsNWidgets(2));
+    expect(find.descendant(of: sheet, matching: find.text('Ravi')), findsOneWidget);
+    await expectLater(tester, meetsGuideline(textContrastGuideline));
+    await check(tester, '27-finance-detail');
+    await tapIt(tester, find.text('Edit'));
+    await check(tester, '28-finance-edit');
+    await tapIt(tester, find.widgetWithText(ChoiceChip, 'UPI'));
+    await tester.ensureVisible(find.widgetWithText(TextField, 'Reason: why was it paid?'));
+    await tester.enterText(find.widgetWithText(TextField, 'Reason: why was it paid?'), 'His rent was late');
+    await tapIt(tester, find.widgetWithText(FilledButton, 'Save'));
+    expect(find.descendant(of: sheet, matching: find.text('His rent was late')), findsOneWidget);
+    final e = s.latest.singleWhere((x) => x.text == 'rent help');
+    expect((e.version, e.method, e.why, e.amount, e.personId), (2, 'upi', 'His rent was late', 150000, 'p-ravi'));
   });
 
   testWidgets('looks: the phone setting is Peach by day and Plum at night; each look shows and Undo goes back', (tester) async {
@@ -673,7 +695,7 @@ void main() {
     await tapIt(tester, inResults('rent help'));
     expect(inResults('Family'), findsOneWidget);
     await check(tester, '34-search-detail');
-    await tapIt(tester, find.text('Open Money'));
+    await tapIt(tester, find.text('Open Finance'));
     expect(find.text('Money left this month'), findsOneWidget);
     expect(searchBox(), findsNothing);
   });
@@ -1171,7 +1193,7 @@ void main() {
   testWidgets('every list has its search box', (tester) async {
     await phoneSize(tester);
     await board(tester);
-    for (final tab in ['Money', 'People', 'Reviews']) {
+    for (final tab in ['Finance', 'People', 'Reviews']) {
       await tapIt(tester, find.text(tab).last);
       expect(find.text('Search $tab'), findsOneWidget);
       await check(tester, '38-box-${tab.toLowerCase()}');

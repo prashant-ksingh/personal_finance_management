@@ -42,6 +42,12 @@ export const CATEGORY_LABEL: Record<Category, string> = {
   other: 'Other',
 };
 
+/** How money was paid or came in. */
+export const METHODS = ['upi', 'cash', 'card', 'bank', 'other'] as const;
+export type Method = (typeof METHODS)[number];
+export const METHOD_LABEL: Record<Method, string> = { upi: 'UPI', cash: 'Cash', card: 'Card', bank: 'Bank transfer', other: 'Other' };
+export const MAX_WHY = 500;
+
 export interface Entry {
   id: string;
   /** Records are never changed: an edit is a new version. */
@@ -72,6 +78,9 @@ export interface Entry {
   label?: string;
   /** Spends and money received: the person it was given to or got from. */
   personId?: string;
+  /** Spends and money received: why it was paid, and how. */
+  why?: string;
+  method?: Method;
 }
 
 export type NewEntry = Pick<Entry, 'area' | 'kind' | 'text'> &
@@ -109,6 +118,52 @@ export function newEntry(fields: NewEntry, now: Date, id: string): Entry {
   }
   if (fields.kind === 'received' && (!e.personId || !(e.amount && e.amount > 0))) throw new Error('Money received needs an amount and a person.');
   return e;
+}
+
+/** What can be put right on a spend or money received; '' clears the person, the reason or how it was paid. */
+export interface MoneyPatch {
+  text?: string;
+  amount?: number;
+  day?: string;
+  area?: Area;
+  category?: Category;
+  necessary?: boolean;
+  method?: Method | '';
+  personId?: string;
+  why?: string;
+}
+
+/** The next version of a spend or money received. The old version stays in the history. */
+export function editMoney(e: Entry, patch: MoneyPatch, now: Date): Entry {
+  if (e.kind !== 'spend' && e.kind !== 'received') throw new Error('Only a spend or money received can be changed here.');
+  const next: Entry = { ...e, version: e.version + 1, created: now.toISOString() };
+  if (patch.text !== undefined) {
+    const t = patch.text.trim();
+    if (t.length > MAX_TEXT) throw new Error(`Keep it under ${MAX_TEXT} characters.`);
+    next.text = t;
+  }
+  if (patch.amount !== undefined) {
+    if (!Number.isSafeInteger(patch.amount) || patch.amount <= 0) throw new Error('The amount must be more than zero.');
+    next.amount = patch.amount;
+  }
+  if (patch.day !== undefined) {
+    if (!DAY.test(patch.day)) throw new Error('Pick the day.');
+    next.day = patch.day;
+  }
+  if (patch.area !== undefined) next.area = patch.area;
+  if (e.kind === 'spend') {
+    if (patch.category !== undefined) next.category = patch.category;
+    if (patch.necessary !== undefined) next.necessary = patch.necessary;
+  }
+  if (patch.method !== undefined) { if (patch.method) next.method = patch.method; else delete next.method; }
+  if (patch.personId !== undefined) { if (patch.personId) next.personId = patch.personId; else delete next.personId; }
+  if (patch.why !== undefined) {
+    const w = patch.why.trim();
+    if (w.length > MAX_WHY) throw new Error(`Keep the reason under ${MAX_WHY} characters.`);
+    if (w) next.why = w; else delete next.why;
+  }
+  if (next.kind === 'received' && !next.personId) throw new Error('Money received needs a person.');
+  return next;
 }
 
 // ------------------------------------------------------------------ money
@@ -208,6 +263,8 @@ export function decodeEntry(bytes: Uint8Array, id: string, version: number): Ent
     (e.category === undefined || CATEGORIES.includes(e.category as Category)) &&
     (e.necessary === undefined || typeof e.necessary === 'boolean') &&
     (e.important === undefined || typeof e.important === 'boolean') &&
-    (e.overReason === undefined || (typeof e.overReason === 'string' && e.overReason.length <= MAX_TEXT));
+    (e.overReason === undefined || (typeof e.overReason === 'string' && e.overReason.length <= MAX_TEXT)) &&
+    (e.why === undefined || (typeof e.why === 'string' && e.why.length >= 1 && e.why.length <= MAX_WHY)) &&
+    (e.method === undefined || METHODS.includes(e.method as Method));
   return ok ? (e as unknown as Entry) : null;
 }

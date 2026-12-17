@@ -560,7 +560,7 @@ export default function App() {
               onGo={setView}
             />
           )}
-          {view === 'money' && <Money entries={records.filter(isEntry)} limits={records.filter(isType<Limit>('limit'))} now={now} onSave={save} bills={bills} statements={statements} onUpload={(mode, spendId) => setUpload({ mode, spendId })} onShow={setViewing} load={loadFile} />}
+          {view === 'money' && <Money people={latest(records.filter(isType<Person>('person')))} entries={records.filter(isEntry)} limits={records.filter(isType<Limit>('limit'))} now={now} onSave={save} bills={bills} statements={statements} onUpload={(mode, spendId) => setUpload({ mode, spendId })} onShow={setViewing} load={loadFile} />}
           {view === 'tasks' && <Tasks entries={records.filter(isEntry)} now={now} onSave={save} onAdd={add} />}
           {view === 'projects' && <Projects inbox={inbox} projects={records.filter(isType<Project>('project'))} now={now} onSave={save} />}
           {view === 'people' && <People people={records.filter(isType<Person>('person'))} entries={records.filter(isEntry)} contacts={records.filter(isType<Contact>('contact'))} decisions={records.filter(isType<Decision>('decision'))} now={now} onSave={save} />}

@@ -11,14 +11,14 @@ import { usageDays, type Usage } from './usage'
 import { groceryList, HABIT_MODE_LABEL, MEAL_LABEL, MEALS, measure, planFor, type Grocery, type Habit, type HabitTick, type Meal, type MealPlan } from './life'
 import { HOW_LABEL, type Contact, type Person } from './people'
 import type { Project } from './projects'
-import { CATEGORY_LABEL, latestVersions, localDay, type Area, type Entry } from './records'
+import { CATEGORY_LABEL, METHOD_LABEL, latestVersions, localDay, type Area, type Entry } from './records'
 import { PERIOD_LABEL, periodBounds, type Review } from './reviews'
 
 export const SECTIONS = ['diary', 'money', 'projects', 'people', 'health', 'decisions', 'bylaws', 'reviews', 'inbox'] as const
 export type Section = (typeof SECTIONS)[number]
 export const SECTION_LABEL: Record<Section, string> = {
   diary: 'Diary and schedule',
-  money: 'Money',
+  money: 'Finance',
   projects: 'Projects',
   people: 'People',
   health: 'Health',
@@ -91,9 +91,9 @@ export function buildTables(records: BoardRecord[], o: ExportOptions, now: Date)
       entries.filter((e) => e.kind === 'note' || e.kind === 'task' || e.kind === 'schedule').sort(byDay).map((e) => [e.day, e.time ?? '', e.area, e.text, e.kind]))
 
   if (want('money')) {
-    add('money', 'Money spent', ['Day', 'Column', 'What', 'Category', 'Necessary', 'Important', 'Amount (₹)', 'Over-limit reason'],
+    add('money', 'Money spent', ['Day', 'Column', 'What', 'Category', 'Necessary', 'Important', 'Amount (₹)', 'Over-limit reason', 'Paid by', 'Reason'],
       entries.filter((e) => e.kind === 'spend').sort(byDay).map((e) => [
-        e.day, e.area, e.text, e.category ? CATEGORY_LABEL[e.category] : '', yesNo(e.necessary), e.important ? 'Yes' : '', rupees(e.amount ?? 0), e.overReason ?? '',
+        e.day, e.area, e.text, e.category ? CATEGORY_LABEL[e.category] : '', yesNo(e.necessary), e.important ? 'Yes' : '', rupees(e.amount ?? 0), e.overReason ?? '', e.method ? METHOD_LABEL[e.method] : '', e.why ?? '',
       ]))
     add('budgets', 'Budgets and limits', ['Set on', 'For', 'Amount (₹)'], [
       ...entries.filter((e) => e.kind === 'budget').map((e) => [e.day, 'Monthly budget', rupees(e.amount ?? 0)]),

@@ -20,12 +20,14 @@ List<Object> oneOfEveryKind(DateTime now, String Function() id) {
   final meal = Meal.fresh(day: '2026-12-17', meal: 'dinner', text: 'Roti and paneer', place: 'home', area: 'personal', amount: 250, unit: 'g', protein: 22.5, kcal: 480, note: 'Light', now: now, id: id());
   final eggs = Grocery.fresh('Eggs', '12', now, id());
   final reel = InboxItem.fresh(title: 'Balcony reel', url: 'https://www.instagram.com/reel/DAbc123/', note: 'Before March', idea: 'plan', tags: ['garden'], area: 'personal', now: now, id: id());
+  final chai = newEntry(area: 'personal', kind: 'spend', text: 'Chai', now: now, id: id(), amount: 2000, category: 'food', necessary: false);
   return [
     newEntry(area: 'both', kind: 'note', text: 'A thought', now: now, id: id()),
     task,
     updateTask(task, now, status: 'progress'),
     newEntry(area: 'professional', kind: 'schedule', text: 'Dentist', now: now, id: id(), time: '16:30'),
-    newEntry(area: 'personal', kind: 'spend', text: 'Chai', now: now, id: id(), amount: 2000, category: 'food', necessary: false),
+    chai,
+    chai.editMoney(now, why: 'With a friend', method: 'cash'),
     newEntry(area: 'personal', kind: 'received', text: 'Got back', now: now, id: id(), amount: 5000, personId: person.id),
     newBudget(2000000, now, id()),
     Limit.fresh('food', 500000, now, id()),

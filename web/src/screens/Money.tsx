@@ -1,4 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react'
+import type { Person } from '../people'
+import { MoneyDetail } from './MoneyDetail'
 import { byCategory, currentLimits, necessity, newLimit, type Limit } from '../finance'
 import type { BoardRecord } from '../decisions'
 import { checkLines, markHandled, parseStatement, type FileMeta, type StatementLine } from '../files'
@@ -8,6 +10,8 @@ import { CATEGORIES, CATEGORY_LABEL, formatRupees, latestVersions, localDay, mon
 interface Props {
   entries: Entry[]
   limits: Limit[]
+  /** The newest version of each person, to name who money went to or came from. */
+  people?: Person[]
   now: Date
   onSave: (r: BoardRecord) => Promise<void>
   bills?: FileMeta[]
@@ -18,7 +22,7 @@ interface Props {
   load?: (m: FileMeta) => Promise<Uint8Array>
 }
 
-export function Money({ entries, limits, now, onSave, bills = [], statements = [], onUpload, onShow, load }: Props) {
+export function Money({ entries, limits, people = [], now, onSave, bills = [], statements = [], onUpload, onShow, load }: Props) {
   const month = localDay(now).slice(0, 7)
   const money = moneyLeft(entries, month)
   const spent = byCategory(entries, month)
@@ -27,6 +31,12 @@ export function Money({ entries, limits, now, onSave, bills = [], statements = [
   const spends = latestVersions(entries)
     .filter((e) => e.kind === 'spend' && e.day.startsWith(`${month}-`))
     .sort((a, b) => b.created.localeCompare(a.created))
+  const got = latestVersions(entries)
+    .filter((e) => e.kind === 'received' && e.day.startsWith(`${month}-`))
+    .sort((a, b) => b.created.localeCompare(a.created))
+  const [openId, setOpenId] = useState<string | null>(null)
+  const shown = openId === null ? undefined : latestVersions(entries).find((e) => e.id === openId)
+  const nameOf = (e: Entry) => people.find((p) => p.id === e.personId)?.name
   const monthLabel = now.toLocaleDateString('en-IN', { month: 'long', year: 'numeric' })
   const rows = CATEGORIES.filter((c) => spent[c] !== undefined || limit[c] !== undefined)
   const allSpends = latestVersions(entries).filter((e) => e.kind === 'spend')
@@ -141,7 +151,7 @@ export function Money({ entries, limits, now, onSave, bills = [], statements = [
             {spends.map((e) => (
               <li key={e.id} id={`rec-${e.id}`}>
                 <time>{e.day.slice(8)}</time>
-                <span className="text">{e.text}</span>
+                <button type="button" className="text open-row" onClick={() => setOpenId(e.id)} aria-label={`Open ${e.text}`}>{e.text}{nameOf(e) && <small className="muted"> · {nameOf(e)}</small>}</button>
                 <span className="tag">{e.category ? CATEGORY_LABEL[e.category] : 'Other'}</span>
                 <span className="tag">{e.necessary === true ? 'Necessary' : e.necessary === false ? 'Not necessary' : ''}</span>
                 {e.important && <span className="kind">Important</span>}
@@ -161,6 +171,34 @@ export function Money({ entries, limits, now, onSave, bills = [], statements = [
           <p className="muted">Nothing spent yet this month.</p>
         )}
       </section>
+
+      {got.length > 0 && (
+        <section className="card stack" aria-labelledby="got-title">
+          <h2 id="got-title">Money got this month</h2>
+          <ul className="spends">
+            {got.map((e) => (
+              <li key={e.id} id={`rec-${e.id}`}>
+                <time>{e.day.slice(8)}</time>
+                <button type="button" className="text open-row" onClick={() => setOpenId(e.id)} aria-label={`Open ${e.text || 'money got'}`}>{e.text || 'Money got'}{nameOf(e) && <small className="muted"> · {nameOf(e)}</small>}</button>
+                <span className="amount">+{formatRupees(e.amount ?? 0)}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {shown && (
+        <MoneyDetail
+          key={shown.id}
+          entry={shown}
+          people={people}
+          bills={bills.filter((b) => b.spendId === shown.id)}
+          onSave={onSave}
+          onClose={() => setOpenId(null)}
+          onShow={onShow && ((m) => { setOpenId(null); onShow(m) })}
+          onAddBill={onUpload && shown.kind === 'spend' ? () => { setOpenId(null); onUpload('bill', shown.id) } : undefined}
+        />
+      )}
     </main>
   )
 }

@@ -552,7 +552,7 @@ class _FoodPageState extends State<FoodPage> {
           context: context,
           builder: (ctx) => AlertDialog(
             title: Text('Remove ${m.text}?'),
-            content: const Text('The money you spent stays in Money.'),
+            content: const Text('The money you spent stays in Finance.'),
             actions: [
               TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Keep it')),
               FilledButton(onPressed: () => Navigator.of(ctx).pop(true), child: const Text('Remove the food')),
@@ -747,7 +747,7 @@ class _MealSheetState extends State<MealSheet> {
               ? const SizedBox.shrink()
               : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                   const SizedBox(height: 4),
-                  Text('Saved once; it shows in Money as a food spend.', style: TextStyle(fontSize: 14, color: p.muted)),
+                  Text('Saved once; it shows in Finance as a food spend.', style: TextStyle(fontSize: 14, color: p.muted)),
                   sheetLabel(context, 'WAS IT NEEDED?'),
                   chipRow<bool?>([(true, 'Needed'), (false, 'Not needed')], needed, (v) => setState(() => needed = v)),
                 ]),

@@ -1,4 +1,4 @@
-// Money (approved sample, 2026-12-15): money left this month, spending by category against the
+// Finance, called Money until 2026-12-17 (approved sample, 2026-12-15): money left this month, spending by category against the
 // limits, how much was needed, money given to and got from people, and every spend this month.
 
 import 'package:material_ui/material_ui.dart';
@@ -59,7 +59,7 @@ class MoneyPage extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.fromLTRB(14, 4, 14, 24),
       children: [
-        PageTitle('Money', kicker: monthWords(month)),
+        PageTitle('Finance', kicker: monthWords(month)),
         SearchField(state: s, tab: 'money'),
         Panel(color: p.dark ? p.blueSoft : p.blue, children: [
           Text('Money left this month', style: TextStyle(color: p.dark ? p.blueInk : Colors.white70, fontSize: 15)),
@@ -124,11 +124,144 @@ class MoneyPage extends StatelessWidget {
                 if (e.necessary == false) 'not needed',
                 if (e.overReason != null) 'over a limit: ${e.overReason}',
               ].join(' · '),
+              onTap: () => openSheet(context, MoneySheet(state: s, id: e.id)),
               divider: e != spends.take(40).last,
             ),
         ]),
       ],
     );
+  }
+}
+
+/// One spend, or money got: everything about it, and an edit form (an edit is a new version).
+class MoneySheet extends StatefulWidget {
+  const MoneySheet({super.key, required this.state, required this.id});
+  final AppState state;
+  final String id;
+  @override
+  State<MoneySheet> createState() => _MoneySheetState();
+}
+
+class _MoneySheetState extends State<MoneySheet> {
+  bool editing = false;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+        listenable: widget.state,
+        builder: (context, _) {
+          final s = widget.state;
+          final e = s.latest.where((x) => x.id == widget.id).firstOrNull;
+          if (e == null) return const SizedBox.shrink(); // locked while the sheet was open
+          final got = e.kind == 'received';
+          if (editing) return _MoneyForm(state: s, entry: e, done: () => setState(() => editing = false));
+          final person = s.people.where((x) => x.id == e.personId).firstOrNull;
+          final rows = [
+            ('Amount', '${got ? '+' : ''}${rupees(e.amount ?? 0)}'),
+            ('Day', dayWords(e.day, localDay(s.clock()))),
+            if (!got) ('Category', categoryLabel[e.category ?? 'other']!),
+            ('Area', areaLabel[e.area]!),
+            ('Paid by', methodLabel[e.method] ?? 'Not written'),
+            ('Person', person?.name ?? 'Nobody'),
+            ('Reason', e.why ?? 'Not written'),
+            if (!got) ('Needed?', e.necessary == null ? 'Not answered' : (e.necessary! ? 'Yes' : 'No')),
+            if (e.overReason != null) ('Over a limit because', e.overReason!),
+          ];
+          final p = Pal.of(context);
+          return SheetBody(e.text.isEmpty ? (got ? 'Money got' : 'Spend') : e.text, [
+            for (final (k, v) in rows)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  SizedBox(width: 116, child: Text(k, style: TextStyle(fontSize: 15, color: p.muted))),
+                  Expanded(child: Text(v, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: p.text))),
+                ]),
+              ),
+            if (!got) Text('Bills and screenshots open on the website.', style: TextStyle(fontSize: 14, color: p.muted)),
+            const SizedBox(height: 12),
+            Row(children: [
+              Expanded(child: OutlinedButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Back'))),
+              const SizedBox(width: 10),
+              Expanded(child: FilledButton(onPressed: () => setState(() => editing = true), child: const Text('Edit'))),
+            ]),
+          ]);
+        },
+      );
+}
+
+class _MoneyForm extends StatefulWidget {
+  const _MoneyForm({required this.state, required this.entry, required this.done});
+  final AppState state;
+  final Entry entry;
+  final VoidCallback done;
+  @override
+  State<_MoneyForm> createState() => _MoneyFormState();
+}
+
+class _MoneyFormState extends State<_MoneyForm> {
+  late final Entry e = widget.entry;
+  late final text = TextEditingController(text: e.text);
+  late final amount = TextEditingController(text: formatRupees(e.amount ?? 0).replaceFirst('₹', ''));
+  late final why = TextEditingController(text: e.why ?? '');
+  late String day = e.day, area = e.area, method = e.method ?? '', personId = e.personId ?? '', category = e.category ?? 'other';
+  late bool? necessary = e.necessary;
+  String error = '';
+
+  @override
+  void dispose() {
+    text.dispose();
+    amount.dispose();
+    why.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    final v = parseRupees(amount.text);
+    if (v == null || v == 0) return setState(() => error = 'Write the amount, like 250 or 1,200.50.');
+    try {
+      await widget.state.save(e.editMoney(widget.state.clock(),
+          text: text.text, amount: v, day: day, area: area, category: category, necessary: necessary, method: method, personId: personId, why: why.text));
+      doneFeel();
+      if (mounted) widget.done();
+    } catch (x) {
+      if (mounted) setState(() => error = whyNot(x));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final got = e.kind == 'received';
+    final s = widget.state;
+    final today = localDay(s.clock());
+    return SheetBody('Edit', [
+      Field(text, 'What'),
+      const SizedBox(height: 10),
+      Field(amount, 'Amount (₹)', number: true),
+      const SizedBox(height: 10),
+      Align(
+        alignment: Alignment.centerLeft,
+        child: QuickButton('Day: ${dayWords(day, today)}', onPressed: () async {
+          final d = await showDatePicker(context: context, initialDate: DateTime.parse(day), firstDate: DateTime(2020), lastDate: s.clock());
+          if (d != null && mounted) setState(() => day = localDay(d));
+        }),
+      ),
+      if (!got) ...[sheetLabel(context, 'Category'), chipRow([for (final c in categories) (c, categoryLabel[c]!)], category, (v) => setState(() => category = v))],
+      sheetLabel(context, 'Area'),
+      chipRow([for (final a in areas) (a, areaLabel[a]!)], area, (v) => setState(() => area = v)),
+      sheetLabel(context, 'Paid by'),
+      chipRow([('', 'Not written'), for (final m in methods) (m, methodLabel[m]!)], method, (v) => setState(() => method = v)),
+      sheetLabel(context, 'Person'),
+      chipRow([if (!got) ('', 'Nobody'), for (final x in s.people) (x.id, x.name)], personId, (v) => setState(() => personId = v)),
+      if (!got) ...[sheetLabel(context, 'Needed?'), chipRow([(true, 'Yes'), (false, 'No')], necessary, (v) => setState(() => necessary = v))],
+      const SizedBox(height: 14),
+      Field(why, 'Reason: why was it paid?', lines: 2),
+      ErrorText(error),
+      const SizedBox(height: 12),
+      Row(children: [
+        Expanded(child: OutlinedButton(onPressed: widget.done, child: const Text('Cancel'))),
+        const SizedBox(width: 10),
+        Expanded(child: FilledButton(onPressed: _save, child: const Text('Save'))),
+      ]),
+    ]);
   }
 }
 

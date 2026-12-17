@@ -516,7 +516,7 @@ test('money: limits, the board objects to a broken limit, a reason is recorded',
   await p.getByRole('button', { name: 'Add', exact: true }).click();
   await p.locator('.columns').getByText('Snacks', { exact: true }).waitFor();
 
-  await p.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Money' }).click();
+  await p.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Finance' }).click();
   await p.getByLabel('Limit for').selectOption('food');
   await p.getByLabel('Per month (₹)').fill('500');
   await p.getByRole('button', { name: 'Set limit' }).click();
@@ -539,7 +539,7 @@ test('money: limits, the board objects to a broken limit, a reason is recorded',
   await p.getByRole('button', { name: 'Add', exact: true }).click();
   await p.locator('.columns').getByText('Dinner out', { exact: true }).waitFor();
 
-  await p.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Money' }).click();
+  await p.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Finance' }).click();
   assert.equal(await p.locator('.money .big').textContent(), '₹4,410');
   await p.getByText('Over a limit — reason: Friend’s birthday').waitFor();
   assert.equal(await p.locator('td.over').textContent(), '−₹90');
@@ -551,7 +551,37 @@ test('money: limits, the board objects to a broken limit, a reason is recorded',
     await p.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Today' }).click();
     await p.getByLabel('Type', { exact: true }).selectOption('spend');
     assert.deepEqual(await check(`${name} spend input`, p), []);
-    await p.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Money' }).click();
+    await p.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Finance' }).click();
+  }
+  await ctx.close();
+  assert.deepEqual(problems, []);
+});
+
+test('finance: a spend opens its details, the reason and how it was paid are kept, at all three sizes', async () => {
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  const p = await freshBoard(ctx);
+  await add({ text: 'Rent help for Ravi', area: 'Personal', kind: 'Spend', amount: '15000', category: 'Family', necessary: 'Yes' }, p);
+  await p.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Finance' }).click();
+  const row = p.getByRole('button', { name: 'Open Rent help for Ravi' });
+  for (const [name, [width, height]] of Object.entries(VIEWPORTS)) {
+    await p.setViewportSize({ width, height });
+    assert.deepEqual(await check(`${name} finance`, p), []);
+    await row.click();
+    const d = p.getByRole('dialog', { name: 'Rent help for Ravi' });
+    await d.getByRole('button', { name: 'Edit' }).waitFor();
+    assert.ok(await onTop(d.getByRole('button', { name: 'Edit' })), `${name}: Edit is covered`);
+    assert.deepEqual(await check(`${name} finance detail`, p), []);
+    await p.screenshot({ path: `${SHOTS}/${name}-finance-detail.png` });
+    await d.getByRole('button', { name: 'Edit' }).click();
+    assert.deepEqual(await check(`${name} finance edit`, p), []);
+    await p.screenshot({ path: `${SHOTS}/${name}-finance-edit.png` });
+    await d.getByLabel('Reason').fill(`Late rent, ${name}`);
+    await d.getByLabel('Paid by').selectOption('upi');
+    await d.getByRole('button', { name: 'Save' }).click();
+    await d.getByText(`Late rent, ${name}`).waitFor();
+    await d.getByText('UPI').waitFor();
+    await d.getByRole('button', { name: 'Back' }).click();
+    await d.waitFor({ state: 'hidden' });
   }
   await ctx.close();
   assert.deepEqual(problems, []);
@@ -843,7 +873,7 @@ test('life: water, habits, food with a photo and its cost, groceries, the planne
   await p.getByRole('region', { name: 'Meals for the week' }).waitFor();
 
   // One entry, both views; and everything is still there after a reload.
-  await section('Money');
+  await section('Finance');
   await p.locator('.spends').getByText('Thali at the corner').waitFor();
   await p.reload();
   await unlock(p);
@@ -1280,7 +1310,7 @@ test('reports: graphs with readouts and tables, over-limit in words, print view 
   const p = await freshBoard(ctx);
   await add({ text: 'Groceries', area: 'personal', kind: 'spend', amount: '400', category: 'food', necessary: 'yes' }, p);
   await add({ text: 'Cab', area: 'professional', kind: 'spend', amount: '250', category: 'transport', necessary: 'no' }, p);
-  await p.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Money' }).click();
+  await p.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Finance' }).click();
   await p.getByLabel('Limit for').selectOption('food');
   await p.getByLabel('Per month (₹)').fill('300');
   await p.getByRole('button', { name: 'Set limit' }).click();
@@ -1475,7 +1505,7 @@ test('uploads: bill photos, camera, a bill on a spend, a bank statement read on 
   await add({ text: 'DMart groceries', area: 'personal', kind: 'spend', amount: '1200', category: 'food', necessary: 'yes' });
 
   // A bill for that spend: a large photo, made smaller and locked in pieces on this device.
-  await sections.getByRole('button', { name: 'Money' }).click();
+  await sections.getByRole('button', { name: 'Finance' }).click();
   await page.getByRole('button', { name: 'Add a bill for DMart groceries' }).click();
   const up = page.getByRole('dialog', { name: 'Upload bills' });
   await up.waitFor();
@@ -1547,7 +1577,7 @@ test('uploads: bill photos, camera, a bill on a spend, a bank statement read on 
   await st.getByLabel('Bank account').fill('HDFC savings');
   await st.getByLabel('Choose statements').setInputFiles([{ name: 'hdfc-dec.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) }]);
   await st.getByText('Statement saved').waitFor();
-  await st.getByText('2 money-out lines · 1 already spends · 1 to check in Money').waitFor();
+  await st.getByText('2 money-out lines · 1 already spends · 1 to check in Finance').waitFor();
   await page.setViewportSize({ width: 390, height: 844 });
   assert.deepEqual(await check('phone statement'), []);
   await page.screenshot({ path: `${SHOTS}/phone-upload-statement.png` });
@@ -1587,7 +1617,7 @@ test('uploads: bill photos, camera, a bill on a spend, a bank statement read on 
   await p2.getByLabel('Password', { exact: true }).fill(NEW_PASSWORD);
   await p2.getByRole('button', { name: 'Open' }).click();
   await p2.getByRole('heading', { name: 'Today', exact: true }).waitFor();
-  await p2.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Money' }).click();
+  await p2.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Finance' }).click();
   await p2.getByRole('button', { name: 'See the bill for DMart groceries' }).click();
   await p2.getByRole('dialog', { name: 'dmart-bill.jpg' }).getByRole('img', { name: 'dmart-bill.jpg' }).waitFor();
   await ctx2.close();
@@ -1832,7 +1862,7 @@ test('every kind of record syncs; a second browser reads it; trouble is said in 
   await add({ text: 'Send the invoice', area: 'professional', kind: 'task' }, p);
   await add({ text: 'Standup', area: 'professional', kind: 'schedule', time: '09:30' }, p);
   await add({ text: 'Lunch', area: 'personal', kind: 'spend', amount: '250', category: 'food', necessary: 'yes' }, p);
-  await section(p, 'Money');
+  await section(p, 'Finance');
   await p.getByLabel('Limit for').selectOption('food');
   await p.getByLabel('Per month (₹)').fill('500');
   await p.getByRole('button', { name: 'Set limit' }).click();
@@ -1921,7 +1951,7 @@ test('every kind of record syncs; a second browser reads it; trouble is said in 
   await unlock(p2);
   for (const t of ['A thought', 'Send the invoice', 'Standup', 'Lunch']) await p2.locator('.columns').getByText(t, { exact: true }).first().waitFor();
   assert.equal(await p2.locator('.money .big').textContent(), '₹19,750');
-  await section(p2, 'Money');
+  await section(p2, 'Finance');
   await p2.getByRole('cell', { name: '₹500', exact: true }).waitFor();
   await section(p2, 'People');
   await p2.getByRole('article', { name: 'Ravi' }).getByText(/contacted today/).waitFor();
@@ -2063,7 +2093,7 @@ test('search: everything with Ctrl+K, one tab with its box, spelling put right, 
   await p.keyboard.type('slry');
   await dialog.getByText('Showing results for').waitFor();
   await dialog.getByRole('region', { name: 'Tasks, 1 found' }).waitFor();
-  await dialog.getByRole('region', { name: 'Money, 1 found' }).waitFor();
+  await dialog.getByRole('region', { name: 'Finance, 1 found' }).waitFor();
   await sizes('search results');
   await dialog.getByRole('button', { name: 'Search for “slry” instead' }).click();
   await dialog.getByText('Nothing found for “slry”.').waitFor();
@@ -2080,7 +2110,7 @@ test('search: everything with Ctrl+K, one tab with its box, spelling put right, 
   await dialog.getByRole('button', { name: /Salary lunch/ }).click();
   await dialog.getByRole('article').getByText('Food', { exact: true }).waitFor();
   await sizes('search detail');
-  await dialog.getByRole('button', { name: 'Open Money' }).click();
+  await dialog.getByRole('button', { name: 'Open Finance' }).click();
   await p.locator('.just-found').getByText('Salary lunch with the team').waitFor();
   assert.equal(await dialog.count(), 0);
 
@@ -2093,7 +2123,7 @@ test('search: everything with Ctrl+K, one tab with its box, spelling put right, 
   await dialog.waitFor({ state: 'detached' });
 
   // Every list tab has its own box; Today, Reports and the profile have none.
-  for (const tab of ['Tasks', 'Reviews', 'Money', 'Projects', 'People', 'Health', 'Decisions', 'Bylaws']) {
+  for (const tab of ['Tasks', 'Reviews', 'Finance', 'Projects', 'People', 'Health', 'Decisions', 'Bylaws']) {
     await section(p, tab);
     await p.getByRole('textbox', { name: `Search ${tab}` }).waitFor();
   }

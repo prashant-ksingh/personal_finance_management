@@ -10,7 +10,7 @@ import { changeGrocery, changeHabit, changeMeal, changePortion, newGrocery, newH
 import { newContact, newPerson, updatePerson } from './people'
 import { currentProfile, updateProfile } from './profile'
 import { newProject, setProgress } from './projects'
-import { newEntry } from './records'
+import { editMoney, newEntry } from './records'
 import { newReview, start } from './reviews'
 import { updateTask } from './tasks'
 import { changeUsageLimit, newUsageLimit } from './usage'
@@ -18,6 +18,7 @@ import { changeUsageLimit, newUsageLimit } from './usage'
 export async function oneOfEveryKind(now: Date, id: () => string = () => crypto.randomUUID()): Promise<BoardRecord[]> {
   const entry = (f: Parameters<typeof newEntry>[0]) => newEntry(f, now, id())
   const task = entry({ area: 'professional', kind: 'task', text: 'Send the invoice' })
+  const lunch = entry({ area: 'personal', kind: 'spend', text: 'Lunch', amount: 25000, category: 'food', necessary: true })
   const person = newPerson({ name: 'Ravi', relation: 'Cousin', notes: '', keepInTouchDays: 14 }, now, id())
   const decision = newDecision({ area: 'personal', title: 'No lending this month', reason: 'Savings goal', coolingHours: 24 }, now, id())
   const bylaw = newBylaw(1, 'Savings first', 'Save 20% before any spending.', now, id())
@@ -36,7 +37,8 @@ export async function oneOfEveryKind(now: Date, id: () => string = () => crypto.
     task,
     updateTask(task, { status: 'progress' }, now),
     entry({ area: 'professional', kind: 'schedule', text: 'Standup', time: '09:30' }),
-    entry({ area: 'personal', kind: 'spend', text: 'Lunch', amount: 25000, category: 'food', necessary: true }),
+    lunch,
+    editMoney(lunch, { why: 'With a client', method: 'upi' }, now),
     entry({ area: 'personal', kind: 'received', text: 'Paid back', amount: 5000, personId: person.id }),
     entry({ area: 'personal', kind: 'budget', text: 'Monthly budget', amount: 2000000 }),
     newLimit('food', 500000, now, id()),

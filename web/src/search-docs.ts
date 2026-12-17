@@ -9,7 +9,7 @@ import { IDEA_LABEL, INBOX_STATUS_LABEL, inboxList, sourceOf } from './inbox'
 import { HABIT_MODE_LABEL, HABIT_WHEN_LABEL, MEAL_LABEL, measure } from './life'
 import { HOW_LABEL, PERSON_COLOURS } from './people'
 import { PERIOD_LABEL, type Review } from './reviews'
-import { AREA_LABEL, CATEGORY_LABEL, formatRupees, KIND_LABEL, localDay, type Entry } from './records'
+import { AREA_LABEL, CATEGORY_LABEL, METHOD_LABEL, formatRupees, KIND_LABEL, localDay, type Entry } from './records'
 import type { Doc } from './search'
 import { PRIORITY_LABEL, STATUS_LABEL, taskStatus } from './tasks'
 import type { ProjectStatus } from './projects'
@@ -112,6 +112,8 @@ export function searchDocs(records: BoardRecord[], now: Date): BoardDoc[] {
           ...show('Necessary?', e.necessary === undefined ? undefined : e.necessary ? 'Necessary' : 'Not necessary'),
           ...(e.important ? say('Marked', 'Important') : []),
           ...say('Over a limit because', e.overReason),
+          ...say('Reason', e.why),
+          ...show('Paid by', e.method && METHOD_LABEL[e.method]),
           ...area,
         ],
         { amount: e.amount },

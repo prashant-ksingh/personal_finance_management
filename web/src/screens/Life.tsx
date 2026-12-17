@@ -489,7 +489,7 @@ export function FoodPart({ data, now, onSave, onStore, onShow, targets }: LifePr
       {customise && <PortionsDialog use="food" portions={data.portions} onSave={onSave} onClose={() => setCustomise(false)} />}
       <ConfirmDialog open={!!ask} title={`Remove ${ask?.text ?? ''}?`} onClose={() => setAsk(null)}
         actions={<><button className="primary" onClick={() => { const m = ask!; setAsk(null); void run(() => onSave(changeMeal(m, { removed: true }, new Date()))) }}>Remove the food</button><button className="ghost" onClick={() => setAsk(null)}>Keep it</button></>}>
-        <p>The money you spent stays in Money.</p>
+        <p>The money you spent stays in Finance.</p>
       </ConfirmDialog>
     </>
   )
@@ -609,7 +609,7 @@ function MealForm({ edit, day, data, now, onSave, onStore, onDone, onCustomise }
         {!edit?.spendId && <label>Cost, ₹ (optional)<input inputMode="decimal" value={cost} onChange={(e) => setCost(e.target.value)} /></label>}
         {cost.trim() !== '' && <label>Necessary?<select value={necessary} onChange={(e) => setNecessary(e.target.value as '' | 'yes' | 'no')}><option value="">Choose…</option><option value="yes">Yes</option><option value="no">No</option></select></label>}
       </div>
-      {cost.trim() !== '' && <p className="muted small">The cost is saved once and shows in Money as a food spend.</p>}
+      {cost.trim() !== '' && <p className="muted small">The cost is saved once and shows in Finance as a food spend.</p>}
       {warnings.length > 0 && (
         <label>{warnings.join(' ')} Why spend it?<input value={reason} maxLength={500} onChange={(e) => setReason(e.target.value)} /></label>
       )}

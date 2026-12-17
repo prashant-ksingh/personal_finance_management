@@ -87,7 +87,7 @@ export function Shell({ view, onView, now, sync, syncNote, clashNote, onClashSee
         <div className="s-group">Important</div>
         {item('home', ICON.home, 'Today', badges.home)}
         {item('reviews', ICON.reviews, 'Evening review', badges.reviews)}
-        {item('money', ICON.money, 'Money')}
+        {item('money', ICON.money, 'Finance')}
         {item('decisions', ICON.decisions, 'Decisions', badges.decisions)}
         <div className="s-group">Quick actions</div>
         <button className="s-item" title="Add a spend" onClick={() => { setDrawer(false); onQuick('spend') }}>

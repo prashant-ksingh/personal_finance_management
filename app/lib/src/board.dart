@@ -6,6 +6,10 @@ import 'dart:convert';
 import 'model.dart';
 
 const areas = ['professional', 'both', 'personal'];
+/// How money was paid or came in (the website's list).
+const methods = ['upi', 'cash', 'card', 'bank', 'other'];
+const methodLabel = {'upi': 'UPI', 'cash': 'Cash', 'card': 'Card', 'bank': 'Bank transfer', 'other': 'Other'};
+const maxWhy = 500;
 const areaLabel = {'professional': 'Professional', 'both': 'Both', 'personal': 'Personal'};
 
 /// The switch on Today (owner 2026-12-17), in its order, with the short words of the tags.
@@ -72,6 +76,8 @@ class Entry {
     this.due,
     this.label,
     this.personId,
+    this.why,
+    this.method,
   });
 
   final String id;
@@ -97,6 +103,10 @@ class Entry {
   /// Spends and money received: the person.
   final String? personId;
 
+  /// Spends and money received: why it was paid, and how.
+  final String? why;
+  final String? method;
+
   /// The next version, the same record with some fields changed. Pass a value of ''
   /// for [due] or [label] to clear them.
   Entry next(DateTime now, {String? text, String? status, String? priority, String? due, String? label, bool? necessary}) => Entry(
@@ -118,7 +128,40 @@ class Entry {
         due: due == '' ? null : (due ?? this.due),
         label: label == '' ? null : (label ?? this.label),
         personId: personId,
+        why: why,
+        method: method,
       );
+
+  /// The next version of a spend or money received with something put right; '' clears the person,
+  /// the reason or how it was paid. The old version stays in the history.
+  Entry editMoney(DateTime now, {String? text, int? amount, String? day, String? area, String? category, bool? necessary, String? method, String? personId, String? why}) {
+    if (kind != 'spend' && kind != 'received') throw ArgumentError('Only a spend or money received can be changed here.');
+    final t = text?.trim(), w = why?.trim();
+    if (t != null && t.length > maxText) throw ArgumentError('Keep it under $maxText letters.');
+    if (amount != null && amount <= 0) throw ArgumentError('The amount must be more than zero.');
+    if (day != null && !_day.hasMatch(day)) throw ArgumentError('Pick the day.');
+    if (w != null && w.length > maxWhy) throw ArgumentError('Keep the reason under $maxWhy letters.');
+    String? put(String? next, String? old) => next == null ? old : (next.isEmpty ? null : next);
+    final who = put(personId, this.personId);
+    if (kind == 'received' && who == null) throw ArgumentError('Money received needs a person.');
+    return Entry(
+      id: id,
+      version: version + 1,
+      created: isoOf(now),
+      day: day ?? this.day,
+      area: area ?? this.area,
+      kind: kind,
+      text: t ?? this.text,
+      amount: amount ?? this.amount,
+      category: kind == 'spend' ? (category ?? this.category) : this.category,
+      necessary: kind == 'spend' ? (necessary ?? this.necessary) : this.necessary,
+      important: important,
+      overReason: overReason,
+      personId: who,
+      why: put(w, this.why),
+      method: put(method, this.method),
+    );
+  }
 
   Map<String, Object> toJson() => {
         'id': id,
@@ -139,6 +182,8 @@ class Entry {
         'due': ?due,
         'label': ?label,
         'personId': ?personId,
+        'why': ?why,
+        'method': ?method,
       };
 
   /// The record as the website reads it; null when it is not a valid entry.
@@ -162,7 +207,9 @@ class Entry {
         (e['category'] == null || categories.contains(e['category'])) &&
         (e['necessary'] == null || e['necessary'] is bool) &&
         (e['important'] == null || e['important'] is bool) &&
-        (e['overReason'] == null || (e['overReason'] is String && (e['overReason'] as String).length <= maxText));
+        (e['overReason'] == null || (e['overReason'] is String && (e['overReason'] as String).length <= maxText)) &&
+        (e['why'] == null || (e['why'] is String && (e['why'] as String).isNotEmpty && (e['why'] as String).length <= maxWhy)) &&
+        (e['method'] == null || methods.contains(e['method']));
     if (!ok) return null;
     return Entry(
       id: id,
@@ -183,6 +230,8 @@ class Entry {
       due: e['due'] as String?,
       label: e['label'] as String?,
       personId: e['personId'] as String?,
+      why: e['why'] as String?,
+      method: e['method'] as String?,
     );
   }
 }

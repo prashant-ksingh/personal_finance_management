@@ -1147,6 +1147,16 @@ ul.plain {
   padding: 0;
 }
 
+.spends .open-row { flex: 1 1 10rem; min-width: 0; min-height: 44px; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--text); font-weight: 500; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
+.spends .open-row:hover { color: var(--primary); text-decoration: underline; }
+
+/* One record's facts, as name and value (2026-12-17). */
+.facts { display: grid; gap: 0; margin: 0 0 1rem; }
+.facts > div { display: grid; grid-template-columns: minmax(6.5rem, 9rem) minmax(0, 1fr); gap: 0.75rem; padding: 0.5rem 0; border-top: 1px solid var(--line); }
+.facts > div:first-child { border-top: 0; }
+.facts dt { color: var(--muted); }
+.facts dd { margin: 0; overflow-wrap: anywhere; }
+
 .spends .reason {
   flex-basis: 100%;
   color: var(--muted);

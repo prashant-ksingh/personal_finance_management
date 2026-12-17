@@ -96,7 +96,7 @@ class _HomeShellState extends State<HomeShell> {
           ),
           child: Row(children: [
             _NavItem('Today', Icons.home_outlined, tab == AppTab.today, () => go(AppTab.today)),
-            _NavItem('Money', Icons.currency_rupee, tab == AppTab.money, () => go(AppTab.money)),
+            _NavItem('Finance', Icons.currency_rupee, tab == AppTab.money, () => go(AppTab.money)),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 4),
               child: Tooltip(
@@ -369,7 +369,7 @@ class AppDrawer extends StatelessWidget {
           item(Icons.gavel, 'Decisions', () => openPage(context, state, (s) => DecisionsPage(state: s))),
           item(Icons.timeline, 'Projects', () => openPage(context, state, (s) => ProjectsPage(state: s))),
           group('Life'),
-          item(Icons.currency_rupee, 'Money', () => go(AppTab.money)),
+          item(Icons.currency_rupee, 'Finance', () => go(AppTab.money)),
           item(Icons.person_outline, 'People', () => go(AppTab.people)),
           item(Icons.favorite_border, 'Health', () => openPage(context, state, (s) => HealthPage(state: s))),
           group('Board'),

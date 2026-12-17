@@ -77,7 +77,7 @@ class TodayPage extends StatelessWidget {
           ]),
           Semantics(
             button: true,
-            label: 'Money left this month: ${money.left == null ? rupees(money.spent) : rupees(money.left!)}. Open Money',
+            label: 'Money left this month: ${money.left == null ? rupees(money.spent) : rupees(money.left!)}. Open Finance',
             excludeSemantics: true,
             child: InkWell(
             borderRadius: BorderRadius.circular(radius),
@@ -90,7 +90,7 @@ class TodayPage extends StatelessWidget {
                 style: TextStyle(color: p.dark ? p.text : Colors.white, fontSize: 32, fontWeight: FontWeight.w800),
               ),
               Text(
-                money.budget == null ? 'spent so far · set a budget in Money' : 'of ${rupees(money.budget!)} · spent ${rupees(money.spent)}',
+                money.budget == null ? 'spent so far · set a budget in Finance' : 'of ${rupees(money.budget!)} · spent ${rupees(money.spent)}',
                 style: TextStyle(color: p.dark ? p.blueInk : Colors.white70, fontSize: 14),
               ),
               if (money.budget != null) ...[const SizedBox(height: 10), Bar(money.budget! == 0 ? 1 : money.spent / money.budget!, bad: (money.left ?? 0) < 0)],
