@@ -899,6 +899,7 @@ test('income: a salary without a person, with a comment, from Quick add; counted
   await form.getByRole('button', { name: 'Add', exact: true }).click();
   await form.getByText('Write what it was, like Salary.').waitFor();
   await form.getByRole('button', { name: 'Salary' }).click();
+  assert.equal(await form.getByRole('alert').count(), 0, 'the message goes once it is answered');
   await form.getByLabel('Amount (₹)').fill('50000');
   await form.getByLabel('Comment').fill('December, with the bonus');
   for (const [name, [width, height]] of Object.entries(VIEWPORTS)) {

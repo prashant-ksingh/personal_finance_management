@@ -617,7 +617,7 @@ function Composer({ startArea, quickSpend, quickKind, onAdd, check }: { startAre
       </div>
       {kind === 'received' && (
         <div className="chips" role="group" aria-label="What was it?">
-          {INCOMES.map((i) => <button key={i} type="button" className={text.trim() === i ? 'chip primary' : 'chip'} aria-pressed={text.trim() === i} onClick={() => setText(i)}>{i}</button>)}
+          {INCOMES.map((i) => <button key={i} type="button" className={text.trim() === i ? 'chip primary' : 'chip'} aria-pressed={text.trim() === i} onClick={() => { setText(i); setError('') }}>{i}</button>)}
         </div>
       )}
       {warnings.length > 0 && kind === 'spend' && (
