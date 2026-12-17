@@ -46,7 +46,7 @@ class NoticesPage extends StatelessWidget {
             Line(
               lead: Icon(Icons.snooze, color: p.muted),
               title: r.title,
-              sub: 'Back on ${dayWords(state.later[r.key]!, localDay(now))}',
+              sub: 'Until: ${dayWords(state.later[r.key]!, localDay(now))}',
               trailing: TextButton(onPressed: () => state.putOffItem(r.key, 0), child: const Text('Show now')),
               divider: r != off.last,
             ),
