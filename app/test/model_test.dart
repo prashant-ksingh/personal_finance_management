@@ -133,7 +133,7 @@ void main() {
     test('received needs an amount, nobody named is fine (D36); a comment stays through an edit; a person only on money', () {
       final salary = newEntry(area: 'personal', kind: 'received', text: 'Salary', now: now, id: 'x', amount: 100, notes: ' December ');
       expect((salary.personId, salary.notes), (null, 'December'));
-      expect(Entry.valid(salary.toJson()), isTrue);
+      expect(Entry.fromJson(salary.toJson(), 'x', 1)?.notes, 'December');
       expect(salary.editMoney(now, amount: 200).notes, 'December');
       expect(salary.editMoney(now, notes: '').notes, isNull);
       expect(() => newEntry(area: 'personal', kind: 'received', text: 'Salary', now: now, id: 'x'), throwsArgumentError);

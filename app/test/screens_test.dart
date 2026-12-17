@@ -787,6 +787,8 @@ void main() {
     await tapIt(tester, find.widgetWithText(ChoiceChip, 'Salary'));
     await tester.enterText(find.widgetWithText(TextField, 'Amount (₹)'), '50,000');
     await tester.enterText(find.widgetWithText(TextField, 'Comment (optional)'), 'With the bonus');
+    await tester.drag(find.widgetWithText(TextField, 'Amount (₹)'), const Offset(0, 600));
+    await settle(tester);
     await check(tester, '67-income');
     await tapIt(tester, find.widgetWithText(FilledButton, 'Save'));
     final e = s.latest.firstWhere((x) => x.text == 'Salary');
@@ -946,7 +948,7 @@ void main() {
     await tester.scrollUntilVisible(find.textContaining('rent help'), 300, scrollable: find.byType(Scrollable).first);
     await tapIt(tester, find.textContaining('rent help'));
     final sheet = find.byType(BottomSheet);
-    expect(find.descendant(of: sheet, matching: find.text('Not written')), findsNWidgets(2));
+    expect(find.descendant(of: sheet, matching: find.text('Not written')), findsNWidgets(3));
     expect(find.descendant(of: sheet, matching: find.text('Ravi')), findsOneWidget);
     await expectLater(tester, meetsGuideline(textContrastGuideline));
     await check(tester, '27-finance-detail');
