@@ -8,6 +8,12 @@ import 'model.dart';
 const areas = ['professional', 'both', 'personal'];
 const areaLabel = {'professional': 'Professional', 'both': 'Both', 'personal': 'Personal'};
 
+/// The switch on Today (owner 2026-12-17), in its order, with the short words of the tags.
+const areaViews = [('personal', 'Personal'), ('both', 'Both'), ('professional', 'Work')];
+
+/// Both shows everything; the others show their own records and those marked "both".
+bool inView(String view, String area) => view == 'both' || area == 'both' || area == view;
+
 /// Kinds written from the phone. `budget` is set on the website; `received` is money got from a person.
 const kinds = ['note', 'task', 'schedule', 'spend'];
 const kindLabel = {'note': 'Note', 'task': 'Task', 'schedule': 'Schedule', 'spend': 'Spend', 'budget': 'Budget', 'received': 'Got money'};

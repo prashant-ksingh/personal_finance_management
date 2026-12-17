@@ -4,7 +4,7 @@ import { daysSinceContact, dueForContact, type Contact, type Person } from './pe
 import { expectedProgress, isBehind, type Project } from './projects'
 import { shortfalls, type HealthLog, type HealthTarget } from './health'
 import { current, eveningDue, latestReviews, overdue, PERIOD_LABEL, type Review } from './reviews'
-import { latestVersions, localDay, scheduleFor, type Entry } from './records'
+import { latestVersions, localDay, scheduleFor, type Area, type Entry } from './records'
 
 export type View = 'home' | 'reviews' | 'money' | 'projects' | 'people' | 'health' | 'decisions' | 'bylaws' | 'reports'
 
@@ -27,6 +27,8 @@ export interface NeedItem {
   tag: string
   tone: Tone
   view: View
+  /** The area of the record it is about, when it has one. */
+  area?: Area
 }
 
 export interface SpendDay {
@@ -93,11 +95,11 @@ export function needsYou(d: BoardData, now: Date): NeedItem[] {
   }
 
   for (const p of latest(d.projects).filter((p) => isBehind(p, now)))
-    out.push({ key: `project-${p.id}`, title: p.name, sub: `${p.progress}% done, ${expectedProgress(p, now)}% expected`, tag: 'Behind', tone: 'red', view: 'projects' })
+    out.push({ key: `project-${p.id}`, title: p.name, sub: `${p.progress}% done, ${expectedProgress(p, now)}% expected`, tag: 'Behind', tone: 'red', view: 'projects', area: p.area })
 
   const day = 24 * 3_600_000
   for (const x of latest(d.decisions).filter((x) => statusOf(x, now) === 'cooling' && bindingAt(x).getTime() - now.getTime() <= day))
-    out.push({ key: `decision-${x.id}`, title: x.title, sub: `Binding ${whenLabel(bindingAt(x), now)}`, tag: 'Cooling', tone: 'gold', view: 'decisions' })
+    out.push({ key: `decision-${x.id}`, title: x.title, sub: `Binding ${whenLabel(bindingAt(x), now)}`, tag: 'Cooling', tone: 'gold', view: 'decisions', area: x.area })
 
   const short = shortfalls(d.health, d.healthTargets, now)
   if (short.length) out.push({ key: 'health', title: 'Health this week', sub: short[0], tag: 'Behind', tone: 'red', view: 'health' })

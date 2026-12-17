@@ -8,6 +8,7 @@ import {
   formatRupees,
   KIND_LABEL,
   KINDS,
+  latestVersions,
   localDay,
   MAX_TEXT,
   moneyLeft,
@@ -19,6 +20,7 @@ import {
   type Kind,
   type NewEntry,
 } from '../records'
+import { AREA_SHORT, AREA_VIEWS, inView, todayArea } from '../area'
 import { necessity, overLimits, type Limit } from '../finance'
 import { needsYou, planFor, runningSpend, spendDays, type BoardData, type NeedItem } from '../dashboard'
 import { greet } from '../greetings'
@@ -55,10 +57,14 @@ const EMPTY: BoardData = { people: [], contacts: [], projects: [], decisions: []
 export function Home({ entries, limits, board = EMPTY, bylaws = [], name = '', reviewDue = false, onReview, onGo, quickSpend = 0, onAsk, now, onAdd, onSave }: Props) {
   const day = localDay(now)
   const month = day.slice(0, 7)
-  const schedule = scheduleFor(entries, day)
+  const [area, setArea] = useState(() => todayArea.get())
+  // Only what belongs to the chosen area; money, people and health stay whole, or their numbers would be wrong.
+  const mine = latestVersions(entries).filter((e) => inView(area, e.area))
+  const schedule = scheduleFor(mine, day)
   const money = moneyLeft(entries, month)
   const byArea = columns(entries, day)
-  const needs = needsYou(board, now)
+  const needs = needsYou(board, now).filter((n) => inView(area, n.area))
+  const plan = planFor(entries, board.reviews, now)
   const hello = greet(now, name)
 
   return (
@@ -67,6 +73,10 @@ export function Home({ entries, limits, board = EMPTY, bylaws = [], name = '', r
         <div className="hello">
           <h1>{hello.title}</h1>
           <p className="muted">{hello.line}</p>
+          <div className="areasw" role="group" aria-label="Show on Today">
+            {AREA_VIEWS.map((a) => <button key={a} type="button" aria-pressed={area === a} onClick={() => { todayArea.set(a); setArea(a) }}>{AREA_SHORT[a]}</button>)}
+          </div>
+          {area !== 'both' && <p className="muted small">Money, people and health show everything.</p>}
         </div>
         <div className="chips">
           <span className="chip">{now.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })}</span>
@@ -77,11 +87,11 @@ export function Home({ entries, limits, board = EMPTY, bylaws = [], name = '', r
         </div>
       </div>
 
-      <Composer quickSpend={quickSpend} onAdd={onAdd} check={(s) => overLimits(entries, limits, month, s)} />
+      <Composer startArea={area} quickSpend={quickSpend} onAdd={onAdd} check={(s) => overLimits(entries, limits, month, s)} />
 
       <section className="bento" aria-label="Board at a glance">
         <ReviewCard reviewDue={reviewDue} onReview={onReview} reviews={board.reviews} bylaws={bylaws} now={now} />
-        {onSave && <TodayTasksCard entries={entries} now={now} onSave={onSave} onBoard={() => onGo?.('tasks')} />}
+        {onSave && <TodayTasksCard entries={entries} area={area} now={now} onSave={onSave} onBoard={() => onGo?.('tasks')} />}
 
         <article className="card" aria-labelledby="today-title">
           <h2 id="today-title">Today</h2>
@@ -106,16 +116,16 @@ export function Home({ entries, limits, board = EMPTY, bylaws = [], name = '', r
           <Necessity entries={entries} month={month} />
         </article>
 
-        <NeedsCard needs={needs} onGo={onGo} plan={planFor(entries, board.reviews, now)} />
+        <NeedsCard needs={needs} onGo={onGo} plan={{ ...plan, items: plan.items.filter((e) => inView(area, e.area)) }} />
 
         <SpendDots entries={entries} month={month} today={day} />
         <HealthRing board={board} now={now} onGo={onGo} />
-        <ProjectsCard board={board} now={now} onGo={onGo} />
+        <ProjectsCard board={{ ...board, projects: latest(board.projects).filter((p) => inView(area, p.area)) }} now={now} onGo={onGo} />
         <SpendLine entries={entries} now={now} budget={money.budget} />
       </section>
 
       <section className="columns" aria-label="Today by area">
-          {AREAS.map((a) => (
+          {AREAS.filter((a) => inView(area, a)).map((a) => (
             <article key={a} className="card column" aria-labelledby={`col-${a}`}>
               <h2 id={`col-${a}`}>{AREA_LABEL[a]}</h2>
               {byArea[a].length ? (
@@ -374,8 +384,8 @@ function Money({ money, onSetBudget }: { money: ReturnType<typeof moneyLeft>; on
 }
 
 /** One input box; area, type, time and amount switch inside it, like choosing a model in a chat box. */
-function Composer({ quickSpend, onAdd, check }: { quickSpend: number; onAdd: (e: NewEntry) => Promise<void>; check: (s: { category: Category; amount: number }) => string[] }) {
-  const [area, setArea] = useState<Area>('both')
+function Composer({ startArea, quickSpend, onAdd, check }: { startArea: Area; quickSpend: number; onAdd: (e: NewEntry) => Promise<void>; check: (s: { category: Category; amount: number }) => string[] }) {
+  const [area, setArea] = useState<Area>(startArea)
   const [kind, setKind] = useState<Exclude<Kind, 'budget'>>(quickSpend ? 'spend' : 'note')
   const [text, setText] = useState('')
   const [time, setTime] = useState('')
@@ -388,6 +398,13 @@ function Composer({ quickSpend, onAdd, check }: { quickSpend: number; onAdd: (e:
   const [error, setError] = useState('')
   const form = useRef<HTMLFormElement>(null)
   const box = useRef<HTMLTextAreaElement>(null)
+
+  // The switch above sets the area of the next entry; what is already typed stays.
+  const [from, setFrom] = useState(startArea)
+  if (startArea !== from) {
+    setFrom(startArea)
+    setArea(startArea)
+  }
 
   // A new quick action switches the box to a spend (during render, as React recommends), then focuses it.
   const [seen, setSeen] = useState(quickSpend)

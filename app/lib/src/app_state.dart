@@ -227,6 +227,15 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// What Today shows: personal, both or professional. A setting of this phone.
+  String todayArea = 'both';
+
+  Future<void> setTodayArea(String a) async {
+    todayArea = a;
+    notifyListeners();
+    await settings.write('today_area', a);
+  }
+
   /// The fingerprint can open the board on this phone now.
   Future<bool> fingerprintReady() async {
     final f = fingerprint;
@@ -299,6 +308,8 @@ class AppState extends ChangeNotifier {
 
   Future<void> start() async {
     lockMinutes = parseLockMinutes(await settings.read('lock_minutes'));
+    final kept = await settings.read('today_area');
+    todayArea = areas.contains(kept) ? kept! : 'both';
     _phoneId = await settings.read('phone_id') ?? '';
     _link = await store.link();
     paired = (await store.header()) != null && _link != null;

@@ -28,13 +28,15 @@ class TodayPage extends StatelessWidget {
     final now = s.clock();
     final day = localDay(now);
     final latest = s.latest;
-    final tasks = todayTasks(latest, day);
+    // Only what belongs to the chosen area; money, people and health stay whole, or their numbers would be wrong.
+    final mine = latest.where((e) => inView(s.todayArea, e.area)).toList();
+    final tasks = todayTasks(mine, day);
     final doneCount = tasks.where((e) => taskStatus(e) == 'done').length;
-    final schedule = scheduleFor(latest, day);
+    final schedule = scheduleFor(mine, day);
     final hm = '${two(now.hour)}:${two(now.minute)}';
     final upcoming = schedule.where((e) => (e.time ?? '').compareTo(hm) >= 0).toList();
     final money = moneyLeft(latest, monthOf(now));
-    final notes = latest.where((e) => e.day == day && e.kind == 'note').toList()..sort((a, b) => b.created.compareTo(a.created));
+    final notes = mine.where((e) => e.day == day && e.kind == 'note').toList()..sort((a, b) => b.created.compareTo(a.created));
     final evening = currentReview(s.reviews, 'evening', now);
     final reviewOpen = evening == null || evening.status == 'scheduled' || evening.status == 'open';
     final hello = greet(now, s.profile.name);
@@ -53,6 +55,10 @@ class TodayPage extends StatelessWidget {
           if (s.syncNote.isNotEmpty)
             Panel(color: p.redSoft, children: [Text(s.syncNote, style: TextStyle(color: p.red, fontSize: 15, fontWeight: FontWeight.w600))]),
           PageTitle(hello.title, sub: hello.line, kicker: '${weekdays[now.weekday - 1]}, ${now.day} ${months[now.month - 1]}'),
+          Semantics(container: true, label: 'Show on Today', child: chipRow(areaViews, s.todayArea, s.setTodayArea)),
+          if (s.todayArea != 'both')
+            Padding(padding: const EdgeInsets.only(top: 4), child: Text('Money, people and health show everything.', style: TextStyle(fontSize: 14, color: p.muted))),
+          const SizedBox(height: 8),
           Wrap(spacing: 8, runSpacing: 8, children: [
             if (reviewOpen) QuickButton(now.hour >= 20 ? 'Evening review now' : 'Evening review at 21:00', strong: now.hour >= 20, onPressed: () => go(AppTab.reviews)),
             QuickButton('☑ Board', onPressed: () => openPage(context, s, (x) => TasksBoardPage(state: x))),

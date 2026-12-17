@@ -1506,6 +1506,11 @@ ul.plain {
   gap: 0.5rem;
 }
 
+/* Personal, Both, Work on Today (2026-12-17). */
+.areasw { display: inline-flex; gap: 2px; margin-top: 0.5rem; padding: 3px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); }
+.areasw button { min-height: 44px; padding: 0 1rem; border: 0; border-radius: 999px; background: transparent; color: var(--text); font-size: 0.9375rem; font-weight: 600; cursor: pointer; }
+.areasw button[aria-pressed='true'] { background: var(--fill); color: #fff; }
+
 .chip {
   display: inline-flex;
   align-items: center;

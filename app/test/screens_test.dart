@@ -530,6 +530,30 @@ void main() {
     await check(tester, '20-profile');
   });
 
+  testWidgets('today: Personal, Both, Work filters tasks, schedule and the count; money stays; kept on the phone', (tester) async {
+    await phoneSize(tester);
+    final s = await board(tester);
+    Finder chip(String l) => find.widgetWithText(ChoiceChip, l);
+    expect(find.text('1 of 4 done'), findsOneWidget);
+    final left = find.textContaining('· spent ₹');
+    await tester.scrollUntilVisible(left, 300, scrollable: find.byType(Scrollable).first);
+    final words = tester.widget<Text>(left).data;
+    await tester.scrollUntilVisible(chip('Work'), -300, scrollable: find.byType(Scrollable).first);
+    await tapIt(tester, chip('Work'));
+    expect(find.text('1 of 2 done'), findsOneWidget);
+    expect(find.text('Buy medicine for Maa'), findsNothing);
+    expect(find.text('Dentist on MG Road'), findsNothing);
+    expect(find.text('Call with the architect'), findsWidgets);
+    await expectLater(tester, meetsGuideline(textContrastGuideline));
+    await check(tester, '26-today-work');
+    expect(await tester.runAsync(() => s.settings.read('today_area')), 'professional');
+    await tester.scrollUntilVisible(left, 300, scrollable: find.byType(Scrollable).first);
+    expect(tester.widget<Text>(left).data, words, reason: 'money counts everything');
+    await tester.scrollUntilVisible(find.text('Add anything'), 300, scrollable: find.byType(Scrollable).first);
+    await tapIt(tester, find.text('Add anything'));
+    expect(tester.widgetList<ChoiceChip>(find.descendant(of: find.byType(BottomSheet), matching: find.widgetWithText(ChoiceChip, 'Professional'))).every((c) => c.selected), isTrue);
+  });
+
   testWidgets('looks: the phone setting is Peach by day and Plum at night; each look shows and Undo goes back', (tester) async {
     await phoneSize(tester);
     tester.platformDispatcher.platformBrightnessTestValue = Brightness.light;

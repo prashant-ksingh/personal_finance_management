@@ -41,7 +41,7 @@ class _AddSheetState extends State<AddSheet> {
   final amount = TextEditingController();
   final reason = TextEditingController();
   late String kind = widget.kind ?? (widget.tomorrow ? 'task' : 'note');
-  late String area = widget.area ?? 'both';
+  late String area = widget.area ?? widget.state.todayArea;
   late String? personId = widget.personId;
   bool kindChosen = false, catChosen = false, personChosen = false, dayChosen = false;
   String category = 'other';

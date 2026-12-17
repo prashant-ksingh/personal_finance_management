@@ -1634,6 +1634,15 @@ test('tasks: a work board with status, priority, due day and label; today ticks 
   for (const [name, [width, height]] of Object.entries(VIEWPORTS)) {
     await p.setViewportSize({ width, height });
     assert.deepEqual(await check(`${name} today tasks`, p), []);
+    // The switch: tasks and the count follow the area, and it is remembered (owner 2026-12-17).
+    const sw = p.getByRole('group', { name: 'Show on Today' });
+    for (const b of await sw.getByRole('button').all()) assert.ok(await onTop(b), `${name}: an area button is covered`);
+    await sw.getByRole('button', { name: 'Work' }).click();
+    await p.getByText('Money, people and health show everything.').waitFor();
+    assert.equal(await p.locator('#entry-area').inputValue(), 'professional');
+    assert.deepEqual(await check(`${name} today, work only`, p), []);
+    await p.screenshot({ path: `${SHOTS}/${name}-today-work.png`, fullPage: true });
+    await sw.getByRole('button', { name: 'Both' }).click();
   }
   await p.setViewportSize({ width: 1440, height: 900 });
   await card.getByRole('button', { name: 'Board ›' }).click();

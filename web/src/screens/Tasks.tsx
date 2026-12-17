@@ -1,9 +1,9 @@
 import { useMemo, useState } from 'react'
+import { AREA_SHORT, inView } from '../area'
 import { latestVersions, localDay, PRIORITIES, TASK_STATUSES, type Area, type Entry, type NewEntry, type Priority, type TaskStatus } from '../records'
 import { board, nextDay, PRIORITY_LABEL, STATUS_LABEL, SUGGESTED_LABELS, taskRefs, todayTasks, updateTask, type TaskPatch } from '../tasks'
 
 const STATUS_ICON: Record<TaskStatus, string> = { backlog: '◌', todo: '○', progress: '◐', done: '●', cancelled: '⊘' }
-const AREA_SHORT: Record<Area, string> = { professional: 'Work', personal: 'Personal', both: 'Both' }
 type Filter = 'all' | 'professional' | 'personal'
 
 /** The priority mark: "!" for urgent, otherwise one to three bars. */
@@ -150,11 +150,11 @@ function NewTask({ status, area, today, onAdd }: { status: TaskStatus; area: Are
 }
 
 /** Today's tasks on the home screen: tick to finish, move to tomorrow, open the board. */
-export function TodayTasksCard({ entries, now, onSave, onBoard }: { entries: Entry[]; now: Date; onSave: (e: Entry) => Promise<void>; onBoard: () => void }) {
+export function TodayTasksCard({ entries, area = 'both', now, onSave, onBoard }: { entries: Entry[]; area?: Area; now: Date; onSave: (e: Entry) => Promise<void>; onBoard: () => void }) {
   const today = localDay(now)
   const latest = useMemo(() => latestVersions(entries), [entries])
   const refs = useMemo(() => taskRefs(entries), [entries])
-  const list = todayTasks(latest, today)
+  const list = todayTasks(latest, today).filter((e) => inView(area, e.area))
   const done = list.filter((e) => e.status === 'done').length
   const [msg, setMsg] = useState('')
   const pct = list.length ? done / list.length : 0
@@ -175,6 +175,7 @@ export function TodayTasksCard({ entries, now, onSave, onBoard }: { entries: Ent
                 <span className="tbox" aria-hidden="true">✓</span>
               </button>
               <span className="tt">{e.text}<span className="tmeta"><PriorityMark p={e.priority} />{refs.get(e.id)}{e.status === 'progress' ? ' · In progress' : ''}</span></span>
+              <span className={`atag ${e.area}`}>{AREA_SHORT[e.area]}</span>
               {!isDone && <button className="later" aria-label={`Move to tomorrow: ${e.text}`} onClick={async () => { await onSave(updateTask(e, { due: nextDay(today) }, new Date())); setMsg('Moved to tomorrow') }}>Tomorrow</button>}
             </li>
           )
