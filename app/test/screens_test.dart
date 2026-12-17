@@ -763,6 +763,7 @@ void main() {
     await s.setColours(accent: 'violet', back: 'sky');
     await settle(tester);
     await check(tester, '64-violet-sky');
+    await tester.scrollUntilVisible(find.text('Tasks'), 200, scrollable: find.byType(Scrollable).first);
     await tapIt(tester, find.text('Tasks'));
     await tapIt(tester, find.widgetWithText(ChoiceChip, 'Work'));
     await tapIt(tester, find.text('Filter'));
