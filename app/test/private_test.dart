@@ -30,7 +30,7 @@ void main() {
 
   test('a reminder about a private thing keeps its time and does not say what it is', () {
     final at = DateTime(2026, 12, 17, 16);
-    final all = [Alert(1, at, 'Now: 16:00', 'Dentist'), Alert(2, at, 'Now: 16:00', 'Client call')];
+    final all = [Alert(1, at, 'Now: 16:00', 'Dentist'), Alert(2, at, 'Now: 16:00', 'Client call', onTime: true)];
     final quiet = quietAlerts(all, [all[1]]);
     expect([for (final a in quiet) (a.id, a.at, a.title, a.body)], [(1, at, 'A private reminder', 'Open PRFC to see it.'), (2, at, 'Now: 16:00', 'Client call')]);
   });

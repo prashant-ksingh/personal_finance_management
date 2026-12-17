@@ -120,6 +120,7 @@ void main() {
       final alerts = alertsFor([s, later, past, far], now);
       expect(alerts.map((a) => '${a.at.hour}:${a.at.minute} ${a.title}'), ['10:5 Now: 10:05', '14:50 In 10 minutes: 15:00', '15:0 Now: 15:00']);
       expect(alertsFor([s, later], now).map((a) => a.id), alerts.map((a) => a.id));
+      expect(alerts.every((a) => a.onTime), isTrue, reason: 'a set time keeps its minute');
       expect(alerts.map((a) => a.id).toSet().length, 3);
     });
   });

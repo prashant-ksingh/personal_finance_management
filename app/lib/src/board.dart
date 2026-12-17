@@ -555,13 +555,16 @@ Map<String, List<Entry>> columns(Iterable<Entry> entries, String day) {
 // ------------------------------------------------------------------ reminders
 
 class Alert {
-  Alert(this.id, this.at, this.title, this.body);
+  Alert(this.id, this.at, this.title, this.body, {this.onTime = false});
 
   /// Stable for the same item and moment, so scheduling twice replaces instead of doubling.
   final int id;
   final DateTime at;
   final String title;
   final String body;
+
+  /// For a set time, so the phone's battery saver may not move it (it moves others by up to an hour).
+  final bool onTime;
 }
 
 int stableId(String s) => _stableId(s);
@@ -591,6 +594,7 @@ List<Alert> alertsFor(Iterable<Entry> entries, DateTime now, {int days = 7}) {
         at,
         before == 0 ? 'Now: ${e.time}' : 'In 10 minutes: ${e.time}',
         e.text,
+        onTime: true,
       ));
     }
   }

@@ -35,5 +35,5 @@ const _whole = {'person', 'contact', 'health', 'healthTarget', 'habit', 'habitTi
 /// The same reminders at the same times, but one about a private thing does not say what it is.
 List<Alert> quietAlerts(List<Alert> all, List<Alert> seeable) {
   final open = {for (final a in seeable) a.id: a};
-  return [for (final a in all) open[a.id] ?? Alert(a.id, a.at, 'A private reminder', 'Open PRFC to see it.')];
+  return [for (final a in all) open[a.id] ?? Alert(a.id, a.at, 'A private reminder', 'Open PRFC to see it.', onTime: a.onTime)];
 }

@@ -329,7 +329,7 @@ class AppState extends ChangeNotifier {
         people: !showPeople ? const [] : latestOf(others.whereType<Person>()).where((p) => p.status == 'active'),
         contacts: others.whereType<Contact>(),
       ),
-      if (f != null && focusEnd(f).isAfter(now)) Alert(stableId('focus'), focusEnd(f), 'Time is up', latest.where((e) => e.id == f.taskId).firstOrNull?.text ?? 'Your focus time is over.'),
+      if (f != null && focusEnd(f).isAfter(now)) Alert(stableId('focus'), focusEnd(f), 'Time is up', latest.where((e) => e.id == f.taskId).firstOrNull?.text ?? 'Your focus time is over.', onTime: true),
     ]..sort((a, b) => a.at.compareTo(b.at));
   }
 

@@ -62,7 +62,12 @@ class PhoneReminders implements Reminders {
         body: a.body,
         scheduledDate: tz.TZDateTime.from(a.at, tz.local),
         notificationDetails: _details,
-        androidScheduleMode: _exact ? AndroidScheduleMode.exactAllowWhileIdle : AndroidScheduleMode.inexactAllowWhileIdle,
+        // Realme's battery saver turns "exact" into "within an hour"; only a clock alarm keeps its minute.
+        androidScheduleMode: !_exact
+            ? AndroidScheduleMode.inexactAllowWhileIdle
+            : a.onTime
+                ? AndroidScheduleMode.alarmClock
+                : AndroidScheduleMode.exactAllowWhileIdle,
       );
     }
   }
