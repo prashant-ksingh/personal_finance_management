@@ -30,7 +30,7 @@ function useCount(to: number): number {
 
 function Value({ n }: { n: Num & { value: number } }) {
   const at = useCount(n.value)
-  return <dd className="num-v" aria-label={numWords(n.show, n.value)}>{numWords(n.show, at)}</dd>
+  return <dd className="num-v" aria-label={numWords(n.show, n.value)}>{numWords(n.show, n.show === 'rupees' && at !== n.value ? Math.round(at / 100) * 100 : at)}</dd>
 }
 
 /** The four numbers at the top of a tab (owner 2026-12-17, D33). */

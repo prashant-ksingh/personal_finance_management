@@ -59,7 +59,7 @@ class _Tile extends StatelessWidget {
               tween: Tween(begin: 0, end: value.toDouble()),
               duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 950),
               curve: Curves.easeOutCubic,
-              builder: (_, v, _) => FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(numWords(n.show, v), maxLines: 1, style: style)),
+              builder: (_, v, _) => FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(numWords(n.show, n.show == 'rupees' && v != value ? (v / 100).round() * 100 : v), maxLines: 1, style: style)),
             ),
           const SizedBox(height: 2),
           Text(n.note, style: TextStyle(fontSize: 14, color: n.tone == 'bad' ? p.red : (n.tone == 'good' ? p.green : p.muted))),

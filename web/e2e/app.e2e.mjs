@@ -52,7 +52,10 @@ before(async () => {
     });
     await waitForServer(`${API}/health`);
   }
-  browser = await chromium.launch({ args: ['--force-prefers-reduced-motion', '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] });
+  browser = await chromium.launch({ args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] });
+  // Still pictures: each page asks for less motion, except where a test is about the motion.
+  const newContext = browser.newContext.bind(browser);
+  browser.newContext = (o) => newContext({ reducedMotion: 'reduce', ...o });
   page = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
   page.on('pageerror', (e) => problems.push(`page error: ${e.message}`));
   page.on('console', (m) => m.type() === 'error' && problems.push(`console: ${m.text()}`));
@@ -716,7 +719,7 @@ test('numbers on top of every tab, the spend table, and the mark that slides bet
   await ctx.clock.install({ time: new Date('2026-12-17T10:00:00') });
   const p = await freshBoard(ctx);
   await add({ text: 'Groceries for the week', area: 'Personal', kind: 'Spend', amount: '1800', category: 'Food', necessary: 'Yes' }, p);
-  await add({ text: 'Bus', area: 'Personal', kind: 'Spend', amount: '40', category: 'Transport' }, p);
+  await add({ text: 'Bus', area: 'Personal', kind: 'Spend', amount: '40', category: 'Transport', necessary: 'Yes' }, p);
   const tabs = p.getByRole('navigation', { name: 'Sections' });
   const nums = p.getByLabel('This tab in numbers');
   for (const tab of ['Today', 'Tasks', 'Finance', 'Projects', 'People', 'Health', 'Reports']) {
@@ -729,10 +732,13 @@ test('numbers on top of every tab, the spend table, and the mark that slides bet
       assert.deepEqual(await check(`${name} ${tab} numbers`, p), []);
       await p.screenshot({ path: `${SHOTS}/${name}-nums-${tab.toLowerCase()}.png` });
     }
-    await p.setViewportSize({ width: 1440, height: 900 });
-    const [mark, item] = await Promise.all([tabs.locator('.slide').boundingBox(), tabs.locator('[aria-current="page"]').boundingBox()]);
-    assert.ok(Math.abs(mark.x - item.x) < 1.5 && Math.abs(mark.width - item.width) < 1.5, `${tab}: the mark is on its tab`);
+    // The mark follows a resize a moment later.
+    await p.waitForFunction(() => {
+      const [m, i] = ['.tabs .slide', '.tabs [aria-current="page"]'].map((q) => document.querySelector(q).getBoundingClientRect());
+      return Math.abs(m.left - i.left) < 1.5 && Math.abs(m.right - i.right) < 1.5 && Math.abs(m.bottom - i.bottom) < 1.5;
+    }, null, { timeout: 5000 });
   }
+  await p.setViewportSize({ width: 1440, height: 900 }); // the table is for a laptop
   await tabs.getByRole('button', { name: 'Finance', exact: true }).click();
   assert.equal(await nums.getByLabel('₹1,840').textContent(), '₹1,840');
   // The columns of the spend table line up.
@@ -760,6 +766,10 @@ test('screen size: follows the window, or the size picked in Profile, kept on th
     await p.setViewportSize({ width, height });
     await until(want);
     assert.deepEqual(await check(`${want} today`, p), []);
+    if (width > 1100) {
+      const rows = await p.locator('.tabs .tab').evaluateAll((els) => new Set(els.map((e) => Math.round(e.getBoundingClientRect().top))).size);
+      assert.equal(rows, 1, `${want}: the tabs fit on one row`);
+    }
     await p.screenshot({ path: `${SHOTS}/size-${want}.png` });
   }
   await p.setViewportSize({ width: 1440, height: 900 });
@@ -821,6 +831,7 @@ test('charts: a tile opens the large chart, a bar says what happened, a line ope
   await nav.getByRole('button', { name: 'Reports' }).click();
   for (const [name, [width, height]] of Object.entries(VIEWPORTS)) {
     await p.setViewportSize({ width, height });
+    await p.getByRole('listitem', { name: 'Dec: ₹1,800' }).first().click(); // the mouse may rest on another month
     await p.getByRole('button', { name: 'Larger: Spending by month' }).click();
     const month = p.getByRole('dialog', { name: 'Spending by month' });
     await month.getByRole('button', { name: 'Open Groceries for the week' }).waitFor();

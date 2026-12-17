@@ -176,6 +176,12 @@ void main() {
     }
   }
 
+  /// Down the page on top: a list builds only the rows near the screen.
+  Future<void> down(WidgetTester tester, [double by = 400]) async {
+    await tester.drag(find.byType(ListView).hitTestable().last, Offset(0, -by));
+    await settle(tester);
+  }
+
   Future<void> tapIt(WidgetTester tester, Finder f) async {
     await tester.ensureVisible(f);
     await tester.pump();
@@ -651,6 +657,9 @@ void main() {
     await phoneSize(tester);
     final s = await board(tester);
     await tapIt(tester, find.text('Finance').last);
+    expect(find.text('Others owe you'), findsOneWidget);
+    await check(tester, '47-finance-numbers');
+    await down(tester, 700);
     final family = find.text('Family').first;
     await tester.ensureVisible(family);
     await tapIt(tester, family);
@@ -680,6 +689,8 @@ void main() {
     await openMenu(tester, 'Projects');
     final x = s.projects.where((x) => x.status == 'active').first;
     Project now() => s.projects.singleWhere((y) => y.id == x.id);
+    expect(find.text('Open projects'), findsOneWidget);
+    await down(tester);
     final status = find.text('Status: In progress').first;
     await tester.ensureVisible(status);
     await tapIt(tester, status);
@@ -852,10 +863,11 @@ void main() {
     await phoneSize(tester);
     final s = await board(tester);
     await openMenu(tester, 'Projects');
-    expect(find.text('Flat interiors'), findsOneWidget);
+    expect(find.text('Open projects'), findsOneWidget);
     s.lock();
     await settle(tester);
     expect(find.text('Open your board'), findsOneWidget);
+    expect(find.text('Open projects'), findsNothing);
     expect(find.text('Flat interiors'), findsNothing);
     expect(s.entries, isEmpty);
     expect(s.others, isEmpty);

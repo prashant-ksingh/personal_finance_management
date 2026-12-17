@@ -69,7 +69,6 @@ class TodayPage extends StatelessWidget {
           const SizedBox(height: 12),
           _NextUp(state: s, next: upcoming.isNotEmpty ? upcoming.first : null, task: tasks.where((e) => taskStatus(e) != 'done').firstOrNull),
           OnTopPanel(state: s, tab: 'home'),
-          NumbersPanel(state: s, tab: 'home'),
           Panel(children: [
             PanelHead("Today's tasks", sub: '$doneCount of ${tasks.length} done', trailing: _Ring(tasks.isEmpty ? 0 : doneCount / tasks.length)),
             if (tasks.isEmpty) Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: Text('Nothing due today. Add one with ＋.', style: TextStyle(color: p.muted, fontSize: 15))),
@@ -80,6 +79,8 @@ class TodayPage extends StatelessWidget {
                 child: Text("Tap the box when it's done · swipe left to move it to tomorrow", style: TextStyle(fontSize: 14, color: p.muted)),
               ),
           ]),
+          // After the tasks: on a phone they would push what is due today off the first screen.
+          NumbersPanel(state: s, tab: 'home'),
           Semantics(
             button: true,
             label: 'Money left this month: ${money.left == null ? rupees(money.spent) : rupees(money.left!)}. Open Finance',

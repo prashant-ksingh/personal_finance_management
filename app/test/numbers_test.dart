@@ -1,6 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:prfc_app/src/board.dart';
-import 'package:prfc_app/src/model.dart';
 import 'package:prfc_app/src/numbers.dart';
 
 void main() {
