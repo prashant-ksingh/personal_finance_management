@@ -671,15 +671,16 @@ test('the brief: a late return opens the person, who can be asked, paid off or d
   const form = p.getByRole('form', { name: 'New pending item' });
   await form.getByLabel('In short').fill('Rent help');
   await form.getByLabel('Amount (₹)').fill('15000');
-  await form.getByLabel('Person').selectOption({ label: 'Ravi' });
+  await form.getByLabel(/^Person(?!al)/).selectOption({ label: 'Ravi' });
   await form.getByLabel('Due (optional)').fill('2026-12-15');
   await form.getByRole('button', { name: 'Save' }).click();
   await p.getByRole('button', { name: 'Open Rent help', exact: true }).waitFor();
 
   const late = p.getByRole('button', { name: /Late: Ravi owes ₹15,000/ });
   for (const [name, [width, height]] of Object.entries(VIEWPORTS)) {
-    await p.setViewportSize({ width, height });
+    await p.setViewportSize({ width: 1440, height: 900 }); // the side menu is hidden on a small window
     await nav.getByRole('button', { name: 'Today' }).click();
+    await p.setViewportSize({ width, height });
     await late.getByText('Open Ravi').waitFor();
     assert.deepEqual(await check(`${name} brief`, p), []);
     await p.screenshot({ path: `${SHOTS}/${name}-brief.png`, fullPage: true });
@@ -694,6 +695,7 @@ test('the brief: a late return opens the person, who can be asked, paid off or d
   await p.getByRole('button', { name: 'New decision about Ravi' }).click();
   assert.equal(await p.getByLabel('About a person (optional)').locator('option:checked').textContent(), 'Ravi');
 
+  await p.setViewportSize({ width: 1440, height: 900 });
   await nav.getByRole('button', { name: 'Reviews' }).click();
   await p.getByRole('button', { name: 'Weekly sit-down' }).click();
   const week = p.getByRole('region', { name: 'Do this week' });
