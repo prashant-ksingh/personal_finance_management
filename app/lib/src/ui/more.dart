@@ -474,14 +474,14 @@ class HealthPage extends StatelessWidget {
           const PanelHead('Recent'),
           if (recent.isEmpty) Text('Nothing logged yet.', style: TextStyle(color: p.muted, fontSize: 15)),
           for (final l in recent.take(15))
-            Line(lead: Disc(_healthIcon[l.kind]!, bg: p.soft, fg: p.text), title: '${healthLabel[l.kind]}: ${l.value} ${healthUnit[l.kind]}', sub: [dayWords(l.day, today), if (l.note.isNotEmpty) l.note].join(' · '), divider: l != recent.take(15).last),
+            Line(lead: Disc(_healthIcon[l.kind]!, bg: p.soft, fg: p.text), title: '${healthLabel[l.kind]}: ${l.value} ${healthUnit[l.kind]}', sub: [dayWords(l.day, today), if (l.note.isNotEmpty) l.note, if (l.fromPhone) 'counted by the phone'].join(' · '), divider: l != recent.take(15).last),
         ]),
       ],
     );
   }
 }
 
-const _healthIcon = {'workout': '🏋', 'walk': '🚶', 'weight': '⚖', 'sleep': '🌙', 'water': '💧', 'mood': '🙂'};
+const _healthIcon = {'workout': '🏋', 'walk': '🚶', 'weight': '⚖', 'sleep': '🌙', 'water': '💧', 'mood': '🙂', 'heart': '♥'};
 
 Future<void> _log(BuildContext context, AppState s, String kind) async {
   final t = await _ask(context, '${healthLabel[kind]} today', 'How many ${healthUnit[kind]}?');

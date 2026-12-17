@@ -38,7 +38,7 @@ export function UsagePart({ usage, limits, now, onSave }: UsageProps) {
         <>
           <section className="summary health-summary" aria-label="Last 7 days">
             <Stat title="Screen time a day" value={week.average === null ? '—' : spent(week.average)} sub={changeWords(week.change) || 'Last 7 days'} />
-            <Stat title={`On ${niceDay(last.day)}`} value={spent(last.minutes)} sub={last.pickups === undefined ? 'The last day counted' : `${last.pickups} unlocks`} />
+            <Stat title={`On ${niceDay(last.day)}`} value={spent(last.minutes)} sub={last.pickups === undefined ? 'The last day counted' : `${last.pickups} ${last.pickups === 1 ? 'unlock' : 'unlocks'}`} />
             <Stat title="Unlocks a day" value={week.pickups === null ? '—' : String(week.pickups)} sub="Last 7 days" />
           </section>
           <div className="life-two">

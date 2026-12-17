@@ -112,7 +112,7 @@ function Body({ logs, targets, now, onSave, life }: Props) {
                 <time>{niceDay(l.day)}</time>
                 <span className="tag">{HEALTH_LABEL[l.kind]}</span>
                 <span className="text">{n(l.value)} {HEALTH_UNIT[l.kind]}</span>
-                {l.note && <span className="muted">{l.note}</span>}
+                {(l.note || l.from) && <span className="muted">{[l.note, l.from && 'counted by the phone'].filter(Boolean).join(' · ')}</span>}
               </li>
             ))}
           </ul>

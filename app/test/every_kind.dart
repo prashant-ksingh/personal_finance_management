@@ -41,6 +41,7 @@ List<Object> oneOfEveryKind(DateTime now, String Function() id) {
     newHealthTarget('stepsPerDay', 8000, now, id()),
     water,
     water.takenBack(now),
+    HealthLog.fresh(kind: 'heart', day: '2026-12-16', value: 71, note: '52 to 128', fromPhone: true, now: now, id: id()),
     HealthLog.fresh(kind: 'mood', day: '2026-12-17', value: 4, note: 'Calm', now: now, id: id()),
     newHealthTarget('waterMl', 2500, now, id()),
     habit,

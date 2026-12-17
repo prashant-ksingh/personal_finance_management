@@ -1,6 +1,6 @@
 // Series for the report graphs. Pure functions over decrypted records.
 
-import { weekOf, type HealthLog } from './health'
+import { counting, weekOf, type HealthLog } from './health'
 import { latestVersions, localDay, type Entry } from './records'
 
 const at = (y: number, m: number, d: number) => new Date(y, m, d, 12)
@@ -20,11 +20,12 @@ export function monthlySpend(entries: Entry[], now: Date, n = 6): { month: strin
 export function weeklySteps(logs: HealthLog[], now: Date, n = 8): { week: string; stepsPerDay: number }[] {
   const thisWeek = weekOf(now).start
   const daysSoFar = ((now.getDay() + 6) % 7) + 1
+  const counted = counting(logs)
   return Array.from({ length: n }, (_, i) => {
     const [y, m, d] = thisWeek.split('-').map(Number)
     const start = localDay(at(y, m - 1, d - 7 * (n - 1 - i)))
     const end = localDay(at(y, m - 1, d - 7 * (n - 1 - i) + 6))
-    const steps = logs.filter((l) => l.kind === 'walk' && l.day >= start && l.day <= end).reduce((s, l) => s + l.value, 0)
+    const steps = counted.filter((l) => l.kind === 'walk' && l.day >= start && l.day <= end).reduce((s, l) => s + l.value, 0)
     return { week: start, stepsPerDay: Math.round(steps / (start === thisWeek ? daysSoFar : 7)) }
   })
 }

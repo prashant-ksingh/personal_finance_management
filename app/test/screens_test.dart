@@ -19,6 +19,7 @@ import 'package:prfc_app/src/greetings.dart';
 import 'package:prfc_app/src/inbox.dart';
 import 'package:prfc_app/src/life.dart';
 import 'package:prfc_app/src/model.dart';
+import 'package:prfc_app/src/phone_health.dart';
 import 'package:prfc_app/src/phone_meter.dart';
 import 'package:prfc_app/src/rust/api/crypto.dart';
 import 'package:prfc_app/src/rust/frb_generated.dart';
@@ -67,6 +68,35 @@ class FakeDoor implements ShareDoor {
 class FakeMeter implements PhoneMeter {
   bool allowed = false;
   int settingsOpened = 0, reads = 0;
+  String healthHere = 'ready';
+  Set<String> granted = {};
+  bool sayYes = true;
+  final asked = <String>[], readKinds = <String>[];
+  @override
+  Future<String> healthState() async => healthHere;
+  @override
+  Future<bool> installHealth() async => false;
+  @override
+  Future<bool> openHealthSettings() async => true;
+  @override
+  Future<Set<String>> healthGranted() async => granted;
+  @override
+  Future<Set<String>> askHealth(String kind) async {
+    asked.add(kind);
+    if (sayYes) granted = {...granted, kind};
+    return granted;
+  }
+
+  @override
+  Future<HealthRead> health(DateTime from, DateTime until, Set<String> kinds) async {
+    readKinds.add(kinds.join(' '));
+    return (
+      steps: [if (kinds.contains('steps')) (day: '2026-12-15', count: 8123)],
+      sleep: [if (kinds.contains('sleep')) (from: DateTime(2026, 12, 14, 23), until: DateTime(2026, 12, 15, 6))],
+      heart: [if (kinds.contains('heart')) (day: '2026-12-15', average: 71, low: 52, high: 128)],
+    );
+  }
+
   Future<void>? wait;
   @override
   Future<bool> usageAllowed() async => allowed;
@@ -841,6 +871,53 @@ void main() {
     final before = m.reads;
     await tester.runAsync(s.readPhone);
     expect(m.reads, before);
+  });
+
+  testWidgets('steps, sleep and heart rate: each asked on its own, a no keeps it off, taken back in Health Connect is said', (tester) async {
+    await phoneSize(tester);
+    final m = FakeMeter();
+    final s = await board(tester, meter: m);
+    Finder sw(String label) => find.descendant(of: find.bySemanticsLabel(label), matching: find.byType(Switch));
+    List<String> read() => [for (final l in s.healthLogs) if (l.fromPhone) '${l.kind} ${l.day} ${l.value}'];
+    await tapIt(tester, find.bySemanticsLabel('Your profile'));
+    await scrollTo(tester, find.text('Never read'));
+    m.sayYes = false;
+    await tapIt(tester, sw('Read steps'));
+    expect(find.text('Read steps'), findsOneWidget);
+    await check(tester, '64-health-why');
+    await tapIt(tester, find.text('Continue'));
+    expect(find.text('Health Connect did not allow steps. Nothing is read.'), findsOneWidget);
+    expect((s.healthOn.length, m.readKinds.length), (0, 0));
+
+    m.sayYes = true;
+    await tapIt(tester, sw('Read steps'));
+    await tapIt(tester, find.text('Continue'));
+    expect((m.asked.join(' '), m.readKinds.join(' '), read().join()), ('steps steps', 'steps', 'walk 2026-12-15 8123'));
+    await tapIt(tester, sw('Read heart rate'));
+    await tapIt(tester, find.text('Continue'));
+    expect(read(), ['walk 2026-12-15 8123', 'heart 2026-12-15 71']);
+    await settle(tester, 5000);
+    await check(tester, '65-profile-health');
+
+    m.granted = {'steps'};
+    await tester.runAsync(s.readPhone);
+    await settle(tester);
+    expect(find.text('Health Connect does not allow it now'), findsOneWidget);
+    expect(m.readKinds.last, 'steps');
+    await tapIt(tester, sw('Read steps'));
+    expect(s.healthOn, {'heart'});
+    expect(read(), hasLength(2), reason: 'days already kept stay, once each');
+
+    m.healthHere = 'none';
+    await tapIt(tester, sw('Read sleep'));
+    await tapIt(tester, find.text('Continue'));
+    expect(find.textContaining('This phone has no Health Connect.'), findsOneWidget);
+    await tester.pageBack();
+    await settle(tester);
+    await openMenu(tester, 'Health');
+    await scrollTo(tester, find.textContaining('counted by the phone'));
+    expect(find.text('Yesterday · 52 to 128 · counted by the phone'), findsOneWidget);
+    await check(tester, '66-health-counted');
   });
 
   testWidgets('screen time: a board locked while the phone is read gets nothing written', (tester) async {

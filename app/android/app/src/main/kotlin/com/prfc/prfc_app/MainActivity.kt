@@ -15,6 +15,7 @@ class MainActivity : FlutterFragmentActivity() {
     private var shared: Map<String, String>? = null
     private var channel: MethodChannel? = null
     private var reader: PhoneReader? = null
+    private val health = HealthReader(this)
 
     override fun onCreate(savedInstanceState: Bundle?) {
         // Opened again from the recent apps list: an old share is not offered a second time.
@@ -36,6 +37,7 @@ class MainActivity : FlutterFragmentActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         reader = PhoneReader(this, flutterEngine.dartExecutor.binaryMessenger)
+        health.connect(flutterEngine.dartExecutor.binaryMessenger)
         channel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.prfc.prfc_app/share").apply {
             setMethodCallHandler { call, result ->
                 when (call.method) {
@@ -52,6 +54,7 @@ class MainActivity : FlutterFragmentActivity() {
 
     override fun onDestroy() {
         reader?.close()
+        health.close()
         super.onDestroy()
     }
 

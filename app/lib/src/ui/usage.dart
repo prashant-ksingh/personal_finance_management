@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../app_state.dart';
 import '../board.dart';
+import '../phone_health.dart';
 import '../usage.dart';
 import 'common.dart';
 import 'home.dart';
@@ -39,6 +40,53 @@ Future<void> turnOnScreenTime(BuildContext context, AppState s) async {
     await s.setScreenTime(true);
     if (!s.usageAllowed) await s.meter?.openUsageSettings();
   });
+}
+
+/// One kind at a time: says why, then Health Connect asks on its own screen.
+Future<void> turnOnHealth(BuildContext context, AppState s, String kind) async {
+  final name = healthReadLabel[kind]!;
+  final ok = await showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: Text('Read ${name.toLowerCase()}'),
+      content: SingleChildScrollView(
+        child: Text(
+          '${healthReadWhy[kind]}\n\nPRFC only reads, for the last 7 days and each day from now on, and never writes. Each finished day is sealed on this phone before it is synced. Health Connect now asks you itself.',
+          style: const TextStyle(fontSize: 15),
+        ),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Not now')),
+        FilledButton(onPressed: () => Navigator.of(ctx).pop(true), child: const Text('Continue')),
+      ],
+    ),
+  );
+  if (ok != true || !context.mounted) return;
+  await keepIt(context, () async {
+    final m = s.meter!;
+    switch (await m.healthState()) {
+      case 'ready':
+        if (!(await m.askHealth(kind)).contains(kind)) throw StateError('Health Connect did not allow ${name.toLowerCase()}. Nothing is read.');
+        await s.setHealthRead(kind, true);
+      case 'install':
+        if (!await m.installHealth()) throw StateError('Install or update “Health Connect” from the Play Store, then try again.');
+      default:
+        throw StateError('This phone has no Health Connect. Type the numbers in Health instead.');
+    }
+  });
+}
+
+/// How one kind stands, in words, for Profile.
+String healthWords(AppState s, String kind) => !s.healthOn.contains(kind) ? 'Off' : (s.healthGranted.contains(kind) ? 'On · from Health Connect' : 'Health Connect does not allow it now');
+
+Future<void> openHealthSettings(BuildContext context, AppState s) async {
+  var ok = false;
+  try {
+    ok = await s.meter!.openHealthSettings();
+  } catch (_) {
+    ok = false;
+  }
+  if (!ok && context.mounted) toast(context, 'Health Connect could not be opened on this phone.');
 }
 
 Future<void> openUsageSettings(BuildContext context, AppState s) async {

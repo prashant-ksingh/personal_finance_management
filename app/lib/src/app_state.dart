@@ -12,6 +12,7 @@ import 'board.dart';
 import 'inbox.dart';
 import 'life.dart';
 import 'model.dart';
+import 'phone_health.dart';
 import 'phone_meter.dart';
 import 'rust/api/crypto.dart';
 import 'share_door.dart';
@@ -126,13 +127,30 @@ class AppState extends ChangeNotifier {
   bool get screenTimeOn => phoneSetup?.screenTime ?? false;
 
   Future<void> setScreenTime(bool on) async {
+    await _setUp((p, now) => p.changed(now, screenTime: on));
+    if (!on) usageToday = null;
+    await _reading; // one that began before the change
+    await readPhone();
+  }
+
+  Future<void> _setUp(PhoneSetup Function(PhoneSetup p, DateTime now) change) async {
     if (_phoneId.isEmpty) {
       _phoneId = newId();
       await settings.write('phone_id', _phoneId);
     }
     final now = clock();
-    await save((phoneSetup ?? PhoneSetup.fresh(_phoneId, now, newId())).changed(now, screenTime: on));
-    if (!on) usageToday = null;
+    await save(change(phoneSetup ?? PhoneSetup.fresh(_phoneId, now, newId()), now));
+  }
+
+  /// Which of steps, sleep and heart Health Connect lets PRFC read now.
+  Set<String> healthGranted = {};
+
+  /// Turned on here; Health Connect is asked separately ([PhoneMeter.askHealth]).
+  Set<String> get healthOn => {...?phoneSetup?.health};
+
+  Future<void> setHealthRead(String kind, bool on) async {
+    await _setUp((p, now) => p.changed(now, health: on ? {...p.health, kind} : ({...p.health}..remove(kind))));
+    await _reading; // one that began before the change
     await readPhone();
   }
 
@@ -144,7 +162,29 @@ class AppState extends ChangeNotifier {
 
   Future<void> _readPhone() async {
     final m = meter, v = _vault;
-    if (m == null || v == null || !screenTimeOn) return;
+    if (m == null || v == null) return;
+    if (screenTimeOn) await _readUsage(m, v);
+    if (_vault == v && healthOn.isNotEmpty) await _readHealth(m, v);
+    if (_vault == v) notifyListeners();
+  }
+
+  Future<void> _readHealth(PhoneMeter m, Vault v) async {
+    try {
+      healthGranted = await m.healthState() == 'ready' ? await m.healthGranted() : {};
+      final now = clock(), kinds = healthOn.intersection(healthGranted);
+      if (kinds.isEmpty || _vault != v) return;
+      final first = DateTime(now.year, now.month, now.day - 7);
+      final read = await m.health(first, DateTime(now.year, now.month, now.day), kinds);
+      for (final l in healthLogsFrom(read, _of<HealthLog>(), first: localDay(first), now: now, id: newId)) {
+        if (_vault != v || !healthOn.any((k) => healthKindOf[k] == l.kind)) return;
+        await save(l);
+      }
+    } catch (_) {
+      healthGranted = {};
+    }
+  }
+
+  Future<void> _readUsage(PhoneMeter m, Vault v) async {
     try {
       usageAllowed = await m.usageAllowed();
       if (usageAllowed) {
@@ -167,7 +207,6 @@ class AppState extends ChangeNotifier {
     } catch (_) {
       usageAllowed = false;
     }
-    if (_vault == v) notifyListeners();
   }
 
   /// Hands it over, once.

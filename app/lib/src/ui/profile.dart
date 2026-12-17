@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../app_state.dart';
 import '../autolock.dart';
 import '../model.dart';
+import '../phone_health.dart';
 import '../tasks.dart';
 import 'common.dart';
 import 'home.dart';
@@ -207,6 +208,23 @@ class _ProfilePageState extends State<ProfilePage> {
               sub: s.usageAllowed ? 'Allowed. Take it back here too' : 'Give it or take it back',
               trailing: const Icon(Icons.chevron_right),
               onTap: () => openUsageSettings(context, s),
+            ),
+            for (final (kind, icon) in [('steps', Icons.directions_walk), ('sleep', Icons.bedtime_outlined), ('heart', Icons.monitor_heart_outlined)])
+              Line(
+                lead: Icon(icon),
+                title: healthReadLabel[kind]!,
+                sub: healthWords(s, kind),
+                trailing: Semantics(
+                  label: 'Read ${healthReadLabel[kind]!.toLowerCase()}',
+                  child: Switch(value: s.healthOn.contains(kind), onChanged: (on) => on ? turnOnHealth(context, s, kind) : keepIt(context, () => s.setHealthRead(kind, false), '${healthReadLabel[kind]} is off. Days already kept stay.')),
+                ),
+              ),
+            Line(
+              lead: const Icon(Icons.favorite_border),
+              title: 'Health Connect',
+              sub: 'See or take back what it allows',
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => openHealthSettings(context, s),
             ),
             Line(lead: const Icon(Icons.block), title: 'Never read', sub: 'Contacts, messages, calls and location', divider: false),
           ]),

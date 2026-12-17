@@ -3,10 +3,10 @@
 
 import { localDay, MAX_TEXT } from './records'
 
-export const HEALTH_KINDS = ['workout', 'walk', 'weight', 'sleep', 'water', 'mood'] as const
+export const HEALTH_KINDS = ['workout', 'walk', 'weight', 'sleep', 'water', 'mood', 'heart'] as const
 export type HealthKind = (typeof HEALTH_KINDS)[number]
-export const HEALTH_LABEL: Record<HealthKind, string> = { workout: 'Workout', walk: 'Walk', weight: 'Weight', sleep: 'Sleep', water: 'Water', mood: 'Mood' }
-export const HEALTH_UNIT: Record<HealthKind, string> = { workout: 'minutes', walk: 'steps', weight: 'kg', sleep: 'hours', water: 'ml', mood: 'of 5' }
+export const HEALTH_LABEL: Record<HealthKind, string> = { workout: 'Workout', walk: 'Walk', weight: 'Weight', sleep: 'Sleep', water: 'Water', mood: 'Mood', heart: 'Heart rate' }
+export const HEALTH_UNIT: Record<HealthKind, string> = { workout: 'minutes', walk: 'steps', weight: 'kg', sleep: 'hours', water: 'ml', mood: 'of 5', heart: 'beats a minute' }
 
 /** Allowed range and step for each kind's value. */
 const RULES: Record<HealthKind, { min: number; max: number; step: number }> = {
@@ -16,6 +16,7 @@ const RULES: Record<HealthKind, { min: number; max: number; step: number }> = {
   sleep: { min: 0.5, max: 24, step: 0.25 },
   water: { min: 1, max: 10_000, step: 1 },
   mood: { min: 1, max: 5, step: 1 },
+  heart: { min: 30, max: 230, step: 1 },
 }
 
 export interface HealthLog {
@@ -29,6 +30,8 @@ export interface HealthLog {
   day: string
   value: number
   note: string
+  /** Read by the phone from Health Connect, one number for the day; not typed. */
+  from?: 'phone'
   removed?: true
 }
 
@@ -72,6 +75,30 @@ export function currentLogs(logs: HealthLog[]): HealthLog[] {
   return gone.size ? logs.filter((l) => !gone.has(l.id)) : logs
 }
 
+/** Steps and sleep typed on a day the phone also counted are the same walk or night: the larger
+ * one counts, never both. */
+export function counting(logs: HealthLog[]): HealthLog[] {
+  const all = currentLogs(logs)
+  const key = (l: HealthLog) => `${l.kind} ${l.day}`
+  const phone = new Map<string, number>()
+  const typed = new Map<string, number>()
+  for (const l of all) {
+    if (l.kind !== 'walk' && l.kind !== 'sleep') continue
+    if (l.from) phone.set(key(l), Math.max(phone.get(key(l)) ?? 0, l.value))
+    else typed.set(key(l), (typed.get(key(l)) ?? 0) + l.value)
+  }
+  const used = new Set<string>()
+  return all.filter((l) => {
+    const p = phone.get(key(l))
+    const t = typed.get(key(l))
+    if (p === undefined) return true
+    if (!l.from) return t! > p
+    if ((t ?? 0) > p || l.value < p || used.has(key(l))) return false
+    used.add(key(l))
+    return true
+  })
+}
+
 export function newHealthTarget(target: TargetKind, amount: number, now: Date, id: string): HealthTarget {
   if (!Number.isFinite(amount) || amount <= 0) throw new Error('A target is more than zero.')
   return { type: 'healthTarget', id, version: 1, created: now.toISOString(), target, amount }
@@ -103,7 +130,7 @@ export interface WeekSummary {
 
 export function weekSummary(logs: HealthLog[], now: Date): WeekSummary {
   const { start, end } = weekOf(now)
-  const inWeek = currentLogs(logs).filter((l) => l.day >= start && l.day <= end)
+  const inWeek = counting(logs).filter((l) => l.day >= start && l.day <= end)
   const of = (k: HealthKind) => inWeek.filter((l) => l.kind === k)
   const sum = (ls: HealthLog[]) => ls.reduce((s, l) => s + l.value, 0)
   const daysSoFar = ((now.getDay() + 6) % 7) + 1
@@ -148,7 +175,8 @@ export function decodeHealthLog(v: Record<string, unknown>, version: number): He
     HEALTH_KINDS.includes(v.kind as HealthKind) &&
     validValue(v.kind as HealthKind, v.value) &&
     typeof v.day === 'string' && DAY.test(v.day) &&
-    typeof v.note === 'string' && v.note.length <= MAX_TEXT
+    typeof v.note === 'string' && v.note.length <= MAX_TEXT &&
+    (v.from === undefined || v.from === 'phone')
   return ok ? (v as unknown as HealthLog) : null
 }
 

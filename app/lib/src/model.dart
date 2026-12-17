@@ -379,8 +379,8 @@ class Project extends Rec {
 
 // ------------------------------------------------------------------ health
 
-const healthLabel = {'workout': 'Workout', 'walk': 'Walk', 'weight': 'Weight', 'sleep': 'Sleep', 'water': 'Water', 'mood': 'Mood'};
-const healthUnit = {'workout': 'minutes', 'walk': 'steps', 'weight': 'kg', 'sleep': 'hours', 'water': 'ml', 'mood': 'of 5'};
+const healthLabel = {'workout': 'Workout', 'walk': 'Walk', 'weight': 'Weight', 'sleep': 'Sleep', 'water': 'Water', 'mood': 'Mood', 'heart': 'Heart rate'};
+const healthUnit = {'workout': 'minutes', 'walk': 'steps', 'weight': 'kg', 'sleep': 'hours', 'water': 'ml', 'mood': 'of 5', 'heart': 'beats a minute'};
 const _healthRules = {
   'workout': (min: 1.0, max: 600.0, step: 1.0),
   'walk': (min: 1.0, max: 100000.0, step: 1.0),
@@ -388,6 +388,7 @@ const _healthRules = {
   'sleep': (min: 0.5, max: 24.0, step: 0.25),
   'water': (min: 1.0, max: 10000.0, step: 1.0),
   'mood': (min: 1.0, max: 5.0, step: 1.0),
+  'heart': (min: 30.0, max: 230.0, step: 1.0),
 };
 bool _healthValue(Object? kind, Object? value) {
   final r = _healthRules[kind];
@@ -401,6 +402,9 @@ class HealthLog extends Rec {
   String get kind => m['kind'] as String;
   String get day => m['day'] as String;
   num get value => m['value'] as num;
+
+  /// Read from Health Connect, one number for the day; not typed.
+  bool get fromPhone => m['from'] == 'phone';
   String get note => m['note'] as String;
   bool get removed => m['removed'] == true;
 
@@ -408,15 +412,15 @@ class HealthLog extends Rec {
   HealthLog takenBack(DateTime now) => HealthLog(bump(now, {'removed': true}));
 
   static bool valid(Json v, int version) =>
-      (v['removed'] == null ? version == 1 : v['removed'] == true && version > 1) && _healthValue(v['kind'], v['value']) && v['day'] is String && _dayRe.hasMatch(v['day'] as String) && _str(v['note'], maxText);
+      (v['removed'] == null ? version == 1 : v['removed'] == true && version > 1) && _healthValue(v['kind'], v['value']) && v['day'] is String && _dayRe.hasMatch(v['day'] as String) && _str(v['note'], maxText) && (v['from'] == null || v['from'] == 'phone');
 
-  static HealthLog fresh({required String kind, required String day, required num value, required String note, required DateTime now, required String id}) {
+  static HealthLog fresh({required String kind, required String day, required num value, required String note, bool fromPhone = false, required DateTime now, required String id}) {
     if (!_dayRe.hasMatch(day)) throw ArgumentError('Pick the day.');
     if (!_healthValue(kind, value)) {
       final r = _healthRules[kind];
       throw ArgumentError(r == null ? 'Pick what to log.' : '${healthLabel[kind]}: enter ${r.min.toStringAsFixed(r.step < 1 ? 1 : 0)} to ${r.max.toStringAsFixed(0)} ${healthUnit[kind]}.');
     }
-    return HealthLog({'type': 'health', 'id': id, 'version': 1, 'created': isoOf(now), 'kind': kind, 'day': day, 'value': value, 'note': note.trim()});
+    return HealthLog({'type': 'health', 'id': id, 'version': 1, 'created': isoOf(now), 'kind': kind, 'day': day, 'value': value, 'note': note.trim(), if (fromPhone) 'from': 'phone'});
   }
 }
 
@@ -424,6 +428,27 @@ class HealthLog extends Rec {
 List<HealthLog> currentLogs(Iterable<HealthLog> logs) {
   final gone = {for (final l in logs) if (l.removed) l.id};
   return [for (final l in logs) if (!gone.contains(l.id)) l];
+}
+
+/// Steps and sleep typed on a day the phone also counted are the same walk or night: the larger
+/// one counts, never both.
+List<HealthLog> counting(Iterable<HealthLog> logs) {
+  final all = currentLogs(logs), phone = <String, num>{}, typed = <String, num>{};
+  String key(HealthLog l) => '${l.kind} ${l.day}';
+  for (final l in all) {
+    if (l.kind != 'walk' && l.kind != 'sleep') continue;
+    final k = key(l), seen = phone[k];
+    if (l.fromPhone) {
+      if (seen == null || l.value > seen) phone[k] = l.value;
+    } else {
+      typed[k] = (typed[k] ?? 0) + l.value;
+    }
+  }
+  final used = <String>{};
+  return [
+    for (final l in all)
+      if (phone[key(l)] == null || (l.fromPhone ? (typed[key(l)] ?? 0) <= phone[key(l)]! && l.value == phone[key(l)] && used.add(key(l)) : typed[key(l)]! > phone[key(l)]!)) l,
+  ];
 }
 
 const targetLabel = {'workouts': 'Workouts a week', 'stepsPerDay': 'Steps a day', 'sleepHours': 'Sleep a night (hours)', 'waterMl': 'Water a day (ml)', 'proteinG': 'Protein a day (g)'};
@@ -466,7 +491,7 @@ class WeekSummary {
 
 WeekSummary weekSummary(Iterable<HealthLog> logs, DateTime now) {
   final w = weekOf(now);
-  final inWeek = currentLogs(logs).where((l) => l.day.compareTo(w.start) >= 0 && l.day.compareTo(w.end) <= 0).toList();
+  final inWeek = counting(logs).where((l) => l.day.compareTo(w.start) >= 0 && l.day.compareTo(w.end) <= 0).toList();
   Iterable<HealthLog> of(String k) => inWeek.where((l) => l.kind == k);
   num sum(Iterable<HealthLog> ls) => ls.fold<num>(0, (s, l) => s + l.value);
   final daysSoFar = (now.weekday + 6) % 7 + 1;

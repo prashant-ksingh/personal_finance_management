@@ -1,0 +1,13 @@
+{
+  "note": "Typed and phone numbers for one day: the larger counts, never both. The website and the phone must give the same answers.",
+  "cases": [
+    { "name": "only typed: all of them", "logs": [["walk", "2026-12-16", 3000], ["walk", "2026-12-16", 2000]], "steps": 5000, "sleep": null },
+    { "name": "the phone counted more", "logs": [["walk", "2026-12-16", 3000], ["walk", "2026-12-16", 8000, "phone"]], "steps": 8000, "sleep": null },
+    { "name": "typed adds up to more", "logs": [["walk", "2026-12-16", 5000], ["walk", "2026-12-16", 4000], ["walk", "2026-12-16", 8000, "phone"]], "steps": 9000, "sleep": null },
+    { "name": "two phones", "logs": [["walk", "2026-12-16", 8000, "phone"], ["walk", "2026-12-16", 7900, "phone"]], "steps": 8000, "sleep": null },
+    { "name": "two phones, the same number", "logs": [["walk", "2026-12-16", 8000, "phone"], ["walk", "2026-12-16", 8000, "phone"]], "steps": 8000, "sleep": null },
+    { "name": "another day is another walk", "logs": [["walk", "2026-12-15", 3000], ["walk", "2026-12-16", 8000, "phone"]], "steps": 11000, "sleep": null },
+    { "name": "sleep too", "logs": [["sleep", "2026-12-16", 7], ["sleep", "2026-12-16", 6.25, "phone"], ["sleep", "2026-12-15", 8, "phone"]], "steps": 0, "sleep": 7.5 },
+    { "name": "the same number typed and counted", "logs": [["sleep", "2026-12-16", 7], ["sleep", "2026-12-16", 7, "phone"]], "steps": 0, "sleep": 7 }
+  ]
+}

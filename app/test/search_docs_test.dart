@@ -24,6 +24,7 @@ void main() {
       'health: Food: Roti and paneer',
       'health: Grocery: Eggs',
       'health: Habit: Stretch well',
+      'health: Health: Heart rate 71 beats a minute',
       'health: Health: Mood 4 of 5',
       'health: Health: Weight 78.4 kg',
       'health: Meal plan: Rajma',
