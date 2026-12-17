@@ -3389,3 +3389,4 @@ main.tasks { padding: 0.5rem 1.5rem 3rem; }
 .thist { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.25rem; }
 details.papers > summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; font-weight: 600; }
 label.check.stx input { display: inline-block; width: auto; flex: none; margin: 0; }
+.spends .open-row small { font-size: 0.875rem; }

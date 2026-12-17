@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react'
 import { afterEach, beforeAll, expect, test, vi } from 'vitest'
-import { decodeFile, type FileMeta } from './files'
+import type { FileMeta } from './files'
 import { decodeEntry, encodeEntry, newEntry } from './records'
 import { Tasks } from './screens/Tasks'
 import { taskHistory, updateTask } from './tasks'
