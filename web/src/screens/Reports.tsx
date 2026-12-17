@@ -1,5 +1,6 @@
 import { ConfirmDialog } from './Confirm'
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
+import type { ExportFormat, ExportPreset } from './Flyouts'
 import { latest, type BoardRecord } from '../decisions'
 import { byCategory, currentLimits, necessity, type Limit } from '../finance'
 import { currentLogs, type HealthLog } from '../health'
@@ -17,11 +18,13 @@ interface Props {
   now: Date
   /** Profile choice: tick "hide names" from the start. */
   hideNamesDefault?: boolean
+  /** Picked in the Export panel of the side menu. */
+  preset?: ExportPreset
   onGo?: (v: 'money' | 'health') => void
   onOpen?: (tab: 'money' | 'projects', card: string) => void
 }
 
-type Format = 'json' | 'md' | 'csv'
+type Format = ExportFormat
 const FORMAT_LABEL: Record<Format, string> = { json: 'JSON (for an AI)', md: 'Markdown (for an AI or to read)', csv: 'CSV tables in a ZIP (for an auditor or Excel)' }
 
 function download(data: BlobPart, name: string, type: string) {
@@ -35,12 +38,12 @@ function download(data: BlobPart, name: string, type: string) {
   setTimeout(() => URL.revokeObjectURL(url), 10_000)
 }
 
-export function Reports({ records, now, hideNamesDefault = false, onGo, onOpen }: Props) {
+export function Reports({ records, now, hideNamesDefault = false, preset, onGo, onOpen }: Props) {
   return (
     <main className="home">
       <Report records={records} now={now} onGo={onGo} onOpen={onOpen} />
       <div className="no-print">
-        <ExportForm records={records} now={now} hideNamesDefault={hideNamesDefault} />
+        <ExportForm key={preset?.n} preset={preset} records={records} now={now} hideNamesDefault={hideNamesDefault} />
       </div>
     </main>
   )
@@ -171,14 +174,21 @@ function Report({ records, now, onGo, onOpen }: Props) {
   )
 }
 
-function ExportForm({ records, now, hideNamesDefault = false }: Props) {
+function ExportForm({ records, now, hideNamesDefault = false, preset }: Props) {
   const today = localDay(now)
-  const [from, setFrom] = useState(`${today.slice(0, 7)}-01`)
-  const [to, setTo] = useState(today)
+  const [from, setFrom] = useState(preset?.from ?? `${today.slice(0, 7)}-01`)
+  const [to, setTo] = useState(preset?.to ?? today)
   const [sections, setSections] = useState<Section[]>([...SECTIONS])
   const [columns, setColumns] = useState<Area[]>([...AREAS])
   const [hide, setHide] = useState(hideNamesDefault)
-  const [format, setFormat] = useState<Format>('md')
+  const [format, setFormat] = useState<Format>(preset?.format ?? 'md')
+  // Picked in the Export panel: only the password is left to type.
+  useEffect(() => {
+    if (!preset) return
+    const pw = document.getElementById('export-password')
+    pw?.focus()
+    pw?.scrollIntoView({ block: 'center' })
+  }, [preset])
   // Every export is locked (owner, 2026-12-15). The board asks before the file is made.
   const lock = true
   const [ask, setAsk] = useState<{ tables: number; rows: number } | null>(null)

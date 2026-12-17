@@ -683,6 +683,23 @@ void main() {
     expect(currentLimits(s.limits)['family'], 300000);
   });
 
+  testWidgets('notifications: each opens its record, and Later puts it off', (tester) async {
+    await phoneSize(tester);
+    final s = await board(tester);
+    await openMenu(tester, 'Notifications');
+    await check(tester, '51-notifications');
+    final n = s.waitingNow.length;
+    expect(n, greaterThan(0));
+    final first = s.waitingNow.first;
+    await tapIt(tester, find.byTooltip('Later: ${first.title}').first);
+    await tapIt(tester, find.text('Tomorrow').last);
+    expect(s.waitingNow.length, n - 1);
+    await down(tester);
+    await check(tester, '52-notifications-put-off');
+    await tapIt(tester, find.text('Show now'));
+    expect(s.waitingNow.length, n);
+  });
+
   testWidgets('labels: several on one task, a new one, and the board filtered by it', (tester) async {
     await phoneSize(tester);
     final s = await board(tester);

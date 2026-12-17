@@ -15,6 +15,7 @@ import 'inbox.dart';
 import 'more.dart';
 import 'pending.dart';
 import 'money.dart';
+import 'notices.dart';
 import 'people.dart';
 import 'profile.dart';
 import 'reviews.dart';
@@ -366,6 +367,7 @@ class AppDrawer extends StatelessWidget {
             ),
           ),
           group('Plan'),
+          item(Icons.notifications_none, 'Notifications', () => openPage(context, state, (s) => NoticesPage(state: s)), badge: state.waitingNow.isEmpty ? null : '${state.waitingNow.length}'),
           item(Icons.view_kanban_outlined, 'Tasks board', () => openPage(context, state, (s) => TasksBoardPage(state: s)), badge: '$open'),
           item(Icons.inbox_outlined, 'Inbox', () => openPage(context, state, (s) => InboxPage(state: s)), badge: waiting == 0 ? null : '$waiting'),
           item(Icons.home_outlined, 'Today', () => go(AppTab.today)),

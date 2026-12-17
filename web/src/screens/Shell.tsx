@@ -24,7 +24,7 @@ export interface Badges {
   inbox: number
 }
 
-export type QuickAction = 'spend' | 'bills' | 'ask'
+export type QuickAction = 'spend' | 'bills' | 'ask' | 'notices' | 'export'
 
 interface Props {
   view: View
@@ -89,7 +89,12 @@ export function Shell({ view, onView, now, sync, syncNote, clashNote, onClashSee
           <button className="iconbtn close-btn" onClick={() => setDrawer(false)} aria-label="Close the menu">✕</button>
         </div>
         <div className="s-group">Important</div>
-        {item('home', ICON.home, 'Today', badges.home)}
+        {item('home', ICON.home, 'Today')}
+        <button className="s-item" title="Notifications" onClick={() => { setDrawer(false); onQuick('notices') }}>
+          <span className="ic" aria-hidden="true">🔔</span>
+          <span className="lbl">Notifications</span>
+          {badges.home ? <span className="badge">{badges.home}</span> : null}
+        </button>
         {item('reviews', ICON.reviews, 'Evening review', badges.reviews)}
         {item('money', ICON.money, 'Finance')}
         {item('pending', ICON.pending, 'Pending', badges.pending)}
@@ -107,7 +112,10 @@ export function Shell({ view, onView, now, sync, syncNote, clashNote, onClashSee
           <span className="ic" aria-hidden="true">?</span>
           <span className="lbl">Ask the board</span>
         </button>
-        {item('reports', '⇩', 'Export (locked file)')}
+        <button className="s-item" title="Export (locked file)" onClick={() => { setDrawer(false); onQuick('export') }}>
+          <span className="ic" aria-hidden="true">⇩</span>
+          <span className="lbl">Export (locked file)</span>
+        </button>
         <div className="s-group">Watch</div>
         {item('inbox', ICON.inbox, 'Inbox', badges.inbox)}
         {item('projects', ICON.projects, 'Projects', badges.projects)}

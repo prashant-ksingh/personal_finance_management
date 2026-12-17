@@ -3,6 +3,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../app_state.dart';
+import '../later.dart';
 import '../on_top.dart';
 import 'common.dart';
 import 'home.dart';
@@ -11,6 +12,24 @@ import 'pending.dart';
 import 'people.dart';
 import 'tasks_board.dart';
 import 'theme.dart';
+
+/// Opens the record a row is about; null when its card is right below on [tab].
+VoidCallback? openRow(BuildContext context, AppState s, TopRow r, [String tab = '']) => switch (r.tab) {
+      'pending' => () => openSheet(context, PendingSheet(state: s, id: r.card!)),
+      'people' => () => openPage(context, s, (x) => PersonPage(state: x, personId: r.card!)),
+      'projects' => () => openPage(context, s, (x) => TasksBoardPage(state: x, projectId: r.card)),
+      'tasks' => () {
+          final e = s.latest.where((e) => e.id == r.card).firstOrNull;
+          if (e != null) editTask(context, s, e);
+        },
+      'decisions' when tab != 'decisions' => () => openPage(context, s, (x) => DecisionsPage(state: x)),
+      'health' => () => openPage(context, s, (x) => HealthPage(state: x)),
+      'reviews' => () {
+          Navigator.of(context).popUntil((route) => route.isFirst);
+          HomeShell.show(AppTab.reviews);
+        },
+      _ => null,
+    };
 
 class OnTopPanel extends StatefulWidget {
   const OnTopPanel({super.key, required this.state, required this.tab, this.few = 3, this.title = 'Needs you first'});
@@ -28,26 +47,17 @@ class OnTopPanel extends StatefulWidget {
 class _OnTopPanelState extends State<OnTopPanel> {
   bool all = false;
 
-  VoidCallback? _open(TopRow r) {
-    final s = widget.state;
-    return switch (r.tab) {
-      'pending' => () => openSheet(context, PendingSheet(state: s, id: r.card!)),
-      'people' => () => openPage(context, s, (x) => PersonPage(state: x, personId: r.card!)),
-      'projects' => () => openPage(context, s, (x) => TasksBoardPage(state: x, projectId: r.card)),
-      'tasks' => () {
-          final e = s.latest.where((e) => e.id == r.card).firstOrNull;
-          if (e != null) editTask(context, s, e);
-        },
-      'decisions' when widget.tab != 'decisions' => () => openPage(context, s, (x) => DecisionsPage(state: x)),
-      _ => null, // its card is right below
-    };
-  }
+  VoidCallback? _open(TopRow r) => openRow(context, widget.state, r, widget.tab);
 
   @override
   Widget build(BuildContext context) {
     final s = widget.state;
     final p = Pal.of(context);
-    final rows = onTop(widget.tab, now: s.clock(), entries: s.latest, limits: s.limits, pending: s.pending, people: s.people, projects: s.projects, decisions: s.decisions);
+    final home = widget.tab == 'home';
+    // What is put off with "Later" leaves Today; on its own tab it stays.
+    final rows = onTop(widget.tab, now: s.clock(), entries: s.latest, limits: s.limits, pending: s.pending, people: s.people, projects: s.projects, decisions: s.decisions)
+        .where((r) => !home || !isLater(s.later, r.key, s.clock()))
+        .toList();
     if (rows.isEmpty) return const SizedBox.shrink();
     final shown = all ? rows : rows.take(widget.few).toList();
     return Panel(children: [

@@ -24,6 +24,8 @@ import { AREA_SHORT, AREA_VIEWS, inView, todayArea } from '../area'
 import { necessity, overLimits, type Limit } from '../finance'
 import { briefLines, needsYou, planFor, runningSpend, spendDays, type BoardData, type NeedItem } from '../dashboard'
 import { greet } from '../greetings'
+import { isLater, type Later } from '../later'
+import { LaterPick } from './Flyouts'
 import { inForce, latest, type Bylaw } from '../decisions'
 import { currentTargets, weekSummary } from '../health'
 import { expectedProgress, isBehind } from '../projects'
@@ -47,6 +49,9 @@ interface Props {
   onGo?: (v: Section) => void
   /** Opens one record on its tab. */
   onOpen?: (tab: Section, card: string) => void
+  /** What is put off with "Later", and how to put something off. */
+  later?: Later
+  onLater?: (key: string, days: number) => void
   /** Changes when "Add a spend" is chosen from the menu: the input box opens as a spend. */
   quickSpend?: number
   /** Opens "Ask the board". */
@@ -59,7 +64,7 @@ interface Props {
 
 const EMPTY: BoardData = { people: [], contacts: [], projects: [], decisions: [], reviews: [], health: [], healthTargets: [] }
 
-export function Home({ entries, limits, board = EMPTY, bylaws = [], name = '', reviewDue = false, numbers, onReview, onGo, onOpen, quickSpend = 0, onAsk, now, onAdd, onSave }: Props) {
+export function Home({ entries, limits, board = EMPTY, bylaws = [], name = '', reviewDue = false, numbers, later = {}, onLater, onReview, onGo, onOpen, quickSpend = 0, onAsk, now, onAdd, onSave }: Props) {
   const day = localDay(now)
   const month = day.slice(0, 7)
   const [area, setArea] = useState(() => todayArea.get())
@@ -69,7 +74,7 @@ export function Home({ entries, limits, board = EMPTY, bylaws = [], name = '', r
   const schedule = scheduleFor(mine, day)
   const money = moneyLeft(entries, month)
   const byArea = columns(entries, day)
-  const needs = needsYou(board, now).filter((n) => inView(area, n.area))
+  const needs = needsYou(board, now).filter((n) => inView(area, n.area) && !isLater(later, n.key, now))
   const brief = briefLines(entries.filter((e) => e.kind !== 'task' || inView(area, e.area)), now)
   const plan = planFor(entries, board.reviews, now)
   const hello = greet(now, name)
@@ -124,7 +129,7 @@ export function Home({ entries, limits, board = EMPTY, bylaws = [], name = '', r
           <Necessity entries={entries} month={month} />
         </article>
 
-        <NeedsCard needs={needs} brief={brief} onGo={onGo} onOpen={onOpen} plan={{ ...plan, items: plan.items.filter((e) => inView(area, e.area)) }} />
+        <NeedsCard needs={needs} brief={brief} onLater={onLater} onGo={onGo} onOpen={onOpen} plan={{ ...plan, items: plan.items.filter((e) => inView(area, e.area)) }} />
 
         <SpendDots entries={entries} month={month} today={day} onSee={() => setChart('spend')} />
         <HealthRing board={board} now={now} onGo={onGo} onSee={() => setChart('steps')} />
@@ -209,7 +214,7 @@ function Necessity({ entries, month }: { entries: Entry[]; month: string }) {
 
 const TONE_ICON: Record<NeedItem['view'], string> = { home: '⌂', reviews: '◷', tasks: '☑', money: '₹', pending: '⧗', projects: '⚑', people: '☺', health: '♥', decisions: '§', bylaws: '✎', reports: '▦' }
 
-function NeedsCard({ needs, brief, onGo, onOpen, plan }: { needs: NeedItem[]; brief: ReturnType<typeof briefLines>; onGo?: (v: Section) => void; onOpen?: Props['onOpen']; plan: ReturnType<typeof planFor> }) {
+function NeedsCard({ needs, brief, onLater, onGo, onOpen, plan }: { onLater?: Props['onLater']; needs: NeedItem[]; brief: ReturnType<typeof briefLines>; onGo?: (v: Section) => void; onOpen?: Props['onOpen']; plan: ReturnType<typeof planFor> }) {
   const line = (n: NeedItem) => (
     <li key={n.key}>
       <button className="need" onClick={() => (n.card && onOpen ? onOpen(n.view, n.card) : onGo?.(n.view))}>
@@ -217,6 +222,7 @@ function NeedsCard({ needs, brief, onGo, onOpen, plan }: { needs: NeedItem[]; br
         <span className="t"><b>{n.title}</b><span>{n.sub}</span><span className="act">{n.act} ›</span></span>
         <span className={`tag-pill ${n.tone}`}>{n.tag}</span>
       </button>
+      {onLater && needs.includes(n) && <LaterPick n={n} onLater={onLater} />}
     </li>
   )
   return (

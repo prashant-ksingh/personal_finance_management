@@ -1746,6 +1746,36 @@ test('dashboard: left menu folds, drawer on tablet, needs-you opens its screen, 
   await needs.getByRole('button', { name: /Home renovation/ }).click();
   await p.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Projects', exact: true }).and(p.locator('[aria-current="page"]')).waitFor();
 
+  // Notifications: the same item, put off until tomorrow, then shown again.
+  await menu.getByRole('button', { name: 'Notifications' }).click();
+  const notes = p.getByRole('dialog', { name: 'Notifications' });
+  for (const [name, [width, height]] of Object.entries(VIEWPORTS)) {
+    await p.setViewportSize({ width, height });
+    assert.deepEqual(await check(`${name} notifications`, p), []);
+    await p.screenshot({ path: `${SHOTS}/${name}-notifications.png` });
+  }
+  await p.setViewportSize({ width: 1440, height: 900 });
+  const before = Number(await menu.getByRole('button', { name: 'Notifications', includeHidden: true }).locator('.badge').textContent());
+  await notes.getByLabel('Later: Home renovation').selectOption({ label: 'Tomorrow' });
+  await notes.getByRole('button', { name: 'Put off: 1' }).click();
+  await p.screenshot({ path: `${SHOTS}/notifications-put-off.png` });
+  await notes.getByRole('button', { name: 'Show now: Home renovation' }).click();
+  await notes.getByRole('button', { name: /Home renovation/ }).first().click();
+  await notes.waitFor({ state: 'hidden' });
+  assert.equal(Number(await menu.getByRole('button', { name: 'Notifications' }).locator('.badge').textContent()), before);
+
+  // Export: pick the days and the kind; the form is filled and asks for the password.
+  await menu.getByRole('button', { name: /^.?Export/ }).click();
+  const exp = p.getByRole('dialog', { name: 'Export', exact: true });
+  for (const [name, [width, height]] of Object.entries(VIEWPORTS)) {
+    await p.setViewportSize({ width, height });
+    assert.deepEqual(await check(`${name} export panel`, p), []);
+    await p.screenshot({ path: `${SHOTS}/${name}-export-panel.png` });
+  }
+  await p.setViewportSize({ width: 1440, height: 900 });
+  await exp.getByRole('button', { name: /For an auditor/ }).click();
+  await p.waitForFunction(() => document.activeElement?.id === 'export-password');
+
   // Quick action: the input box opens as a spend, focused.
   await menu.getByRole('button', { name: 'Add a spend' }).click();
   assert.equal(await p.getByLabel('Type', { exact: true }).inputValue(), 'spend');

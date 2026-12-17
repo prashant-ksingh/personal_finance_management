@@ -1,4 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { isLater, keptLater, putOff } from './later'
+import { ExportFlyout, Notices, type ExportPreset } from './screens/Flyouts'
 import type { LabelBook } from './labels'
 import { ApiError, boardInfo, completePairing, httpApi, linkStore, makeInvite, pairingQrText, PlainError, SERVER, setupFirstDevice, startPairing, type ServerLink } from './api'
 import { lockMinutes, watchForLock, type LockChoice } from './lock'
@@ -80,6 +82,9 @@ export default function App() {
   const [view, setView] = useState<View>('home')
   /** Bumped by the "Add a spend" quick action: Today opens the input box as a spend. */
   const [quickSpend, setQuickSpend] = useState(0)
+  const [fly, setFly] = useState<'notices' | 'export' | null>(null)
+  const [preset, setPreset] = useState<ExportPreset>()
+  const [later, setLater] = useState(() => keptLater.get())
   const [upload, setUpload] = useState<{ mode: Exclude<FileKind, 'photo'>; spendId?: string; pendingId?: string } | null>(null)
   const [viewing, setViewing] = useState<FileMeta | null>(null)
   const [asking, setAsking] = useState(false)
@@ -493,6 +498,11 @@ export default function App() {
       const topData = { ...board, entries: records.filter(isEntry), limits: records.filter(isType<Limit>('limit')), pending }
       const inbox = records.filter(isType<InboxItem>('inbox'))
       const needs = needsYou(board, now)
+      const postpone = (key: string, days: number) => {
+        const next = putOff(later, key, days, now)
+        keptLater.set(next)
+        setLater(next)
+      }
       const count = (v: View) => needs.filter((n) => n.view === v).length
       const due = eveningDue(reviews, now)
       const since = records.reduce<string | null>((min, r) => (!min || r.created < min ? r.created : min), null)
@@ -527,10 +537,11 @@ export default function App() {
           onConnect={connect}
           onLock={lock}
           name={profile.name}
-          badges={{ home: needs.length, reviews: due ? 'Due' : '', decisions: count('decisions'), projects: count('projects'), people: count('people'), pending: openPending(pending).filter((p) => isLate(p, now)).length, inbox: inboxList(inbox, 'new').length }}
+          badges={{ home: needs.filter((n) => !isLater(later, n.key, now)).length, reviews: due ? 'Due' : '', decisions: count('decisions'), projects: count('projects'), people: count('people'), pending: openPending(pending).filter((p) => isLate(p, now)).length, inbox: inboxList(inbox, 'new').length }}
           onQuick={(a) => {
             if (a === 'bills') return setUpload({ mode: 'bill' })
             if (a === 'ask') return setAsking(true)
+            if (a !== 'spend') return setFly(a)
             setView('home')
             setQuickSpend((n) => n + 1)
           }}
@@ -539,7 +550,7 @@ export default function App() {
           <TabSearch key={view} tab={view === 'home' || view === 'reports' || view === 'profile' ? undefined : view} records={records} now={now} onGo={goToRecord} onEverywhere={setSearching}>
           <OnTop key={view} rows={onTop(view, topData, now)} onGo={openIt} />
           {view !== 'home' && <div className="nums-wrap"><Numbers key={view} rows={numbersFor(view, topData, now)} /></div>}
-          {view === 'home' && <Home numbers={<Numbers rows={numbersFor('home', topData, now)} />} entries={records.filter(isEntry)} onSave={save} limits={records.filter(isType<Limit>('limit'))} board={board} bylaws={bylaws} name={profile.name} reviewDue={due} onReview={() => setView('reviews')} onGo={goTo} onOpen={(tab, card) => openIt({ tab, card })} quickSpend={quickSpend} onAsk={() => setAsking(true)} now={now} onAdd={add} />}
+          {view === 'home' && <Home later={later} onLater={postpone} numbers={<Numbers rows={numbersFor('home', topData, now)} />} entries={records.filter(isEntry)} onSave={save} limits={records.filter(isType<Limit>('limit'))} board={board} bylaws={bylaws} name={profile.name} reviewDue={due} onReview={() => setView('reviews')} onGo={goTo} onOpen={(tab, card) => openIt({ tab, card })} quickSpend={quickSpend} onAsk={() => setAsking(true)} now={now} onAdd={add} />}
           {view === 'profile' && (
             <Profile
               profile={profile}
@@ -613,9 +624,11 @@ export default function App() {
           {view === 'inbox' && <Inbox items={inbox} projects={latest(records.filter(isType<Project>('project'))).filter(projectOpen)} now={now} onSave={save} findId={find?.tab === 'inbox' ? find.id : undefined} />}
           {view === 'decisions' && <Decisions about={about} decisions={records.filter(isType<Decision>('decision'))} points={records.filter(isType<Point>('point'))} people={latestPeople(records)} find={find} inEveningReview={inReview(reviews, 'evening', now)} now={now} onSave={save} />}
           {view === 'bylaws' && <Bylaws bylaws={records.filter(isType<Bylaw>('bylaw'))} decisions={records.filter(isType<Decision>('decision'))} inMonthlyReview={inReview(reviews, 'monthly', now)} now={now} onSave={save} />}
-          {view === 'reports' && <Reports records={records} now={now} hideNamesDefault={profile.hideNames} onGo={goTo} onOpen={(tab, card) => openIt({ tab, card })} />}
+          {view === 'reports' && <Reports preset={preset} records={records} now={now} hideNamesDefault={profile.hideNames} onGo={goTo} onOpen={(tab, card) => openIt({ tab, card })} />}
           </TabSearch>
           {searching !== null && <SearchDialog records={records} now={now} start={searching} onGo={goToRecord} onClose={() => setSearching(null)} />}
+          {fly === 'notices' && <Notices needs={needs} later={later} now={now} onLater={postpone} onClose={() => setFly(null)} onOpen={(n) => { setFly(null); if (n.card) openIt({ tab: n.view, card: n.card }); else goTo(n.view) }} />}
+          {fly === 'export' && <ExportFlyout now={now} onClose={() => setFly(null)} onPick={(p) => { setFly(null); setPreset((old) => ({ ...p, n: (old?.n ?? 0) + 1 })); goTo('reports') }} />}
           <UploadDialog
             mode={upload?.mode ?? 'bill'}
             open={!!upload}

@@ -11,8 +11,11 @@ import 'autolock.dart';
 import 'board.dart';
 import 'inbox.dart';
 import 'labels.dart';
+import 'later.dart';
 import 'life.dart';
 import 'model.dart';
+import 'notices.dart';
+import 'on_top.dart';
 import 'pending.dart';
 import 'phone_health.dart';
 import 'phone_meter.dart';
@@ -238,6 +241,19 @@ class AppState extends ChangeNotifier {
     await settings.write('today_area', a);
   }
 
+  /// What is put off on this phone with "Later".
+  Later later = {};
+
+  Future<void> putOffItem(String key, int days) async {
+    later = putOff(later, key, days, clock());
+    notifyListeners();
+    await settings.write('later', jsonEncode(later));
+  }
+
+  /// Everything waiting on the owner, also what is put off.
+  List<TopRow> get waiting => notices(now: clock(), entries: latest, pending: pending, people: people, contacts: contacts, projects: projects, decisions: decisions, reviews: reviews, health: healthLogs, targets: targets);
+  List<TopRow> get waitingNow => [for (final r in waiting) if (!isLater(later, r.key, clock())) r];
+
   /// The fingerprint can open the board on this phone now.
   Future<bool> fingerprintReady() async {
     final f = fingerprint;
@@ -312,6 +328,7 @@ class AppState extends ChangeNotifier {
     lockMinutes = parseLockMinutes(await settings.read('lock_minutes'));
     final kept = await settings.read('today_area');
     todayArea = areas.contains(kept) ? kept! : 'both';
+    later = readLater(await settings.read('later'));
     _phoneId = await settings.read('phone_id') ?? '';
     _link = await store.link();
     paired = (await store.header()) != null && _link != null;
