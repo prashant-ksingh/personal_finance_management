@@ -913,7 +913,7 @@ test('private things: hidden on every page and after a reload, shown again only 
     const said = await p.getByRole('dialog', { name: 'Search the board' }).innerText();
     await box.fill(''); // Escape empties the box first, then closes
     await p.keyboard.press('Escape');
-    await p.getByRole('dialog', { name: 'Search the board' }).waitFor({ state: 'detached' });
+    await p.locator('dialog.sdialog').waitFor({ state: 'detached' }); // by role, a closed one counts as gone too early
     return said;
   };
   assert.match(await find('Office note'), /Office note/);
