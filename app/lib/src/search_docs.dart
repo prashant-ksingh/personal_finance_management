@@ -3,6 +3,7 @@
 // web/src/search-docs.ts.
 
 import 'board.dart';
+import 'life.dart';
 import 'model.dart';
 import 'search.dart';
 import 'tasks.dart';
@@ -43,12 +44,7 @@ String _dayWords(String day) {
 
 String _dayOf(String iso) => localDay(DateTime.parse(iso).toLocal());
 
-/// 5200 is 5,200; 7.5 stays 7.5.
-String _count(num v) {
-  final s = '$v', dot = s.indexOf('.');
-  final whole = formatRupees(v.truncate() * 100).substring(1);
-  return dot < 0 || s.endsWith('.0') ? whole : '$whole${s.substring(dot)}';
-}
+String _count(num v) => nice(v);
 
 List<DocRow> _say(String label, String? value) => value == null || value.isEmpty ? const [] : [DocRow(label, value)];
 List<DocRow> _show(String label, String? value) => value == null || value.isEmpty ? const [] : [DocRow(label, value, quiet: true)];
@@ -159,10 +155,38 @@ List<BoardDoc> searchDocs(Iterable<Entry> entries, Iterable<Limit> limits, Itera
     ]);
   }
   for (final h in of<HealthLog>()) {
+    if (h.removed) continue;
     put(h.id, h.created, 'health', 'Health', '${healthLabel[h.kind]} ${_count(h.value)} ${healthUnit[h.kind]}', h.day, _say('Note', h.note));
   }
   for (final t in _newest(of<HealthTarget>(), (x) => x.target, (x) => x.created)) {
     put(t.id, t.created, 'health', 'Target', '${targetLabel[t.target]}: ${_count(t.amount)}', _dayOf(t.created), const []);
+  }
+  for (final h in of<Habit>()) {
+    put(h.id, h.created, 'health', 'Habit', h.name, h.start, [
+      ..._say('Kind', h.days == null ? habitModeLabel[h.mode] : '${habitModeLabel[h.mode]}, ${h.days} days'),
+      if (h.when != 'any') ..._say('When', habitWhenLabel[h.when]),
+      if (h.status == 'archived') ..._say('Status', 'Archived'),
+      ..._say('Area', areaLabel[h.area]),
+    ]);
+  }
+  for (final m in of<Meal>()) {
+    if (m.removed) continue;
+    put(m.id, m.created, 'health', 'Food', m.text, m.day, [
+      ..._say('Meal', mealLabel[m.meal]),
+      ..._say('Where', m.place == 'home' ? 'Home' : 'Outside'),
+      ..._show('How much', m.amount == null ? null : measure(m.amount!, m.unit)),
+      ..._show('Protein', m.protein == null ? null : '${nice(m.protein!)} g'),
+      ..._show('Energy', m.kcal == null ? null : '${nice(m.kcal!)} kcal'),
+      ..._say('Note', m.note),
+      ..._say('Area', areaLabel[m.area]),
+    ]);
+  }
+  for (final g in of<Grocery>()) {
+    if (g.removed) continue;
+    put(g.id, g.created, 'health', 'Grocery', g.text, _dayOf(g.created), [..._say('How much', g.qty), ..._say('Status', g.got ? 'Got it' : 'To buy')]);
+  }
+  for (final x in _newest(of<MealPlan>(), (x) => '${x.day} ${x.meal}', (x) => x.created)) {
+    if (x.text.isNotEmpty) put(x.id, x.created, 'health', 'Meal plan', x.text, x.day, _say('Meal', mealLabel[x.meal]));
   }
   for (final r in of<Review>()) {
     put(r.id, r.created, 'reviews', 'Review', periodLabel[r.period]!, _dayOf(r.scheduledAt), [

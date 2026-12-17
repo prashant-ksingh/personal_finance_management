@@ -15,13 +15,17 @@ import 'package:prfc_app/main.dart';
 import 'package:prfc_app/src/app_state.dart';
 import 'package:prfc_app/src/board.dart';
 import 'package:prfc_app/src/greetings.dart';
+import 'package:prfc_app/src/life.dart';
 import 'package:prfc_app/src/model.dart';
 import 'package:prfc_app/src/rust/api/crypto.dart';
 import 'package:prfc_app/src/rust/frb_generated.dart';
+import 'package:prfc_app/src/search_docs.dart';
 import 'package:prfc_app/src/sync.dart';
 import 'package:prfc_app/src/tasks.dart';
 import 'package:prfc_app/src/ui/add.dart' show AddSheet;
 import 'package:prfc_app/src/ui/common.dart' show QuickButton;
+import 'package:prfc_app/src/ui/life.dart' show MealSheet;
+import 'package:prfc_app/src/ui/search.dart' show openDoc;
 import 'package:prfc_app/src/ui/theme.dart' show Pal;
 
 import 'app_flow_test.dart' show FakeFingerprint, ListReminders, MemoryPhoneStore;
@@ -148,6 +152,25 @@ void main() {
     await tester.pumpWidget(PrfcApp(state: s));
     await settle(tester);
     return s;
+  }
+
+  /// A long list is drawn as it is scrolled: goes to its top, then down until [f] is there.
+  Future<void> scrollTo(WidgetTester tester, Finder f) async {
+    final list = find.byType(ListView).last;
+    await tester.drag(list, const Offset(0, 5000));
+    await settle(tester);
+    for (var i = 0; i < 30 && f.evaluate().isEmpty; i++) {
+      await tester.drag(list, const Offset(0, -200));
+      await settle(tester, 20);
+    }
+    await tester.ensureVisible(f.first);
+    await settle(tester);
+  }
+
+  /// A sheet back to its top, so no row is cut in half when it is checked.
+  Future<void> sheetTop(WidgetTester tester) async {
+    tester.state<ScrollableState>(find.descendant(of: find.byType(SingleChildScrollView).last, matching: find.byType(Scrollable)).first).position.jumpTo(0);
+    await settle(tester);
   }
 
   Future<void> openMenu(WidgetTester tester, String item) async {
@@ -551,6 +574,150 @@ void main() {
     expect(tester.widget<TextField>(searchBox()).controller!.text, 'walk');
     expect(inResults('Walk by the river'), findsOneWidget);
     expect(inResults('Talk to the society'), findsNothing);
+  });
+
+  testWidgets('health: water, mood, habits, food, groceries and the planner', (tester) async {
+    await phoneSize(tester);
+    final s = await board(tester);
+    String health() => s.healthLogs.where((l) => l.kind == 'water').map((l) => l.value).join(' ');
+    await openMenu(tester, 'Health');
+    // Generic at first; then the owner's own bottle.
+    await scrollTo(tester, find.text('+250 ml'));
+    expect(find.textContaining('of 2 L', findRichText: true), findsOneWidget);
+    await tapIt(tester, find.text('+250 ml'));
+    await tapIt(tester, find.text('+500 ml'));
+    await tapIt(tester, find.text('Undo 500 ml'));
+    expect(health(), '250');
+    await tapIt(tester, find.text('Customise').first);
+    await tester.enterText(find.widgetWithText(TextField, 'Name, like Green tin bottle'), 'Green tin bottle');
+    await tester.enterText(find.widgetWithText(TextField, 'Holds (ml)'), 'abc');
+    await tapIt(tester, find.text('Add it'));
+    expect(find.text('How much is it? Enter a number.'), findsOneWidget);
+    await tester.enterText(find.widgetWithText(TextField, 'Holds (ml)'), '750');
+    await tapIt(tester, find.text('🟢'));
+    await tapIt(tester, find.text('Add it'));
+    await sheetTop(tester);
+    await check(tester, '40-life-portions');
+    await tester.tapAt(const Offset(180, 30)); // outside the sheet
+    await settle(tester);
+    await tapIt(tester, find.text('🟢 Green tin bottle · 750 ml'));
+    expect(find.textContaining('1 L ', findRichText: true), findsOneWidget);
+    await scrollTo(tester, find.bySemanticsLabel('Good'));
+    await tapIt(tester, find.bySemanticsLabel('Good'));
+    await tester.enterText(find.widgetWithText(TextField, 'A word about it (optional)'), 'Calm');
+    await tapIt(tester, find.text('Save'));
+    expect(find.text('Last today: Good, Calm'), findsOneWidget);
+    await check(tester, '41-life-health');
+
+    await scrollTo(tester, find.text('✓ Habits'));
+    await tapIt(tester, find.text('✓ Habits'));
+    for (final idea in ['Make the bed', 'Early to bed', 'No sugar']) {
+      await tapIt(tester, find.text('New habit'));
+      await tapIt(tester, find.text(idea).last);
+      if (idea == 'Early to bed') {
+        await sheetTop(tester);
+        await check(tester, '42-life-new-habit');
+      }
+      await tapIt(tester, find.text('Add habit'));
+    }
+    await tapIt(tester, find.byWidgetPredicate((w) => w is Checkbox && w.semanticLabel == 'Make the bed'));
+    expect(find.text('1 day in a row · best 1 day'), findsOneWidget);
+    await tapIt(tester, find.byWidgetPredicate((w) => w is Checkbox && w.semanticLabel == 'Make the bed'));
+    expect(find.text('Not started'), findsOneWidget, reason: 'a tick can be taken back');
+    await tapIt(tester, find.text('I slipped'));
+    await tapIt(tester, find.text('Undo the slip'));
+    await check(tester, '43-life-habits');
+    await tester.pageBack();
+    await settle(tester);
+
+    await tapIt(tester, find.text('🍽 Food'));
+    await tapIt(tester, find.text('Add food'));
+    await tapIt(tester, find.text('Common foods (rough guides)'));
+    await tapIt(tester, find.text('Egg · 1 piece'));
+    final sheet = find.byType(MealSheet);
+    Finder box(String label) => find.descendant(of: sheet, matching: find.widgetWithText(TextField, label));
+    await tester.enterText(box('How much (optional)'), '3');
+    await settle(tester);
+    expect(tester.widget<TextField>(box('Protein, g')).controller!.text, '18');
+    await tester.enterText(box('Cost, ₹ (optional)'), '90');
+    await settle(tester);
+    final before = s.latest.length;
+    await tapIt(tester, find.descendant(of: sheet, matching: find.text('Add food')));
+    expect(find.text('Was the spend needed? Pick one.'), findsOneWidget);
+    expect(s.latest, hasLength(before), reason: 'nothing half-saved');
+    await tapIt(tester, find.descendant(of: sheet, matching: find.text('Needed')));
+    await sheetTop(tester);
+    await check(tester, '44-life-add-food');
+    await tapIt(tester, find.descendant(of: sheet, matching: find.text('Add food')));
+    final meal = s.meals.single;
+    final spend = s.latest.singleWhere((e) => e.id == meal.spendId);
+    expect((spend.kind, spend.amount, spend.category, spend.text, meal.amount, meal.protein), ('spend', 9000, 'food', 'Egg', 3, 18));
+    expect(find.textContaining('₹90'), findsOneWidget);
+    await check(tester, '45-life-food');
+    await tapIt(tester, find.byTooltip('Remove Egg'));
+    await tapIt(tester, find.text('Remove the food'));
+    expect(find.text('Nothing written for this day.'), findsOneWidget);
+    expect(s.latest.any((e) => e.id == spend.id), isTrue, reason: 'the money stays');
+    await tester.pageBack();
+    await settle(tester);
+
+    await tapIt(tester, find.text('🛒 Groceries & meals'));
+    await tester.enterText(find.widgetWithText(TextField, 'What to buy'), 'Milk');
+    await tester.enterText(find.widgetWithText(TextField, 'How much (optional)'), '2 L');
+    await scrollTo(tester, find.text('What to buy'));
+    await tester.tap(find.widgetWithText(QuickButton, 'Add'));
+    await settle(tester);
+    expect(find.text('1 to buy'), findsOneWidget);
+    await tester.tap(find.widgetWithText(CheckboxListTile, 'Milk'));
+    await settle(tester);
+    expect((s.groceries.single.text, s.groceries.single.qty, s.groceries.single.got), ('Milk', '2 L', true));
+    expect(find.text('0 to buy'), findsOneWidget);
+    await scrollTo(tester, find.text('Tap to plan'));
+    await tapIt(tester, find.text('Tap to plan').first);
+    await tester.enterText(find.widgetWithText(TextField, 'What to eat'), 'Poha');
+    await tapIt(tester, find.text('Save'));
+    expect(s.mealPlans.single.text, 'Poha');
+    await scrollTo(tester, find.text('What to buy'));
+    await check(tester, '46-life-groceries');
+    await tester.pageBack();
+    await settle(tester);
+
+    await tapIt(tester, find.text('Customise your planner'));
+    await tapIt(tester, find.text('Mood'));
+    await tester.enterText(find.widgetWithText(TextField, 'A new part, like Gym log'), 'Gym log');
+    await tapIt(tester, find.text('Add part'));
+    await sheetTop(tester);
+    await check(tester, '47-life-planner');
+    await tapIt(tester, find.text('Save'));
+    expect(find.text('Mood now'), findsNothing);
+    expect(s.planner.own, ['Gym log']);
+  });
+
+  testWidgets('health parts in the dark theme at 411 px; a found habit opens its page', (tester) async {
+    await phoneSize(tester, width: 411);
+    final s = await board(tester, theme: 'dark');
+    final t = now.subtract(const Duration(days: 12));
+    await tester.runAsync(() async {
+      await s.save(Habit.fresh(name: 'No sugar', mode: 'without', start: localDay(t), area: 'personal', now: t, id: 'hb1'));
+      final won = Habit.fresh(name: 'Early to bed', mode: 'challenge', days: 7, start: localDay(t), area: 'personal', now: t, id: 'hb2');
+      await s.save(won);
+      for (var i = 0; i < 7; i++) {
+        await s.save(HabitTick.fresh('hb2', localDay(t.add(Duration(days: i))), true, t, 'tick$i'));
+      }
+      await s.save(Meal.fresh(day: localDay(now), meal: 'lunch', text: 'Rajma, rice and a long list of salad, papad and pickle', place: 'outside', area: 'both', amount: 400, unit: 'g', protein: 18.5, kcal: 520, now: now, id: 'm1'));
+    });
+    await openMenu(tester, 'Health');
+    await check(tester, '48-life-health-dark-411');
+    await tapIt(tester, find.text('🍽 Food'));
+    await check(tester, '49-life-food-dark-411');
+    openDoc(tester.element(find.text('Eaten')), s, searchDocs(s.entries, s.limits, s.others, now).singleWhere((d) => d.title == 'Early to bed'));
+    await settle(tester);
+    expect(find.text('Level 1 done: all 7 days'), findsOneWidget);
+    expect(find.textContaining('12 days without'), findsOneWidget);
+    await check(tester, '50-life-habits-dark-411');
+    await tapIt(tester, find.text('Start the 14-day challenge'));
+    expect(find.text('Level 2 · day 1 of 14 · 0 done'), findsOneWidget);
+    expect(find.text('Put away'), findsOneWidget);
   });
 
   testWidgets('every list has its search box', (tester) async {

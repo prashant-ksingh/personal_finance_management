@@ -8,6 +8,7 @@ import '../board.dart';
 import '../model.dart';
 import 'common.dart';
 import 'home.dart';
+import 'life.dart';
 import 'money.dart';
 import 'search.dart';
 import 'theme.dart';
@@ -415,6 +416,7 @@ class HealthPage extends StatelessWidget {
       search: SearchField(state: s, tab: 'health'),
       kicker: 'This week, ${(now.weekday + 6) % 7 + 1} days in',
       children: [
+        LifeLinks(state: s),
         Panel(children: [
           Row(children: [
             stat('Workouts', '${w.workouts}', t['workouts'] == null ? null : 'of ${t['workouts']}'),
@@ -454,10 +456,12 @@ class HealthPage extends StatelessWidget {
           Panel(color: p.goldSoft, children: [
             for (final x in short) Text('• $x', style: TextStyle(fontSize: 15, color: p.gold, fontWeight: FontWeight.w700)),
           ]),
+        if (s.planner.on('water')) WaterPanel(state: s),
+        if (s.planner.on('mood')) MoodPanel(state: s),
         Panel(children: [
           const PanelHead('Log', sub: 'One tap, then the number'),
           Wrap(spacing: 8, runSpacing: 8, children: [
-            for (final k in healthLabel.keys) QuickButton('${_healthIcon[k]} ${healthLabel[k]}', onPressed: () => _log(context, s, k)),
+            for (final k in healthLabel.keys.where((k) => k != 'water' && k != 'mood')) QuickButton('${_healthIcon[k]} ${healthLabel[k]}', onPressed: () => _log(context, s, k)),
           ]),
         ]),
         Panel(children: [
@@ -475,7 +479,7 @@ class HealthPage extends StatelessWidget {
   }
 }
 
-const _healthIcon = {'workout': '🏋', 'walk': '🚶', 'weight': '⚖', 'sleep': '🌙'};
+const _healthIcon = {'workout': '🏋', 'walk': '🚶', 'weight': '⚖', 'sleep': '🌙', 'water': '💧', 'mood': '🙂'};
 
 Future<void> _log(BuildContext context, AppState s, String kind) async {
   final t = await _ask(context, '${healthLabel[kind]} today', 'How many ${healthUnit[kind]}?');

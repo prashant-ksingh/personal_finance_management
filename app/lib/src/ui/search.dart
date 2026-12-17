@@ -9,6 +9,7 @@ import '../search.dart';
 import '../search_docs.dart';
 import 'common.dart';
 import 'home.dart';
+import 'life.dart';
 import 'more.dart';
 import 'people.dart';
 import 'tasks_board.dart';
@@ -68,7 +69,12 @@ void openDoc(BuildContext context, AppState state, BoardDoc d) {
     'tasks' => (AppState s) => TasksBoardPage(state: s) as Widget,
     'decisions' => (AppState s) => DecisionsPage(state: s) as Widget,
     'projects' => (AppState s) => ProjectsPage(state: s) as Widget,
-    'health' => (AppState s) => HealthPage(state: s) as Widget,
+    'health' => switch (d.type) {
+        'Habit' => (AppState s) => HabitsPage(state: s) as Widget,
+        'Food' => (AppState s) => FoodPage(state: s) as Widget,
+        'Grocery' || 'Meal plan' => (AppState s) => GroceriesPage(state: s) as Widget,
+        _ => (AppState s) => HealthPage(state: s) as Widget,
+      },
     'bylaws' => (AppState s) => BylawsPage(state: s) as Widget,
     _ => null,
   };

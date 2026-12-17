@@ -1,10 +1,11 @@
 // Every other record the board keeps, as the phone sees it: people, contacts, decisions,
-// points, bylaws, projects, health, reviews and the profile. The same JSON and the same
+// points, bylaws, projects, health, reviews and the profile (habits and food: life.dart). The same JSON and the same
 // rules as the website (web/src/people.ts, decisions.ts, projects.ts, health.ts,
 // reviews.ts, profile.ts). Pure functions: no storage, no crypto. Anything unexpected
 // from the store is refused (null), never guessed.
 
 import 'board.dart';
+import 'life.dart';
 
 typedef Json = Map<String, Object?>;
 
@@ -79,7 +80,7 @@ Rec? decodeOther(Json v, String id, int version) {
       return Profile.valid(v) ? Profile(v) : null;
     default:
       // Files and their chunks stay locked in the store and are synced untouched.
-      return null;
+      return decodeLife(v, version);
   }
 }
 
@@ -375,13 +376,15 @@ class Project extends Rec {
 
 // ------------------------------------------------------------------ health
 
-const healthLabel = {'workout': 'Workout', 'walk': 'Walk', 'weight': 'Weight', 'sleep': 'Sleep'};
-const healthUnit = {'workout': 'minutes', 'walk': 'steps', 'weight': 'kg', 'sleep': 'hours'};
+const healthLabel = {'workout': 'Workout', 'walk': 'Walk', 'weight': 'Weight', 'sleep': 'Sleep', 'water': 'Water', 'mood': 'Mood'};
+const healthUnit = {'workout': 'minutes', 'walk': 'steps', 'weight': 'kg', 'sleep': 'hours', 'water': 'ml', 'mood': 'of 5'};
 const _healthRules = {
   'workout': (min: 1.0, max: 600.0, step: 1.0),
   'walk': (min: 1.0, max: 100000.0, step: 1.0),
   'weight': (min: 20.0, max: 300.0, step: 0.1),
   'sleep': (min: 0.5, max: 24.0, step: 0.25),
+  'water': (min: 1.0, max: 10000.0, step: 1.0),
+  'mood': (min: 1.0, max: 5.0, step: 1.0),
 };
 bool _healthValue(Object? kind, Object? value) {
   final r = _healthRules[kind];
@@ -396,9 +399,13 @@ class HealthLog extends Rec {
   String get day => m['day'] as String;
   num get value => m['value'] as num;
   String get note => m['note'] as String;
+  bool get removed => m['removed'] == true;
+
+  /// Takes it back: a second version that says so.
+  HealthLog takenBack(DateTime now) => HealthLog(bump(now, {'removed': true}));
 
   static bool valid(Json v, int version) =>
-      version == 1 && _healthValue(v['kind'], v['value']) && v['day'] is String && _dayRe.hasMatch(v['day'] as String) && _str(v['note'], maxText);
+      (v['removed'] == null ? version == 1 : v['removed'] == true && version > 1) && _healthValue(v['kind'], v['value']) && v['day'] is String && _dayRe.hasMatch(v['day'] as String) && _str(v['note'], maxText);
 
   static HealthLog fresh({required String kind, required String day, required num value, required String note, required DateTime now, required String id}) {
     if (!_dayRe.hasMatch(day)) throw ArgumentError('Pick the day.');
@@ -410,7 +417,13 @@ class HealthLog extends Rec {
   }
 }
 
-const targetLabel = {'workouts': 'Workouts a week', 'stepsPerDay': 'Steps a day', 'sleepHours': 'Sleep a night (hours)'};
+/// The logs that count: not the ones taken back.
+List<HealthLog> currentLogs(Iterable<HealthLog> logs) {
+  final gone = {for (final l in logs) if (l.removed) l.id};
+  return [for (final l in logs) if (!gone.contains(l.id)) l];
+}
+
+const targetLabel = {'workouts': 'Workouts a week', 'stepsPerDay': 'Steps a day', 'sleepHours': 'Sleep a night (hours)', 'waterMl': 'Water a day (ml)', 'proteinG': 'Protein a day (g)'};
 
 class HealthTarget extends Rec {
   HealthTarget(super.m);
@@ -450,7 +463,7 @@ class WeekSummary {
 
 WeekSummary weekSummary(Iterable<HealthLog> logs, DateTime now) {
   final w = weekOf(now);
-  final inWeek = logs.where((l) => l.day.compareTo(w.start) >= 0 && l.day.compareTo(w.end) <= 0).toList();
+  final inWeek = currentLogs(logs).where((l) => l.day.compareTo(w.start) >= 0 && l.day.compareTo(w.end) <= 0).toList();
   Iterable<HealthLog> of(String k) => inWeek.where((l) => l.kind == k);
   num sum(Iterable<HealthLog> ls) => ls.fold<num>(0, (s, l) => s + l.value);
   final daysSoFar = (now.weekday + 6) % 7 + 1;

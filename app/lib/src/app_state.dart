@@ -9,6 +9,7 @@ import 'package:uuid/uuid.dart';
 
 import 'autolock.dart';
 import 'board.dart';
+import 'life.dart';
 import 'model.dart';
 import 'rust/api/crypto.dart';
 import 'sync.dart';
@@ -240,7 +241,14 @@ class AppState extends ChangeNotifier {
   List<Point> get points => _of<Point>().toList();
   List<Bylaw> get bylaws => inForce(_of<Bylaw>());
   List<Project> get projects => latestOf(_of<Project>());
-  List<HealthLog> get healthLogs => _of<HealthLog>().toList();
+  List<HealthLog> get healthLogs => currentLogs(_of<HealthLog>());
+  List<Habit> get habits => latestOf(_of<Habit>());
+  List<HabitTick> get habitTicks => _of<HabitTick>().toList();
+  List<Portion> get portions => _of<Portion>().toList();
+  List<Meal> get meals => _of<Meal>().toList();
+  List<Grocery> get groceries => groceryList(_of<Grocery>());
+  List<MealPlan> get mealPlans => _of<MealPlan>().toList();
+  Planner get planner => currentPlanner(_of<Planner>());
   Map<String, num> get targets => currentTargets(_of<HealthTarget>());
   List<Review> get reviews => _of<Review>().toList();
   Profile get profile => currentProfile(_of<Profile>());

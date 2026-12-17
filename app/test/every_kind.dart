@@ -1,6 +1,7 @@
 // One of every record the phone can save, made by the real factories (tests only).
 
 import 'package:prfc_app/src/board.dart';
+import 'package:prfc_app/src/life.dart';
 import 'package:prfc_app/src/model.dart';
 import 'package:prfc_app/src/tasks.dart';
 
@@ -11,6 +12,11 @@ List<Object> oneOfEveryKind(DateTime now, String Function() id) {
   final decision = Decision.fresh(area: 'both', title: 'No phone at dinner', reason: 'Family time', coolingHours: 24, now: now, id: id());
   final project = newProject(name: 'Balcony garden', area: 'personal', start: '2026-12-10', due: '2026-12-30', now: now, id: id());
   final review = Review.fresh('evening', now, id());
+  final water = HealthLog.fresh(kind: 'water', day: '2026-12-17', value: 750, note: '', now: now, id: id());
+  final habit = Habit.fresh(name: 'Stretch', mode: 'challenge', when: 'morning', start: '2026-12-17', days: 14, area: 'personal', now: now, id: id());
+  final mug = Portion.fresh(use: 'water', name: 'Office mug', amount: 300, unit: 'ml', icon: '☕', now: now, id: id());
+  final meal = Meal.fresh(day: '2026-12-17', meal: 'dinner', text: 'Roti and paneer', place: 'home', area: 'personal', amount: 250, unit: 'g', protein: 22.5, kcal: 480, note: 'Light', now: now, id: id());
+  final eggs = Grocery.fresh('Eggs', '12', now, id());
   return [
     newEntry(area: 'both', kind: 'note', text: 'A thought', now: now, id: id()),
     task,
@@ -30,6 +36,21 @@ List<Object> oneOfEveryKind(DateTime now, String Function() id) {
     project.withProgress(50, now),
     HealthLog.fresh(kind: 'weight', day: '2026-12-17', value: 78.4, note: '', now: now, id: id()),
     newHealthTarget('stepsPerDay', 8000, now, id()),
+    water,
+    water.takenBack(now),
+    HealthLog.fresh(kind: 'mood', day: '2026-12-17', value: 4, note: 'Calm', now: now, id: id()),
+    newHealthTarget('waterMl', 2500, now, id()),
+    habit,
+    habit.named(now, name: 'Stretch well', when: 'any', part: 'Gym log'),
+    HabitTick.fresh(habit.id, '2026-12-17', true, now, id()),
+    mug,
+    mug.changed(now, {'hidden': true}),
+    meal,
+    meal.changed(now, {'place': 'outside'}),
+    eggs,
+    eggs.withGot(true, now),
+    MealPlan.fresh('2026-12-18', 'lunch', 'Rajma', now, id()),
+    Planner.basic.changed(now, off: ['groceries'], own: ['Gym log']),
     review,
     review.started(now),
     Profile.empty.update(now, name: 'Prashant'),
