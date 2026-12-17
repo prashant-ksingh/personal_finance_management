@@ -3250,7 +3250,7 @@ label.check.stx > span { color: var(--text); font-size: 0.9rem; }
 /* What needs the owner first, above every list (2026-12-17) */
 .ontop-wrap { width: 100%; max-width: 75rem; margin: 0 auto; padding: 1rem 1.5rem 0; }
 .ontop { display: grid; gap: 0.5rem; padding: 1rem 1.25rem; justify-items: start; }
-.ontop.bad { border: 1px solid var(--danger); }
+.ontop.late { border: 1px solid var(--danger); }
 .ontop h2 { margin: 0; font-size: 1.125rem; }
 .ontop ul { list-style: none; margin: 0; padding: 0; width: 100%; }
 .ontop li { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; min-height: 48px; padding: 0.25rem 0; border-top: 1px solid var(--line); }
@@ -3258,3 +3258,7 @@ label.check.stx > span { color: var(--text); font-size: 0.9rem; }
 .ontop .t { display: grid; min-width: 0; overflow-wrap: anywhere; }
 .ontop li button { flex: none; }
 @media (max-width: 640px) { .ontop-wrap { padding: 1rem 1rem 0; } }
+.need .t .act { color: var(--primary); font-weight: 600; }
+.actrow { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+.actrow .tt { flex: 1 1 14rem; min-width: 0; display: grid; overflow-wrap: anywhere; }
+.askmsg { margin: 0; overflow-wrap: anywhere; }

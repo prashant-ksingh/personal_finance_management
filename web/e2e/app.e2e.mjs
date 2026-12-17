@@ -657,6 +657,58 @@ test('pending: money owed with proof, a part payment reaches Finance, at all thr
   assert.deepEqual(problems, []);
 });
 
+test('the brief: a late return opens the person, who can be asked, paid off or decided about; the week opens its tabs', async () => {
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, permissions: ['clipboard-read', 'clipboard-write'] });
+  await ctx.clock.install({ time: new Date('2026-12-17T10:00:00') });
+  const p = await freshBoard(ctx);
+  const nav = p.getByRole('navigation', { name: 'Sections' });
+  await nav.getByRole('button', { name: 'People' }).click();
+  await p.getByLabel('Name', { exact: true }).fill('Ravi');
+  await p.getByRole('button', { name: 'Add person' }).click();
+  await p.getByRole('article', { name: 'Ravi' }).waitFor();
+  await nav.getByRole('button', { name: 'Pending' }).click();
+  await p.getByRole('button', { name: 'Add to pending' }).click();
+  const form = p.getByRole('form', { name: 'New pending item' });
+  await form.getByLabel('In short').fill('Rent help');
+  await form.getByLabel('Amount (₹)').fill('15000');
+  await form.getByLabel('Person').selectOption({ label: 'Ravi' });
+  await form.getByLabel('Due (optional)').fill('2026-12-15');
+  await form.getByRole('button', { name: 'Save' }).click();
+  await p.getByRole('button', { name: 'Open Rent help', exact: true }).waitFor();
+
+  const late = p.getByRole('button', { name: /Late: Ravi owes ₹15,000/ });
+  for (const [name, [width, height]] of Object.entries(VIEWPORTS)) {
+    await p.setViewportSize({ width, height });
+    await nav.getByRole('button', { name: 'Today' }).click();
+    await late.getByText('Open Ravi').waitFor();
+    assert.deepEqual(await check(`${name} brief`, p), []);
+    await p.screenshot({ path: `${SHOTS}/${name}-brief.png`, fullPage: true });
+    await late.click();
+    await p.getByRole('heading', { name: 'Ravi', level: 1 }).waitFor();
+    assert.deepEqual(await check(`${name} person actions`, p), []);
+    await p.screenshot({ path: `${SHOTS}/${name}-person-act.png` });
+  }
+  await p.getByRole('button', { name: 'Ask about Rent help' }).click();
+  await p.getByText(/^Copied: Hi Ravi/).waitFor();
+  assert.match(await p.evaluate(() => navigator.clipboard.readText()), /₹15,000 \(Rent help\), due 15 Dec/);
+  await p.getByRole('button', { name: 'New decision about Ravi' }).click();
+  assert.equal(await p.getByLabel('About a person (optional)').locator('option:checked').textContent(), 'Ravi');
+
+  await nav.getByRole('button', { name: 'Reviews' }).click();
+  await p.getByRole('button', { name: 'Weekly sit-down' }).click();
+  const week = p.getByRole('region', { name: 'Do this week' });
+  for (const [name, [width, height]] of Object.entries(VIEWPORTS)) {
+    await p.setViewportSize({ width, height });
+    await week.waitFor();
+    assert.deepEqual(await check(`${name} week actions`, p), []);
+    await p.screenshot({ path: `${SHOTS}/${name}-week-act.png`, fullPage: true });
+  }
+  await week.getByRole('button', { name: /^Open Ravi · Rent help/ }).click();
+  await p.getByRole('dialog', { name: 'Rent help' }).getByRole('button', { name: 'Record a payment' }).waitFor();
+  await ctx.close();
+  assert.deepEqual(problems, []);
+});
+
 test('projects: behind is named, an update that stays behind needs a reason', async () => {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   await ctx.clock.install({ time: new Date('2026-12-15T10:00:00') });

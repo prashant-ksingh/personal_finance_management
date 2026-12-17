@@ -1,10 +1,15 @@
 import { useState } from 'react'
 import { PART_LABEL, PARTS, sitdown, SPAN_LABEL, SPANS, spanWords, summaryText, type Gauge, type Part, type SpanKind, type WeeklyData } from '../weekly'
+import type { TopRow } from '../on-top'
 import { RowChart } from './Charts'
 import { ConfirmDialog } from './Confirm'
+import { OnTop } from './OnTop'
+
+const TAB = { money: 'money', screen: 'health', tasks: 'tasks', inbox: 'inbox', food: 'health', health: 'health' } as const
+const TAB_WORDS = { money: 'Open Finance', health: 'Open Health', tasks: 'Open Tasks', inbox: 'Open Inbox' } as const
 
 /** Reviews › Weekly sit-down: the week against its plan, and a summary to pass to an AI. */
-export function SitdownPart({ data, now }: { data: WeeklyData; now: Date }) {
+export function SitdownPart({ data, now, todo = [], onGo, onOpen }: { data: WeeklyData; now: Date; todo?: TopRow[]; onGo?: (v: 'money' | 'health' | 'tasks' | 'inbox') => void; onOpen?: (go: NonNullable<TopRow['go']>) => void }) {
   const [kind, setKind] = useState<SpanKind>('week')
   const [asking, setAsking] = useState(false)
   const s = sitdown(data, kind, now)
@@ -21,8 +26,9 @@ export function SitdownPart({ data, now }: { data: WeeklyData; now: Date }) {
         </div>
       </section>
       <section className="summary health-summary" aria-label={`${SPAN_LABEL[kind]} in short`}>
-        {s.stats.map((x) => <article key={x.key} className="card"><h2>{x.title}</h2><p className="big">{x.value}</p><p className="muted">{x.sub}</p></article>)}
+        {s.stats.map((x) => <article key={x.key} className="card"><h2>{x.title}</h2><p className="big">{x.value}</p><p className="muted">{x.sub}</p>{onGo && <button type="button" className="ghost" onClick={() => onGo(TAB[x.key])}>{TAB_WORDS[TAB[x.key]]}</button>}</article>)}
       </section>
+      {onOpen && <OnTop title="Do this week" rows={todo} onGo={onOpen} />}
       {/* Each chart starts afresh for other days: its readout would otherwise point at a row that is gone. */}
       <div className="life-two sitdown-charts" key={kind}>
         {s.goals.length > 0 && <Against title="Goals to reach, % of the goal" rows={s.goals} markName="The goal" />}

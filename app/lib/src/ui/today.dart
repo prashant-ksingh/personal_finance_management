@@ -13,6 +13,8 @@ import '../tasks.dart';
 import 'add.dart';
 import 'common.dart';
 import 'home.dart';
+import 'on_top.dart';
+import 'people.dart';
 import 'tasks_board.dart';
 import 'theme.dart';
 
@@ -64,7 +66,8 @@ class TodayPage extends StatelessWidget {
             QuickButton('☑ Board', onPressed: () => openPage(context, s, (x) => TasksBoardPage(state: x))),
           ]),
           const SizedBox(height: 12),
-          _NextUp(next: upcoming.isNotEmpty ? upcoming.first : null, task: tasks.where((e) => taskStatus(e) != 'done').firstOrNull),
+          _NextUp(state: s, next: upcoming.isNotEmpty ? upcoming.first : null, task: tasks.where((e) => taskStatus(e) != 'done').firstOrNull),
+          OnTopPanel(state: s, tab: 'home'),
           Panel(children: [
             PanelHead("Today's tasks", sub: '$doneCount of ${tasks.length} done', trailing: _Ring(tasks.isEmpty ? 0 : doneCount / tasks.length)),
             if (tasks.isEmpty) Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: Text('Nothing due today. Add one with ＋.', style: TextStyle(color: p.muted, fontSize: 15))),
@@ -93,6 +96,8 @@ class TodayPage extends StatelessWidget {
                 money.budget == null ? 'spent so far · set a budget in Finance' : 'of ${rupees(money.budget!)} · spent ${rupees(money.spent)}',
                 style: TextStyle(color: p.dark ? p.blueInk : Colors.white70, fontSize: 14),
               ),
+              if ((money.left ?? 0) > 0)
+                Text('Today: up to ${rupees(leftToday(money.left!, now))} to stay inside the month', style: TextStyle(color: p.dark ? p.blueInk : Colors.white70, fontSize: 14)),
               if (money.budget != null) ...[const SizedBox(height: 10), Bar(money.budget! == 0 ? 1 : money.spent / money.budget!, bad: (money.left ?? 0) < 0)],
             ]),
           )),
@@ -110,7 +115,7 @@ class TodayPage extends StatelessWidget {
             Panel(children: [
               PanelHead('Keep in touch', sub: '${contactDue.length} due'),
               for (final x in contactDue.take(3))
-                Line(lead: PersonDot(x), title: x.name, sub: x.relation, trailing: QuickButton('People ›', onPressed: () => go(AppTab.people)), divider: x != contactDue.take(3).last),
+                Line(lead: PersonDot(x), title: x.name, sub: x.relation, trailing: QuickButton('Open', onPressed: () => openPage(context, s, (y) => PersonPage(state: y, personId: x.id))), divider: x != contactDue.take(3).last),
             ]),
           if (notes.isNotEmpty)
             Panel(children: [
@@ -141,7 +146,8 @@ class TodayPage extends StatelessWidget {
 }
 
 class _NextUp extends StatelessWidget {
-  const _NextUp({required this.next, required this.task});
+  const _NextUp({required this.state, required this.next, required this.task});
+  final AppState state;
   final Entry? next;
   final Entry? task;
   @override
@@ -167,6 +173,15 @@ class _NextUp extends StatelessWidget {
           decoration: BoxDecoration(color: Colors.white24, borderRadius: BorderRadius.circular(999)),
           child: Text(next != null ? 'Today ${e.time}' : 'Today', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 15)),
         ),
+        if (next == null)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: OutlinedButton(
+              style: OutlinedButton.styleFrom(foregroundColor: Colors.white, side: const BorderSide(color: Colors.white70), minimumSize: const Size(48, 48)),
+              onPressed: () => editTask(context, state, e),
+              child: const Text('Open task'),
+            ),
+          ),
       ]),
     );
   }

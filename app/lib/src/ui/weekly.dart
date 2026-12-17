@@ -8,8 +8,12 @@ import '../app_state.dart';
 import '../weekly.dart';
 import 'common.dart';
 import 'home.dart';
+import 'inbox.dart';
+import 'on_top.dart';
 import 'search.dart';
+import 'tasks_board.dart';
 import 'theme.dart';
+import 'usage.dart';
 
 class SitdownPage extends StatefulWidget {
   const SitdownPage({super.key, required this.state});
@@ -20,6 +24,19 @@ class SitdownPage extends StatefulWidget {
 
 class _SitdownPageState extends State<SitdownPage> {
   String kind = 'week';
+
+  void _go(String key) {
+    final s = widget.state;
+    if (key == 'money') {
+      Navigator.of(context).popUntil((r) => r.isFirst);
+      return HomeShell.show(AppTab.money);
+    }
+    openPage(context, s, switch (key) {
+      'tasks' => (x) => TasksBoardPage(state: x),
+      'inbox' => (x) => InboxPage(state: x),
+      _ => (x) => ScreenTimePage(state: x),
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -38,8 +55,9 @@ class _SitdownPageState extends State<SitdownPage> {
           FilledButton(onPressed: () => openSheet(context, SummarySheet(state: s, kind: kind)), child: const Text('Summary for an AI')),
         ]),
         Panel(children: [
-          for (final x in w.stats) Line(lead: Disc(signs[x.key]!), title: x.value, sub: '${x.title} · ${x.sub}', divider: x != w.stats.last),
+          for (final x in w.stats) Line(lead: Disc(signs[x.key]!), title: x.value, sub: '${x.title} · ${x.sub}', divider: x != w.stats.last, trailing: Icon(Icons.chevron_right, color: p.muted), onTap: () => _go(x.key)),
         ]),
+        OnTopPanel(state: s, tab: 'home', title: 'Do this week'),
         if (w.goals.isNotEmpty) _against(p, 'Goals to reach', 'The line is the goal', w.goals),
         if (w.caps.isNotEmpty) _against(p, 'Limits to stay under', 'The line is the limit', w.caps),
         for (final part in weeklyParts)

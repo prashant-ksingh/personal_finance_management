@@ -41,6 +41,13 @@ List<TopRow> onTop(
   TopRow crossed(String key, String title, int used, int limit) => (key: key, title: title, sub: '${formatRupees(used)} of ${formatRupees(limit)} this month', bad: true, tab: null, card: null);
 
   switch (tab) {
+    case 'home':
+      // The brief, and the week's list: each opens the person, or the thing itself.
+      final known = {for (final p in people) p.id};
+      return [
+        for (final p in due) pendingRow(p, known.contains(p.personId) ? 'people' : 'pending'),
+        for (final t in ['decisions', 'projects']) ...onTop(t, now: now, projects: projects, decisions: decisions),
+      ];
     case 'money':
       final money = moneyLeft(entries, month);
       final caps = currentLimits(limits);

@@ -83,6 +83,8 @@ export default function App() {
   const [searching, setSearching] = useState<string | null>(null)
   /** The record the search was asked to open; its card is scrolled to once its tab is drawn. */
   const [find, setFind] = useState<BoardDoc | null>(null)
+  /** A new decision about this person, asked for on their record. */
+  const [about, setAbout] = useState('')
   // Plain on purpose, like the server link: whether this browser made the recovery backup.
   const [backupMade, setBackupMade] = useState(() => localStorage.getItem(BACKUP_KEY) === '1')
   const [now, setNow] = useState(() => new Date())
@@ -461,6 +463,7 @@ export default function App() {
     case 'open': {
       const reviews = records.filter(isType<Review>('review'))
       const bylaws = records.filter(isType<Bylaw>('bylaw'))
+      const pending = records.filter(isType<PendingItem>('pending'))
       const board: BoardData = {
         people: records.filter(isType<Person>('person')),
         contacts: records.filter(isType<Contact>('contact')),
@@ -469,9 +472,10 @@ export default function App() {
         reviews,
         health: currentLogs(records.filter(isType<HealthLog>('health'))),
         healthTargets: records.filter(isType<HealthTarget>('healthTarget')),
+        pending,
       }
+      const topData = { ...board, entries: records.filter(isEntry), limits: records.filter(isType<Limit>('limit')), pending }
       const inbox = records.filter(isType<InboxItem>('inbox'))
-      const pending = records.filter(isType<PendingItem>('pending'))
       const needs = needsYou(board, now)
       const count = (v: View) => needs.filter((n) => n.view === v).length
       const due = eveningDue(reviews, now)
@@ -484,6 +488,8 @@ export default function App() {
       // Any other way to a screen ends a quick "Add a spend", so Today opens as usual next time.
       const goTo = (v: View) => {
         setView(v)
+        setFind(null)
+        setAbout('')
         setQuickSpend(0)
       }
       const goToRecord = (d: BoardDoc) => {
@@ -491,6 +497,7 @@ export default function App() {
         goTo(d.tab as View)
         setFind({ ...d }) // a new object, so the same record can be opened twice
       }
+      const openIt = (g: { tab: string; card: string }) => goToRecord({ id: g.card, type: '', title: '', text: '', at: '', when: '', rows: [], open: true, ...g })
       return (
         <Shell
           view={view}
@@ -514,8 +521,8 @@ export default function App() {
           onSearch={() => setSearching('')}
         >
           <TabSearch key={view} tab={view === 'home' || view === 'reports' || view === 'profile' ? undefined : view} records={records} now={now} onGo={goToRecord} onEverywhere={setSearching}>
-          <OnTop key={view} rows={onTop(view, { ...board, entries: records.filter(isEntry), limits: records.filter(isType<Limit>('limit')), pending }, now)} onGo={(g) => goToRecord({ id: g.card, type: '', title: '', text: '', at: '', when: '', rows: [], open: true, ...g })} />
-          {view === 'home' && <Home entries={records.filter(isEntry)} onSave={save} limits={records.filter(isType<Limit>('limit'))} board={board} bylaws={bylaws} name={profile.name} reviewDue={due} onReview={() => setView('reviews')} onGo={goTo} quickSpend={quickSpend} onAsk={() => setAsking(true)} now={now} onAdd={add} />}
+          <OnTop key={view} rows={onTop(view, topData, now)} onGo={openIt} />
+          {view === 'home' && <Home entries={records.filter(isEntry)} onSave={save} limits={records.filter(isType<Limit>('limit'))} board={board} bylaws={bylaws} name={profile.name} reviewDue={due} onReview={() => setView('reviews')} onGo={goTo} onOpen={(tab, card) => openIt({ tab, card })} quickSpend={quickSpend} onAsk={() => setAsking(true)} now={now} onAdd={add} />}
           {view === 'profile' && (
             <Profile
               profile={profile}
@@ -560,6 +567,8 @@ export default function App() {
                 usageLimits: records.filter(isType<UsageLimit>('usageLimit')),
                 inbox,
               }}
+              todo={[...onTop('pending', topData, now), ...onTop('decisions', topData, now), ...onTop('projects', topData, now)]}
+              onOpen={openIt}
               now={now}
               onSave={save}
               onAdd={add}
@@ -570,7 +579,7 @@ export default function App() {
           {view === 'pending' && <Pending items={pending} entries={records.filter(isEntry)} people={latestPeople(records)} decisions={records.filter(isType<Decision>('decision'))} files={bills} find={find} now={now} onSave={save} onTasks={() => goTo('tasks')} onShow={setViewing} onAddProof={(id) => setUpload({ mode: 'bill', pendingId: id })} />}
           {view === 'tasks' && <Tasks entries={records.filter(isEntry)} projects={latest(records.filter(isType<Project>('project')))} find={find} now={now} onSave={save} onAdd={add} />}
           {view === 'projects' && <Projects inbox={inbox} projects={records.filter(isType<Project>('project'))} entries={records.filter(isEntry)} find={find} now={now} onSave={save} onAdd={add} />}
-          {view === 'people' && <People people={records.filter(isType<Person>('person'))} entries={records.filter(isEntry)} contacts={records.filter(isType<Contact>('contact'))} decisions={records.filter(isType<Decision>('decision'))} now={now} onSave={save} />}
+          {view === 'people' && <People people={records.filter(isType<Person>('person'))} entries={records.filter(isEntry)} contacts={records.filter(isType<Contact>('contact'))} decisions={records.filter(isType<Decision>('decision'))} pending={pending} find={find} now={now} onSave={save} onPending={(id) => openIt({ tab: 'pending', card: id })} onDecide={(id) => { goTo('decisions'); setAbout(id) }} />}
           {view === 'health' && <Health logs={records.filter(isType<HealthLog>('health'))} targets={records.filter(isType<HealthTarget>('healthTarget'))} now={now} onSave={save} find={find} onStore={storeFile} onShow={setViewing} usage={{ usage: records.filter(isType<Usage>('usage')), limits: records.filter(isType<UsageLimit>('usageLimit')) }} life={{
             habits: records.filter(isType<Habit>('habit')),
             ticks: records.filter(isType<HabitTick>('habitTick')),
@@ -584,7 +593,7 @@ export default function App() {
             photos: filesOf(records.filter(isType<FileMeta>('file')), 'photo'),
           }} />}
           {view === 'inbox' && <Inbox items={inbox} projects={latest(records.filter(isType<Project>('project'))).filter(projectOpen)} now={now} onSave={save} findId={find?.tab === 'inbox' ? find.id : undefined} />}
-          {view === 'decisions' && <Decisions decisions={records.filter(isType<Decision>('decision'))} points={records.filter(isType<Point>('point'))} people={latestPeople(records)} find={find} inEveningReview={inReview(reviews, 'evening', now)} now={now} onSave={save} />}
+          {view === 'decisions' && <Decisions about={about} decisions={records.filter(isType<Decision>('decision'))} points={records.filter(isType<Point>('point'))} people={latestPeople(records)} find={find} inEveningReview={inReview(reviews, 'evening', now)} now={now} onSave={save} />}
           {view === 'bylaws' && <Bylaws bylaws={records.filter(isType<Bylaw>('bylaw'))} decisions={records.filter(isType<Decision>('decision'))} inMonthlyReview={inReview(reviews, 'monthly', now)} now={now} onSave={save} />}
           {view === 'reports' && <Reports records={records} now={now} hideNamesDefault={profile.hideNames} />}
           </TabSearch>

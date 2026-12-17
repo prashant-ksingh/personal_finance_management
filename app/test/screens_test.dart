@@ -616,6 +616,37 @@ void main() {
     await check(tester, '43-on-top-board-open');
   });
 
+  testWidgets('the brief opens the person: ask, open the money, a note, a decision about them', (tester) async {
+    await phoneSize(tester);
+    final s = await board(tester);
+    await s.save(Pending.fresh(area: 'personal', side: 'theirs', title: 'Rent help', amount: 1500000, personId: 'p-ravi', day: '2026-12-01', due: '2026-12-10', now: s.clock(), id: 'late-1'));
+    await settle(tester);
+    final row = find.text('Ravi · Rent help · ₹15,000');
+    await tester.ensureVisible(row);
+    await check(tester, '44-brief');
+    await tapIt(tester, row);
+    expect(find.byType(PersonPage), findsOneWidget);
+    String? copied;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (c) async {
+      if (c.method == 'Clipboard.setData') copied = (c.arguments as Map)['text'] as String;
+      return null;
+    });
+    final ask = find.text('Ask for the money');
+    await tester.ensureVisible(ask);
+    await check(tester, '45-person-between');
+    await tapIt(tester, ask);
+    expect(copied, startsWith('Hi Ravi, a reminder about ₹15,000 (Rent help)'));
+    final decide = find.text('New decision');
+    await tester.ensureVisible(decide);
+    await tapIt(tester, decide);
+    await tester.enterText(find.byType(TextField).first, 'No more loans');
+    await settle(tester);
+    final save = find.byType(FilledButton).last;
+    await tester.ensureVisible(save);
+    await tapIt(tester, save);
+    expect(s.decisions.singleWhere((d) => d.title == 'No more loans').personId, 'p-ravi');
+  });
+
   testWidgets('projects: status tabs, Blocked asks why, and a project opens its own work', (tester) async {
     await phoneSize(tester);
     final s = await board(tester);

@@ -60,7 +60,7 @@ class _DecisionsPageState extends State<DecisionsPage> {
       title: 'Decisions',
       search: SearchField(state: s, tab: 'decisions'),
       kicker: '${live.length} in force or cooling',
-      fab: FloatingActionButton.extended(heroTag: 'newdecision', onPressed: () => _newDecision(context, s), icon: const Icon(Icons.add), label: const Text('New decision')),
+      fab: FloatingActionButton.extended(heroTag: 'newdecision', onPressed: () => newDecision(context, s), icon: const Icon(Icons.add), label: const Text('New decision')),
       children: [
         OnTopPanel(state: s, tab: 'decisions'),
         Panel(children: [
@@ -238,16 +238,17 @@ Future<String?> _ask(BuildContext context, String title, String label, {String i
   );
 }
 
-Future<void> _newDecision(BuildContext context, AppState s) => showModalBottomSheet<void>(
+Future<void> newDecision(BuildContext context, AppState s, {String? personId}) => showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      builder: (_) => _DecisionSheet(state: s),
+      builder: (_) => _DecisionSheet(state: s, personId: personId),
     );
 
 class _DecisionSheet extends StatefulWidget {
-  const _DecisionSheet({required this.state});
+  const _DecisionSheet({required this.state, this.personId});
   final AppState state;
+  final String? personId;
   @override
   State<_DecisionSheet> createState() => _DecisionSheetState();
 }
@@ -258,7 +259,7 @@ class _DecisionSheetState extends State<_DecisionSheet> {
   String area = 'personal';
   int hours = 24;
   String? endDate;
-  String? personId;
+  late String? personId = widget.personId;
   String error = '';
 
   Future<void> _save() async {

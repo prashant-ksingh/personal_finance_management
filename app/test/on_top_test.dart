@@ -50,6 +50,12 @@ void main() {
     expect([for (final r in rows) (r.key, r.sub)], [('look', 'Marked for the evening review'), ('soon', 'Cooling: binds in 14 h')]);
   });
 
+  test('Today and the week: the person when there is one, then decisions and projects', () {
+    final look = Decision.fresh(area: 'both', title: 'look', reason: '', coolingHours: 24, now: now.subtract(const Duration(hours: 30)), id: 'look').marked(true, now);
+    final rows = onTop('home', now: now, people: [ravi], pending: [owes('loan', '2026-12-15'), owes('who', '2026-12-16', who: null)], decisions: [look]);
+    expect([for (final r in rows) (r.tab, r.card)], [('people', 'ravi'), ('pending', 'who'), ('decisions', 'look')]);
+  });
+
   test('nothing to say on an empty board', () {
     for (final t in ['money', 'pending', 'people', 'tasks', 'projects', 'decisions', 'home']) {
       expect(onTop(t, now: now), isEmpty);

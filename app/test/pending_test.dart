@@ -48,6 +48,16 @@ void main() {
     expect(Pending.valid({...plan.m, 'paid': 5}), isFalse);
   });
 
+  test('the words to ask with, the same as on the website', () {
+    expect(askWords(loan.paidBack(500000, now), 'Ravi'), 'Hi Ravi, a reminder about ₹10,000 (Rent help), due 15 Dec. When can you do it?');
+    expect(askWords(plan, 'Anita'), 'Hi Anita, a reminder about "Send the plan". When can you do it?');
+  });
+
+  test('what today can cost, the same as on the website', () {
+    final t = DateTime(2026, 12, 15);
+    expect([leftToday(1700000, t), leftToday(1701699, t), leftToday(-5, t)], [100000, 100000, 0]);
+  });
+
   test('personal tasks only', () {
     final tasks = [for (final a in areas) newEntry(area: a, kind: 'task', text: a, now: now, id: a)];
     expect(pendingTasks(tasks).map((e) => e.area).toSet(), {'personal', 'both'});

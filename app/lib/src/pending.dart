@@ -89,6 +89,15 @@ class Pending extends Rec {
   }
 }
 
+const _months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/// The words he can send himself; nothing is sent from here.
+String askWords(Pending p, String name) {
+  final what = p.amount == null ? '"${p.title}"' : '${formatRupees(p.left)} (${p.title})';
+  final due = p.due == null ? '' : ', due ${int.parse(p.due!.substring(8))} ${_months[int.parse(p.due!.substring(5, 7)) - 1]}';
+  return 'Hi $name, a reminder about $what$due. When can you do it?';
+}
+
 int _byDue(String? a, String? b) => (a ?? '9').compareTo(b ?? '9');
 
 /// Open ones: late first, then the soonest due, then those without a date.

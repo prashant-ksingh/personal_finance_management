@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, beforeAll, describe, expect, test, vi } from 'vitest'
 import type { BoardRecord } from './decisions'
 import type { FileMeta } from './files'
-import { closedPending, decodePending, editPending, isLate, kindOf, leftOf, newPending, openPending, owed, paymentEntry, payPending, pendingTasks, setPending, type Pending as Item } from './pending'
+import { askWords, closedPending, decodePending, editPending, isLate, kindOf, leftOf, newPending, openPending, owed, paymentEntry, payPending, pendingTasks, setPending, type Pending as Item } from './pending'
 import { newPerson } from './people'
 import { newEntry, type Entry } from './records'
 import { Pending } from './screens/Pending'
@@ -53,6 +53,11 @@ describe('Pending rules (owner 2026-12-17, D23)', () => {
     expect(paymentEntry(gift, 100, 'upi')).toMatchObject({ kind: 'spend', category: 'other', method: 'upi', amount: 100 })
     expect(paymentEntry(loan, 100, undefined)).toMatchObject({ kind: 'received', personId: 'ravi' })
     expect(paymentEntry({ ...loan, personId: undefined }, 100, undefined)).toBeNull()
+  })
+
+  test('the words to ask with: what is left, and the day', () => {
+    expect(askWords(payPending(loan, 500000, now), 'Ravi')).toBe('Hi Ravi, a reminder about ₹10,000 (Rent help), due 15 Dec. When can you do it?')
+    expect(askWords(plan, 'Anita')).toBe('Hi Anita, a reminder about "Send the plan". When can you do it?')
   })
 
   test('the decoder keeps good records and refuses broken ones', () => {

@@ -468,6 +468,12 @@ MoneyLeft moneyLeft(Iterable<Entry> entries, String month) {
   return MoneyLeft(budgets.isEmpty ? null : budgets.last.amount, spent);
 }
 
+/// What is left, spread over today and the days to the end of the month; whole rupees, in paise.
+int leftToday(int left, DateTime now) {
+  final days = DateTime(now.year, now.month + 1, 0).day - now.day + 1;
+  return left <= 0 ? 0 : left ~/ days ~/ 100 * 100;
+}
+
 Map<String, int> currentLimits(Iterable<Limit> limits) {
   final out = <String, int>{};
   final newest = <String, String>{};

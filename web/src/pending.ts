@@ -3,7 +3,7 @@
 // app/lib/src/pending.dart.
 
 import { latest } from './decisions'
-import { AREAS, localDay, MAX_TEXT, MAX_WHY, METHODS, type Area, type Entry, type Method, type NewEntry } from './records'
+import { AREAS, formatRupees, localDay, MAX_TEXT, MAX_WHY, METHODS, type Area, type Entry, type Method, type NewEntry } from './records'
 import { OPEN_STATUSES, taskStatus } from './tasks'
 
 export type Side = 'mine' | 'theirs'
@@ -37,6 +37,7 @@ export type PendingFields = Pick<Pending, 'area' | 'side' | 'title' | 'day'> & P
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/
 const MAX_TITLE = 200
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 const money = (n: unknown): n is number => Number.isSafeInteger(n) && (n as number) > 0
 
 function checked(p: Pending): Pending {
@@ -106,6 +107,13 @@ export function owed(all: Pending[]): { mine: number; theirs: number } {
   const open = openPending(all)
   const sum = (s: Side) => open.filter((p) => p.side === s).reduce((n, p) => n + leftOf(p), 0)
   return { mine: sum('mine'), theirs: sum('theirs') }
+}
+
+/** The words he can send himself; nothing is sent from here. */
+export function askWords(p: Pending, name: string): string {
+  const what = p.amount === undefined ? `"${p.title}"` : `${formatRupees(leftOf(p))} (${p.title})`
+  const due = p.due ? `, due ${new Date(`${p.due}T12:00:00`).getDate()} ${MONTHS[Number(p.due.slice(5, 7)) - 1]}` : ''
+  return `Hi ${name}, a reminder about ${what}${due}. When can you do it?`
 }
 
 export function decodePending(v: Record<string, unknown>): Pending | null {

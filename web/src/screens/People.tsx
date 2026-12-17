@@ -4,6 +4,8 @@ import {
   conflicts, daysSinceContact, dueForContact, HOW, HOW_LABEL, lastContact, lastMet, MAX_KNOWN, MAX_RATING_WHY, newContact, newPerson, overPersonLimit, PERSON_COLOURS,
   personHistory, personMoney, ratePerson, RATING_WORDS, ratingHistory, ratingOf, ratingTone, updatePerson, type Contact, type How, type Person, type PersonColour,
 } from '../people'
+import { askWords, isLate, kindOf, leftOf, openPending, type Pending } from '../pending'
+import { useFound } from '../use-found'
 import { CATEGORIES, CATEGORY_LABEL, formatRupees, latestVersions, localDay, MAX_TEXT, newEntry, parseRupees, type Category, type Entry } from '../records'
 
 interface Props {
@@ -12,8 +14,13 @@ interface Props {
   decisions: Decision[]
   /** Money records (all versions); spends and money received can name a person. */
   entries?: Entry[]
+  pending?: Pending[]
+  /** The person to open, from the brief. */
+  find?: { card: string; open?: boolean } | null
   now: Date
   onSave: (r: BoardRecord) => Promise<void>
+  onPending?: (id: string) => void
+  onDecide?: (personId: string) => void
 }
 
 const niceDay = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })
@@ -23,18 +30,19 @@ const colourStyle = (c: PersonColour | undefined) => ({ '--pc': c ? `var(--pc-${
 const initialsOf = (n: string) => n.trim().split(/\s+/).slice(0, 2).map((w) => w[0]?.toUpperCase() ?? '').join('')
 const QUICK: [How, string, string][] = [['call', '📞', 'Called'], ['message', '💬', 'Texted'], ['met', '🤝', 'Met']]
 
-export function People({ people, contacts, decisions, entries = [], now, onSave }: Props) {
+export function People({ people, contacts, decisions, entries = [], pending = [], find = null, now, onSave, onPending, onDecide }: Props) {
   const all = latest(people).filter((p) => p.status === 'active').sort((a, b) => a.name.localeCompare(b.name))
   const due = all.filter((p) => dueForContact(p, contacts, now))
   const money = useMemo(() => latestVersions(entries), [entries])
   const [filter, setFilter] = useState<PersonColour | 'all'>('all')
-  const [openId, setOpenId] = useState<string | null>(null)
+  const [openId, setOpenId] = useState<string | null>(find?.open ? find.card : null)
+  useFound(find, () => { setFilter('all'); setOpenId(find?.open ? find.card : null) })
   const [msg, setMsg] = useState('')
   const month = localDay(now).slice(0, 7)
   const open = all.find((p) => p.id === openId)
 
   if (open) {
-    return <PersonPage p={open} versions={people} contacts={contacts} decisions={decisions} money={money} now={now} onSave={onSave} onBack={() => setOpenId(null)} />
+    return <PersonPage p={open} versions={people} contacts={contacts} decisions={decisions} money={money} now={now} onSave={onSave} onBack={() => setOpenId(null)} pending={openPending(pending).filter((x) => x.personId === open.id)} onPending={onPending} onDecide={onDecide} />
   }
 
   const shown = all.filter((p) => filter === 'all' || p.colour === filter)
@@ -83,6 +91,41 @@ export function People({ people, contacts, decisions, entries = [], now, onSave 
       </section>
       <NewPerson onSave={onSave} />
     </main>
+  )
+}
+
+/** What can be done about this person now (D32). */
+function ActBox({ p, pending, now, onPending, onDecide }: { p: Person; pending: Pending[]; now: Date; onPending: Props['onPending']; onDecide: Props['onDecide'] }) {
+  const [msg, setMsg] = useState('')
+  async function ask(x: Pending) {
+    const words = askWords(x, p.name)
+    try {
+      await navigator.clipboard.writeText(words)
+      setMsg(`Copied: ${words}`)
+    } catch {
+      setMsg(`Copy this: ${words}`)
+    }
+  }
+  return (
+    <section className="card stack" aria-labelledby="act-title">
+      <h2 id="act-title">Open between you</h2>
+      {pending.length ? (
+        <ul className="wlist">
+          {pending.map((x) => (
+            <li key={x.id} className="actrow">
+              <span className="tt"><b>{x.title}{x.amount === undefined ? '' : ` · ${formatRupees(leftOf(x))}`}</b><span className={isLate(x, now) ? 'error' : 'muted'}>{kindOf(x)}{x.due ? ` · ${isLate(x, now) ? 'was due' : 'due'} ${niceDay(x.due)}` : ''}</span></span>
+              <button type="button" className="primary" aria-label={`${x.amount === undefined ? 'Open' : 'Payment or write off'}: ${x.title}`} onClick={() => onPending?.(x.id)}>{x.amount === undefined ? 'Open' : 'Payment or write off'}</button>
+              {x.side === 'theirs' && <button type="button" className="ghost" aria-label={`Ask about ${x.title}`} onClick={() => void ask(x)}>{x.amount === undefined ? 'Ask for it' : 'Ask for the money'}</button>}
+            </li>
+          ))}
+        </ul>
+      ) : <p className="muted">Nothing is owed or promised.</p>}
+      <div className="confirm-actions">
+        <button type="button" className="ghost" onClick={() => document.getElementById('contact-note')?.focus()}>Log a call or note</button>
+        {onDecide && <button type="button" className="ghost" onClick={() => onDecide(p.id)}>New decision about {p.name}</button>}
+      </div>
+      <p role="status" className="muted askmsg">{msg}</p>
+    </section>
   )
 }
 
@@ -227,7 +270,7 @@ function LimitLine({ p, monthGave }: { p: Person; monthGave: number }) {
   )
 }
 
-function PersonPage({ p, versions, contacts, decisions, money, now, onSave, onBack }: { p: Person; versions: Person[]; contacts: Contact[]; decisions: Decision[]; money: Entry[]; now: Date; onSave: Props['onSave']; onBack: () => void }) {
+function PersonPage({ p, versions, contacts, decisions, money, now, onSave, onBack, pending, onPending, onDecide }: { pending: Pending[]; onPending: Props['onPending']; onDecide: Props['onDecide']; p: Person; versions: Person[]; contacts: Contact[]; decisions: Decision[]; money: Entry[]; now: Date; onSave: Props['onSave']; onBack: () => void }) {
   const month = localDay(now).slice(0, 7)
   const m = personMoney(money, p.id, month)
   const history = personHistory(money, p.id)
@@ -260,6 +303,8 @@ function PersonPage({ p, versions, contacts, decisions, money, now, onSave, onBa
           <div><b className={net > 0 ? 'bad' : 'good'}>{formatRupees(Math.abs(net))}</b><span>{net > 0 ? 'Net out' : 'Net in'}</span></div>
         </div>
       </article>
+
+      <ActBox p={p} pending={pending} now={now} onPending={onPending} onDecide={onDecide} />
 
       <div className="pcols">
         <AboutBox p={p} contacts={contacts} onSave={onSave} />
@@ -430,7 +475,7 @@ function ContactBox({ p, contacts, decisions, now, onSave }: { p: Person; contac
         </div>
         <label>
           Note
-          <input value={note} maxLength={MAX_TEXT} spellCheck onChange={(e) => setNote(e.target.value)} />
+          <input id="contact-note" value={note} maxLength={MAX_TEXT} spellCheck onChange={(e) => setNote(e.target.value)} />
         </label>
         {against.length > 0 && (
           <div className="pushback" role="alert">

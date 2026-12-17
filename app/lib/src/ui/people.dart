@@ -2,16 +2,20 @@
 // blue Priority), a monthly limit on what you give them, and a full history of money given and
 // got. Quick buttons log a call, a message or a meeting.
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../app_state.dart';
 import '../board.dart';
 import '../model.dart';
+import '../pending.dart';
 import 'add.dart';
 import 'common.dart';
 import 'on_top.dart';
 import 'home.dart';
 import 'money.dart';
+import 'more.dart';
+import 'pending.dart';
 import 'search.dart';
 import 'theme.dart';
 
@@ -300,6 +304,7 @@ class _PersonPageState extends State<PersonPage> {
             stat('Got in all', rupees(m.got)),
           ]),
         ]),
+        _Between(state: s, person: person),
         _About(state: s, person: person),
         _Rating(state: s, person: person),
         Panel(children: [
@@ -388,6 +393,49 @@ class _PersonPageState extends State<PersonPage> {
 
 /// Green 0 to 3, gold 4 to 6, red 7 to 10.
 ({Color fg, Color bg}) ratingColours(Pal p, int n) => n <= 3 ? (fg: p.green, bg: p.greenSoft) : (n <= 6 ? (fg: p.gold, bg: p.goldSoft) : (fg: p.red, bg: p.redSoft));
+
+/// What is open between you and this person, and what can be done now (D32).
+class _Between extends StatelessWidget {
+  const _Between({required this.state, required this.person});
+  final AppState state;
+  final Person person;
+
+  Future<void> _ask(BuildContext context, Pending x) async {
+    try {
+      await Clipboard.setData(ClipboardData(text: askWords(x, person.name)));
+      if (context.mounted) toast(context, 'Copied. Paste it into your message.');
+    } catch (_) {
+      if (context.mounted) toast(context, 'It could not be copied.');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Pal.of(context);
+    final today = localDay(state.clock());
+    final open = openPending(state.pending).where((x) => x.personId == person.id).toList();
+    return Panel(children: [
+      const PanelHead('Open between you'),
+      if (open.isEmpty) Text('Nothing is owed or promised.', style: TextStyle(color: p.muted, fontSize: 15)),
+      for (final x in open) ...[
+        Line(
+          title: x.amount == null ? x.title : '${x.title} · ${rupees(x.left)}',
+          sub: [x.kindWords, if (x.due != null) '${x.lateOn(today) ? 'was due' : 'due'} ${dayWords(x.due!, today)}'].join(' · '),
+          trailing: Icon(Icons.chevron_right, color: p.muted),
+          onTap: () => openSheet(context, PendingSheet(state: state, id: x.id)),
+          divider: false,
+        ),
+        if (x.side == 'theirs') Align(alignment: Alignment.centerLeft, child: QuickButton(x.amount == null ? 'Ask for it' : 'Ask for the money', onPressed: () => _ask(context, x))),
+      ],
+      const SizedBox(height: 10),
+      Wrap(spacing: 8, runSpacing: 8, children: [
+        QuickButton('Add to pending', onPressed: () => openSheet(context, PendingForm(state: state, personId: person.id))),
+        QuickButton('Add a note', onPressed: () => logContact(context, state, person, 'other')),
+        QuickButton('New decision', onPressed: () => newDecision(context, state, personId: person.id)),
+      ]),
+    ]);
+  }
+}
 
 /// Who they are, how you know them, and when you last met (D25).
 class _About extends StatelessWidget {

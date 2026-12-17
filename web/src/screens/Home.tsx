@@ -22,7 +22,7 @@ import {
 } from '../records'
 import { AREA_SHORT, AREA_VIEWS, inView, todayArea } from '../area'
 import { necessity, overLimits, type Limit } from '../finance'
-import { needsYou, planFor, runningSpend, spendDays, type BoardData, type NeedItem } from '../dashboard'
+import { briefLines, needsYou, planFor, runningSpend, spendDays, type BoardData, type NeedItem } from '../dashboard'
 import { greet } from '../greetings'
 import { inForce, latest, type Bylaw } from '../decisions'
 import { currentTargets, weekSummary } from '../health'
@@ -42,6 +42,8 @@ interface Props {
   reviewDue?: boolean
   onReview?: () => void
   onGo?: (v: Section) => void
+  /** Opens one record on its tab. */
+  onOpen?: (tab: Section, card: string) => void
   /** Changes when "Add a spend" is chosen from the menu: the input box opens as a spend. */
   quickSpend?: number
   /** Opens "Ask the board". */
@@ -54,7 +56,7 @@ interface Props {
 
 const EMPTY: BoardData = { people: [], contacts: [], projects: [], decisions: [], reviews: [], health: [], healthTargets: [] }
 
-export function Home({ entries, limits, board = EMPTY, bylaws = [], name = '', reviewDue = false, onReview, onGo, quickSpend = 0, onAsk, now, onAdd, onSave }: Props) {
+export function Home({ entries, limits, board = EMPTY, bylaws = [], name = '', reviewDue = false, onReview, onGo, onOpen, quickSpend = 0, onAsk, now, onAdd, onSave }: Props) {
   const day = localDay(now)
   const month = day.slice(0, 7)
   const [area, setArea] = useState(() => todayArea.get())
@@ -64,6 +66,7 @@ export function Home({ entries, limits, board = EMPTY, bylaws = [], name = '', r
   const money = moneyLeft(entries, month)
   const byArea = columns(entries, day)
   const needs = needsYou(board, now).filter((n) => inView(area, n.area))
+  const brief = briefLines(entries.filter((e) => e.kind !== 'task' || inView(area, e.area)), now)
   const plan = planFor(entries, board.reviews, now)
   const hello = greet(now, name)
 
@@ -116,7 +119,7 @@ export function Home({ entries, limits, board = EMPTY, bylaws = [], name = '', r
           <Necessity entries={entries} month={month} />
         </article>
 
-        <NeedsCard needs={needs} onGo={onGo} plan={{ ...plan, items: plan.items.filter((e) => inView(area, e.area)) }} />
+        <NeedsCard needs={needs} brief={brief} onGo={onGo} onOpen={onOpen} plan={{ ...plan, items: plan.items.filter((e) => inView(area, e.area)) }} />
 
         <SpendDots entries={entries} month={month} today={day} />
         <HealthRing board={board} now={now} onGo={onGo} />
@@ -191,9 +194,18 @@ function Necessity({ entries, month }: { entries: Entry[]; month: string }) {
   )
 }
 
-const TONE_ICON: Record<NeedItem['view'], string> = { home: '⌂', reviews: '◷', money: '₹', projects: '⚑', people: '☺', health: '♥', decisions: '§', bylaws: '✎', reports: '▦' }
+const TONE_ICON: Record<NeedItem['view'], string> = { home: '⌂', reviews: '◷', tasks: '☑', money: '₹', pending: '⧗', projects: '⚑', people: '☺', health: '♥', decisions: '§', bylaws: '✎', reports: '▦' }
 
-function NeedsCard({ needs, onGo, plan }: { needs: NeedItem[]; onGo?: (v: Section) => void; plan: ReturnType<typeof planFor> }) {
+function NeedsCard({ needs, brief, onGo, onOpen, plan }: { needs: NeedItem[]; brief: ReturnType<typeof briefLines>; onGo?: (v: Section) => void; onOpen?: Props['onOpen']; plan: ReturnType<typeof planFor> }) {
+  const line = (n: NeedItem) => (
+    <li key={n.key}>
+      <button className="need" onClick={() => (n.card && onOpen ? onOpen(n.view, n.card) : onGo?.(n.view))}>
+        <span className={`need-ic ${n.tone}`} aria-hidden="true">{TONE_ICON[n.view]}</span>
+        <span className="t"><b>{n.title}</b><span>{n.sub}</span><span className="act">{n.act} ›</span></span>
+        <span className={`tag-pill ${n.tone}`}>{n.tag}</span>
+      </button>
+    </li>
+  )
   return (
     <article className="card needs" aria-labelledby="needs-title">
       <p className="kicker">Waiting on you</p>
@@ -201,20 +213,13 @@ function NeedsCard({ needs, onGo, plan }: { needs: NeedItem[]; onGo?: (v: Sectio
         <h2 id="needs-title">Needs you</h2>
         <span className="tag-pill blue">{needs.length} {needs.length === 1 ? 'item' : 'items'}</span>
       </div>
-      {needs.length ? (
+      {!needs.length && <p className="muted">Nothing is waiting on you.</p>}
+      {(needs.length > 0 || brief.next || brief.money) && (
         <ul className="need-list">
-          {needs.map((n) => (
-            <li key={n.key}>
-              <button className="need" onClick={() => onGo?.(n.view)}>
-                <span className={`need-ic ${n.tone}`} aria-hidden="true">{TONE_ICON[n.view]}</span>
-                <span className="t"><b>{n.title}</b><span>{n.sub}</span></span>
-                <span className={`tag-pill ${n.tone}`}>{n.tag}</span>
-              </button>
-            </li>
-          ))}
+          {brief.next && line(brief.next)}
+          {needs.map(line)}
+          {brief.money && line(brief.money)}
         </ul>
-      ) : (
-        <p className="muted">Nothing is waiting on you.</p>
       )}
       <div className="darkcard">
         <p className="dk-muted">Tomorrow's plan{plan.items.length ? (plan.approved ? ' · approved' : ', waiting for the evening review') : ''}</p>

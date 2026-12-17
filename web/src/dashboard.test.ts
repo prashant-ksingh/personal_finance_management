@@ -1,7 +1,8 @@
 import { describe, expect, test } from 'vitest'
-import { needsYou, planFor, runningSpend, spendDays, type BoardData } from './dashboard'
+import { briefLines, leftToday, needsYou, planFor, runningSpend, spendDays, type BoardData } from './dashboard'
 import { newEntry } from './records'
 import { newContact, newPerson } from './people'
+import { newPending } from './pending'
 import { newProject, setProgress } from './projects'
 import { newDecision } from './decisions'
 import { newReview, start } from './reviews'
@@ -68,6 +69,35 @@ describe('needs you', () => {
     expect(items[1].sub).toMatch(/^20% done, \d+% expected$/)
     expect(items[2]).toMatchObject({ tag: 'Cooling', tone: 'gold', view: 'decisions', sub: 'Binding tomorrow at 08:00' })
     expect(items[3]).toMatchObject({ sub: 'Workouts: 0 of 4 this week.', view: 'health' })
+  })
+
+  test('late money opens the person; without one, the pending item; every line says what its button does', () => {
+    const sunil = newPerson({ name: 'Sunil', relation: '', notes: '' }, T, 'sunil')
+    const due = { area: 'personal' as const, day: '2026-12-01', due: '2026-12-13' }
+    const pending = [
+      newPending({ ...due, side: 'theirs', title: 'Urgent loan', amount: 500000, personId: 'sunil' }, T, 'a'),
+      newPending({ ...due, side: 'mine', title: 'Gift share', amount: 200000 }, T, 'b'),
+      newPending({ ...due, side: 'mine', title: 'Send the plan' }, T, 'c'),
+      newPending({ ...due, due: '2026-12-15', side: 'mine', title: 'Today is not late' }, T, 'd'),
+    ]
+    const items = needsYou({ ...empty, people: [sunil], pending }, T)
+    expect(items.map((i) => [i.title, i.sub, i.view, i.card, i.act])).toEqual([
+      ['Late: Sunil owes ₹5,000', 'Urgent loan · 2 days past its day', 'people', 'sunil', 'Open Sunil'],
+      ['Late: you owe ₹2,000', 'Gift share · 2 days past its day', 'pending', 'b', 'Open it'],
+      ['Late: Send the plan', '2 days past its day', 'pending', 'c', 'Open it'],
+    ])
+  })
+
+  test('the brief: the next task, and what today can cost', () => {
+    const budget = (amount: number) => newEntry({ area: 'personal', kind: 'budget', text: 'b', amount }, T, 'b')
+    const task = newEntry({ area: 'personal', kind: 'task', text: 'Call the bank', due: '2026-12-15' }, T, 't')
+    // 17 days from the 15th to the 31st, both counted.
+    expect(leftToday(1700000, T)).toBe(100000)
+    expect(leftToday(1700000 + 1699, T)).toBe(100000) // whole rupees, never more than there is
+    const b = briefLines([budget(1700000), task], T)
+    expect([b.next?.title, b.next?.card, b.money?.title]).toEqual(['Next: Call the bank', 't', 'Money left today: ₹1,000'])
+    expect(briefLines([budget(100), spend('2026-12-02', 600, true, 's')], T).money).toMatchObject({ title: 'Over the budget by ₹5', tone: 'red' })
+    expect(briefLines([], T)).toEqual({ next: null, money: null })
   })
 
   test('paused projects and people without a chosen gap never show', () => {

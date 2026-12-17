@@ -1,12 +1,14 @@
 // What the Today dashboard shows. Pure functions over the board's records, so the screen only draws.
 import { bindingAt, latest, statusOf, type Decision } from './decisions'
 import { daysSinceContact, dueForContact, type Contact, type Person } from './people'
+import { isLate, leftOf, openPending, type Pending } from './pending'
 import { expectedProgress, isBehind, type Project } from './projects'
 import { shortfalls, type HealthLog, type HealthTarget } from './health'
 import { current, eveningDue, latestReviews, overdue, PERIOD_LABEL, type Review } from './reviews'
-import { latestVersions, localDay, scheduleFor, type Area, type Entry } from './records'
+import { formatRupees, latestVersions, localDay, moneyLeft, scheduleFor, type Area, type Entry } from './records'
+import { taskStatus, todayTasks } from './tasks'
 
-export type View = 'home' | 'reviews' | 'money' | 'projects' | 'people' | 'health' | 'decisions' | 'bylaws' | 'reports'
+export type View = 'home' | 'reviews' | 'tasks' | 'money' | 'pending' | 'projects' | 'people' | 'health' | 'decisions' | 'bylaws' | 'reports'
 
 export interface BoardData {
   people: Person[]
@@ -16,6 +18,7 @@ export interface BoardData {
   reviews: Review[]
   health: HealthLog[]
   healthTargets: HealthTarget[]
+  pending?: Pending[]
 }
 
 export type Tone = 'blue' | 'red' | 'gold' | 'grey'
@@ -27,6 +30,10 @@ export interface NeedItem {
   tag: string
   tone: Tone
   view: View
+  /** What its button says. */
+  act: string
+  /** The record it opens on that tab; without one, the tab. */
+  card?: string
   /** The area of the record it is about, when it has one. */
   area?: Area
 }
@@ -82,29 +89,66 @@ export function needsYou(d: BoardData, now: Date): NeedItem[] {
   const reviews = latestReviews(d.reviews)
 
   for (const r of reviews.filter((r) => overdue(r, now)).sort((a, b) => a.scheduledAt.localeCompare(b.scheduledAt)))
-    out.push({ key: `missed-${r.id}`, title: `${PERIOD_LABEL[r.period]} missed`, sub: 'Mark it held or absent, with the reason', tag: 'Missed', tone: 'red', view: 'reviews' })
+    out.push({ key: `missed-${r.id}`, title: `${PERIOD_LABEL[r.period]} missed`, sub: 'Mark it held or absent, with the reason', tag: 'Missed', tone: 'red', view: 'reviews', act: 'Open Reviews' })
 
   if (eveningDue(d.reviews, now)) {
     const open = current(d.reviews, 'evening', now)?.status === 'open'
-    out.push({ key: 'evening', title: 'Evening review', sub: open ? 'In progress' : 'About ten minutes', tag: open ? 'Open' : 'Due', tone: 'blue', view: 'reviews' })
+    out.push({ key: 'evening', title: 'Evening review', sub: open ? 'In progress' : 'About ten minutes', tag: open ? 'Open' : 'Due', tone: 'blue', view: 'reviews', act: 'Open Reviews' })
+  }
+
+  // Late money and promises: the person's own record when there is one, as that is where he can act.
+  const known = latest(d.people).filter((p) => p.status === 'active')
+  for (const p of openPending(d.pending ?? []).filter((p) => isLate(p, now))) {
+    const who = known.find((x) => x.id === p.personId)
+    const sum = p.amount === undefined ? '' : formatRupees(leftOf(p))
+    const title = !sum ? p.title : p.side === 'mine' ? `you owe ${who ? `${who.name} ` : ''}${sum}` : who ? `${who.name} owes ${sum}` : `${sum} owed to you`
+    out.push({
+      key: `pending-${p.id}`, title: `Late: ${title}`, sub: `${sum ? `${p.title} · ` : ''}${daysPast(p.due!, now)} past its day`, tag: 'Late', tone: 'red',
+      ...(who ? { view: 'people' as const, card: who.id, act: `Open ${who.name}` } : { view: 'pending' as const, card: p.id, act: 'Open it' }), area: p.area,
+    })
   }
 
   for (const p of latest(d.people).filter((p) => dueForContact(p, d.contacts, now))) {
     const days = daysSinceContact(p, d.contacts, now)
-    out.push({ key: `person-${p.id}`, title: `Get in touch with ${p.name}`, sub: days === null ? 'No contact logged yet' : `Last contact ${days} days ago`, tag: 'Due', tone: 'blue', view: 'people' })
+    out.push({ key: `person-${p.id}`, title: `Get in touch with ${p.name}`, sub: days === null ? 'No contact logged yet' : `Last contact ${days} days ago`, tag: 'Due', tone: 'blue', view: 'people', card: p.id, act: `Open ${p.name}` })
   }
 
   for (const p of latest(d.projects).filter((p) => isBehind(p, now)))
-    out.push({ key: `project-${p.id}`, title: p.name, sub: `${p.progress}% done, ${expectedProgress(p, now)}% expected`, tag: 'Behind', tone: 'red', view: 'projects', area: p.area })
+    out.push({ key: `project-${p.id}`, title: p.name, sub: `${p.progress}% done, ${expectedProgress(p, now)}% expected`, tag: 'Behind', tone: 'red', view: 'projects', card: p.id, act: 'Open project', area: p.area })
 
   const day = 24 * 3_600_000
   for (const x of latest(d.decisions).filter((x) => statusOf(x, now) === 'cooling' && bindingAt(x).getTime() - now.getTime() <= day))
-    out.push({ key: `decision-${x.id}`, title: x.title, sub: `Binding ${whenLabel(bindingAt(x), now)}`, tag: 'Cooling', tone: 'gold', view: 'decisions', area: x.area })
+    out.push({ key: `decision-${x.id}`, title: x.title, sub: `Binding ${whenLabel(bindingAt(x), now)}`, tag: 'Cooling', tone: 'gold', view: 'decisions', card: x.id, act: 'Open decision', area: x.area })
 
   const short = shortfalls(d.health, d.healthTargets, now)
-  if (short.length) out.push({ key: 'health', title: 'Health this week', sub: short[0], tag: 'Behind', tone: 'red', view: 'health' })
+  if (short.length) out.push({ key: 'health', title: 'Health this week', sub: short[0], tag: 'Behind', tone: 'red', view: 'health', act: 'Open Health' })
 
   return out
+}
+
+function daysPast(day: string, now: Date): string {
+  const n = Math.round((Date.parse(localDay(now)) - Date.parse(day)) / 86_400_000)
+  return `${n} ${n === 1 ? 'day' : 'days'}`
+}
+
+/** What is left, spread over today and the days to the end of the month; whole rupees, in paise. */
+export function leftToday(left: number, now: Date): number {
+  const days = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate() - now.getDate() + 1
+  return Math.max(0, Math.floor(left / days / 100) * 100)
+}
+
+/** The brief's two fixed lines: the next task, and what today can cost. Not counted as waiting. */
+export function briefLines(entries: Entry[], now: Date): { next: NeedItem | null; money: NeedItem | null } {
+  const day = localDay(now)
+  const task = todayTasks(latestVersions(entries), day).find((e) => taskStatus(e) !== 'done')
+  const { left } = moneyLeft(entries, day.slice(0, 7))
+  return {
+    next: task ? { key: 'next', title: `Next: ${task.text}`, sub: task.blockedReason ? `Blocked: ${task.blockedReason}` : 'Task for today', tag: 'Task', tone: 'blue', view: 'tasks', card: task.id, act: 'Open task' } : null,
+    money: left === null ? null : {
+      key: 'money', title: left < 0 ? `Over the budget by ${formatRupees(-left)}` : `Money left today: ${formatRupees(leftToday(left, now))}`,
+      sub: left < 0 ? 'This month' : 'To stay inside this month', tag: 'Money', tone: left < 0 ? 'red' : 'grey', view: 'money', act: 'Open Finance',
+    },
+  }
 }
 
 /** Tomorrow's schedule, and whether tonight's evening review approved all of it. */

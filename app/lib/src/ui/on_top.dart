@@ -6,15 +6,18 @@ import '../app_state.dart';
 import '../on_top.dart';
 import 'common.dart';
 import 'home.dart';
+import 'more.dart';
 import 'pending.dart';
 import 'people.dart';
 import 'tasks_board.dart';
 import 'theme.dart';
 
 class OnTopPanel extends StatefulWidget {
-  const OnTopPanel({super.key, required this.state, required this.tab, this.few = 3});
+  const OnTopPanel({super.key, required this.state, required this.tab, this.few = 3, this.title = 'Needs you first'});
   final AppState state;
   final String tab;
+
+  final String title;
 
   /// Rows shown before "Show more"; with 0 it is one line until it is opened.
   final int few;
@@ -35,6 +38,7 @@ class _OnTopPanelState extends State<OnTopPanel> {
           final e = s.latest.where((e) => e.id == r.card).firstOrNull;
           if (e != null) editTask(context, s, e);
         },
+      'decisions' when widget.tab != 'decisions' => () => openPage(context, s, (x) => DecisionsPage(state: x)),
       _ => null, // its card is right below
     };
   }
@@ -47,7 +51,7 @@ class _OnTopPanelState extends State<OnTopPanel> {
     if (rows.isEmpty) return const SizedBox.shrink();
     final shown = all ? rows : rows.take(widget.few).toList();
     return Panel(children: [
-      Text(widget.few == 0 ? 'Needs you first: ${rows.length}' : 'Needs you first', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: rows.any((r) => r.bad) ? p.red : p.text)),
+      Text(widget.few == 0 ? '${widget.title}: ${rows.length}' : widget.title, style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: rows.any((r) => r.bad) ? p.red : p.text)),
       for (final r in shown)
         Line(
           lead: Icon(r.bad ? Icons.error_outline : Icons.schedule, color: r.bad ? p.red : p.blueInk),

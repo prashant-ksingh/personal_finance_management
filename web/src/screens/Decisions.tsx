@@ -35,6 +35,8 @@ interface Props {
   inEveningReview?: boolean
   /** Set when search opens a decision: every section shows again, so it cannot be hidden. */
   find?: object | null
+  /** Start a new decision about this person. */
+  about?: string
   now: Date
   onSave: (r: BoardRecord) => Promise<void>
 }
@@ -61,10 +63,10 @@ const STATUS_LABEL: Record<Status, string> = {
 const dayLabel = (day: string) => new Date(`${day}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })
 const when = (d: Date) => d.toLocaleString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false })
 
-export function Decisions({ decisions, points, people = [], inEveningReview = false, find = null, now, onSave }: Props) {
+export function Decisions({ decisions, points, people = [], inEveningReview = false, find = null, about = '', now, onSave }: Props) {
   const [tab, setTab] = useState<DecisionSection | 'all'>('all')
   const [msg, setMsg] = useState('')
-  const [adding, setAdding] = useState(false)
+  const [adding, setAdding] = useState(!!about)
   const [seen, setSeen] = useState(find)
   if (find !== seen) {
     setSeen(find)
@@ -80,7 +82,7 @@ export function Decisions({ decisions, points, people = [], inEveningReview = fa
   return (
     <main className="home">
       {adding
-        ? <NewDecision now={now} people={people} onSave={onSave} onDone={(m) => { setAdding(false); setMsg(m) }} />
+        ? <NewDecision about={about} now={now} people={people} onSave={onSave} onDone={(m) => { setAdding(false); setMsg(m) }} />
         : <div><button className="primary" onClick={() => setAdding(true)}>Record a decision</button></div>}
       <div className="pfil" role="group" aria-label="Show decisions">
         <button className={`chip ${tab === 'all' ? 'primary' : ''}`} aria-pressed={tab === 'all'} onClick={() => setTab('all')}>All {current.length}</button>
@@ -112,13 +114,13 @@ export function Decisions({ decisions, points, people = [], inEveningReview = fa
   )
 }
 
-function NewDecision({ now, people, onSave, onDone }: { now: Date; people: { id: string; name: string }[]; onSave: Props['onSave']; onDone: (msg: string) => void }) {
+function NewDecision({ about, now, people, onSave, onDone }: { about: string; now: Date; people: { id: string; name: string }[]; onSave: Props['onSave']; onDone: (msg: string) => void }) {
   const [title, setTitle] = useState('')
   const [reason, setReason] = useState('')
   const [area, setArea] = useState<Area>('personal')
   const [cooling, setCooling] = useState<CoolingHours>(24)
   const [endDate, setEndDate] = useState('')
-  const [personId, setPersonId] = useState('')
+  const [personId, setPersonId] = useState(about)
   const [error, setError] = useState('')
 
   async function submit(e: FormEvent) {
