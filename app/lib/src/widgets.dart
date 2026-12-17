@@ -11,6 +11,7 @@ const todayCards = {
   'focus': 'Focus',
   'stickies': 'Stickies',
   'money': 'Money left this month',
+  'flow': 'Income and expense',
   'schedule': 'Schedule',
   'people': 'Keep in touch',
   'notes': 'Notes today',

@@ -12,6 +12,8 @@
   --gold: #8a6a1f;
   --gold-soft: #fbf6e9;
   --chart: #2f6fb5;
+  --income: #2a78d6;
+  --spent: #cf5a1f;
   --danger: #b3261e;
   --danger-soft: #fbe9e7;
   --good: #1e7a46;
@@ -45,6 +47,8 @@
     --primary: #8ab4ff;
     --accent: #9cc0ff;
     --chart: #5b9be0;
+    --income: #4a8fe0;
+    --spent: #d96a33;
     --gold: #d4b25a;
     --gold-soft: #2b2412;
     --danger: #f2b8b5;
@@ -72,6 +76,8 @@
   --primary: #8ab4ff;
   --accent: #9cc0ff;
   --chart: #5b9be0;
+  --income: #4a8fe0;
+  --spent: #d96a33;
   --gold: #d4b25a;
   --gold-soft: #2b2412;
   --danger: #f2b8b5;
@@ -103,6 +109,8 @@
   --primary: #b04a24;
   --accent: #8f3a1b;
   --chart: #c9653d;
+  --income: #2a78d6;
+  --spent: #cf5a1f;
   --gold: #7f5f16;
   --gold-soft: #fbf1dc;
   --danger: #a8281f;
@@ -127,6 +135,8 @@
   --primary: #ffb08c;
   --accent: #ffc4a8;
   --chart: #e7865f;
+  --income: #4a8fe0;
+  --spent: #d96a33;
   --gold: #e0bd68;
   --gold-soft: #33281a;
   --danger: #ffb9b3;
@@ -3423,3 +3433,28 @@ label.check.stx input { display: inline-block; width: auto; flex: none; margin: 
 .focus-on p { margin: 0; overflow-wrap: anywhere; }
 .focus-on circle { fill: none; stroke-width: 9; stroke: var(--line); }
 .focus-on .run { stroke: var(--primary); stroke-linecap: round; }
+
+/* Income and expense by period (2026-12-17). */
+.flow { display: grid; gap: 0.75rem; }
+.flow > * { margin: 0; min-width: 0; }
+.flow-pick { display: flex; flex-wrap: wrap; gap: 0.5rem 1rem; align-items: center; }
+.flow-step { display: flex; align-items: center; gap: 0.25rem; }
+.flow-step strong { min-width: 9.5rem; text-align: center; }
+.flow-step button { min-width: 44px; padding-inline: 0; font-size: 1.25rem; }
+.flow-date { display: flex; align-items: center; gap: 0.5rem; }
+.flow-date input { width: auto; }
+.flow-sums { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem; }
+.flow-sums dt { display: flex; align-items: center; gap: 0.5rem; color: var(--muted); }
+.flow-sums dd { margin: 0; font-size: 1.5rem; font-weight: 700; overflow-wrap: anywhere; }
+.flow .sw { width: 0.75rem; height: 0.75rem; border-radius: 3px; flex: none; }
+.flow i.income { background: var(--income); }
+.flow i.spent { background: var(--spent); }
+.flow-left { font-weight: 600; }
+.flow-left .muted { font-weight: 400; }
+.pairs { display: flex; }
+.pair { flex: 1 1 0; min-width: 0; min-height: 44px; display: grid; gap: 0.25rem; padding: 0.375rem 0; background: none; border: 0; border-radius: 8px; color: var(--muted); cursor: pointer; }
+.pair:hover { background: var(--fill-soft); }
+.pair[aria-pressed='true'] { background: var(--fill-soft); color: var(--text); font-weight: 700; }
+.pair-bars { display: flex; align-items: flex-end; justify-content: center; gap: 2px; height: 7rem; border-bottom: 1px solid var(--line); }
+.pair-bars i { width: min(38%, 1.5rem); min-height: 2px; border-radius: 4px 4px 0 0; }
+.pair-label { font-size: 0.875rem; white-space: nowrap; }

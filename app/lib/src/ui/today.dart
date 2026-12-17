@@ -13,6 +13,7 @@ import '../tasks.dart';
 import '../widgets.dart';
 import 'add.dart';
 import 'common.dart';
+import 'flow.dart';
 import 'focus.dart';
 import 'home.dart';
 import 'notices.dart';
@@ -111,6 +112,7 @@ class TodayPage extends StatelessWidget {
               if (money.budget != null) ...[const SizedBox(height: 10), Bar(money.budget! == 0 ? 1 : money.spent / money.budget!, bad: (money.left ?? 0) < 0)],
             ]),
           )),
+            'flow': FlowPanel(state: s, onMore: () => go(AppTab.money)),
             'schedule': Panel(children: [
             PanelHead('Schedule', sub: schedule.isEmpty ? 'Nothing at a set time today' : '${schedule.length} today'),
             for (final e in schedule)

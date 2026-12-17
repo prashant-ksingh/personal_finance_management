@@ -5,39 +5,57 @@ import 'package:material_ui/material_ui.dart';
 
 import '../app_state.dart';
 import '../board.dart';
+import '../periods.dart';
 import 'add.dart';
 import 'chart.dart';
 import 'common.dart';
+import 'flow.dart';
 import 'numbers.dart';
 import 'on_top.dart';
 import 'search.dart';
 import 'theme.dart';
 
+String upFirst(String s) => s[0].toUpperCase() + s.substring(1);
+
+/// [month] YYYY-MM; '' counts everything it is given.
 Map<String, int> byCategory(Iterable<Entry> latest, String month) {
   final out = <String, int>{};
   for (final e in latest) {
-    if (e.kind == 'spend' && e.day.startsWith('$month-')) out[e.category ?? 'other'] = (out[e.category ?? 'other'] ?? 0) + (e.amount ?? 0);
+    if (e.kind == 'spend' && (month.isEmpty || e.day.startsWith('$month-'))) out[e.category ?? 'other'] = (out[e.category ?? 'other'] ?? 0) + (e.amount ?? 0);
   }
   return out;
 }
 
-class MoneyPage extends StatelessWidget {
+class MoneyPage extends StatefulWidget {
   const MoneyPage({super.key, required this.state});
   final AppState state;
+  @override
+  State<MoneyPage> createState() => _MoneyPageState();
+}
+
+class _MoneyPageState extends State<MoneyPage> {
+  /// The day, week, month or year he is looking at; this month until he picks one (D35).
+  Period? picked;
 
   @override
   Widget build(BuildContext context) {
-    final s = state;
+    final s = widget.state;
     final p = Pal.of(context);
     final now = s.clock();
     final month = monthOf(now);
     final today = localDay(now);
+    final period = picked ?? periodOf('month', today);
+    final words = nowWords(period, today);
+    // The limits are for a month, as they stand now.
+    final limited = period.span == 'month' && words != null;
+    final inside = s.latest.where((e) => within(period, e.day)).toList();
     final latest = s.latest;
     final money = moneyLeft(latest, month);
-    final cats = byCategory(latest, month);
-    final limits = currentLimits(s.limits);
-    final need = necessity(latest, month);
-    final spends = latest.where((e) => (e.kind == 'spend' || e.kind == 'received') && e.day.startsWith('$month-')).toList()
+    final cats = byCategory(inside, '');
+    final limits = limited ? currentLimits(s.limits) : const <String, int>{};
+    final need = necessity(inside, '');
+    final bars = spendBars(latest, period, today);
+    final spends = inside.where((e) => e.kind == 'spend' || e.kind == 'received').toList()
       ..sort((a, b) => b.day.compareTo(a.day) == 0 ? b.created.compareTo(a.created) : b.day.compareTo(a.day));
     final people = {for (final x in s.people) x.id: x};
     final shown = {...cats.keys, ...limits.keys}.toList()..sort((a, b) => (cats[b] ?? 0).compareTo(cats[a] ?? 0));
@@ -48,6 +66,7 @@ class MoneyPage extends StatelessWidget {
       children: [
         PageTitle('Finance', kicker: monthWords(month)),
         SearchField(state: s, tab: 'money'),
+        FlowPanel(state: s, at: period, onAt: (v) => setState(() => picked = v)),
         OnTopPanel(state: s, tab: 'money'),
         NumbersPanel(state: s, tab: 'money'),
         Panel(color: p.dark ? p.blueSoft : p.blue, children: [
@@ -61,19 +80,19 @@ class MoneyPage extends StatelessWidget {
             _OnBlue(money.budget == null ? 'Set budget' : 'Change budget', () => _amountSheet(context, s, title: 'Monthly budget', current: money.budget, save: (v) => s.save(newBudget(v, s.clock(), s.newId())))),
           ]),
         ]),
-        if (spends.any((e) => e.kind == 'spend'))
+        if (period.span != 'day' && spends.any((e) => e.kind == 'spend'))
           Panel(children: [
-            const PanelHead('Spending by day', sub: 'Tap a day to see what it was'),
-            Bars(bars: spendByDay(latest, now), active: now.day - 1, drag: false, onPick: (i) => openSpendChart(context, s, start: '$month-${two(i + 1)}')),
+            PanelHead(period.span == 'year' ? 'Spending by month' : 'Spending by day', sub: 'Tap a ${period.span == 'year' ? 'month' : 'day'} to see what it was'),
+            Bars(bars: bars, active: bars.length - 1, drag: false, onPick: (i) => openSpendChart(context, s, period: period, start: bars[i].key)),
           ]),
         Panel(children: [
-          PanelHead('By category', sub: 'Tap one to see every spend, or to set its limit'),
-          if (shown.isEmpty) Text('No spends yet this month.', style: TextStyle(color: p.muted, fontSize: 15)),
+          PanelHead('By category', sub: limited ? 'Tap one to see every spend, or to set its limit' : '${words == null ? period.label : upFirst(words)} · tap one to see every spend'),
+          if (shown.isEmpty) Text(words == null ? 'No spends in this time.' : 'No spends yet $words.', style: TextStyle(color: p.muted, fontSize: 15)),
           for (final c in shown)
             InkWell(
               borderRadius: BorderRadius.circular(12),
-              onTap: () => openSpendChart(context, s, category: c, actions: [
-                QuickButton(limits[c] == null ? 'Set a limit' : 'Change the limit: ${rupees(limits[c]!)}', onPressed: () => _amountSheet(context, s, title: '${categoryLabel[c]} limit a month', current: limits[c], save: (v) => s.save(Limit.fresh(c, v, s.clock(), s.newId())))),
+              onTap: () => openSpendChart(context, s, category: c, period: period, actions: [
+                if (limited) QuickButton(limits[c] == null ? 'Set a limit' : 'Change the limit: ${rupees(limits[c]!)}', onPressed: () => _amountSheet(context, s, title: '${categoryLabel[c]} limit a month', current: limits[c], save: (v) => s.save(Limit.fresh(c, v, s.clock(), s.newId())))),
               ]),
               child: Padding(
                 padding: const EdgeInsets.symmetric(vertical: 13),
@@ -100,13 +119,13 @@ class MoneyPage extends StatelessWidget {
           ),
         ]),
         Panel(children: [
-          PanelHead('Was it needed?', sub: total == 0 ? 'Nothing spent yet' : '${(need.needed * 100 / total).round()}% of this month was needed'),
+          PanelHead('Was it needed?', sub: total == 0 ? 'Nothing spent yet' : '${(need.needed * 100 / total).round()}% ${words == null ? 'of ${period.label}' : words == 'today' ? 'of today' : 'of $words'} was needed'),
           Line(lead: Disc('✓', bg: p.greenSoft, fg: p.green), title: rupees(need.needed), sub: 'Needed'),
           Line(lead: Disc('✕', bg: p.redSoft, fg: p.red), title: rupees(need.notNeeded), sub: 'Not needed'),
           Line(lead: const Disc('?'), title: rupees(need.unanswered), sub: 'Not answered yet · the evening review asks', divider: false),
         ]),
         Panel(children: [
-          PanelHead('This month', sub: '${spends.length} entries', trailing: QuickButton('By day', onPressed: () => openSpendChart(context, s))),
+          PanelHead(words == null ? period.label : upFirst(words), sub: '${spends.length} entries', trailing: QuickButton(period.span == 'year' ? 'By month' : 'By day', onPressed: () => openSpendChart(context, s, period: period))),
           if (spends.isEmpty) Text('Nothing yet.', style: TextStyle(color: p.muted, fontSize: 15)),
           for (final e in spends.take(40))
             Line(
@@ -123,6 +142,7 @@ class MoneyPage extends StatelessWidget {
               onTap: () => openSheet(context, MoneySheet(state: s, id: e.id)),
               divider: e != spends.take(40).last,
             ),
+          if (spends.length > 40) Text('${spends.length - 40} more. Pick a shorter time above to see them.', style: TextStyle(color: p.muted, fontSize: 15)),
         ]),
       ],
     );

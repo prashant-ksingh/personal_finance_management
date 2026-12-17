@@ -1,10 +1,10 @@
 // The cards on Today (owner 2026-12-17, D4): their order, and which are hidden. Kept per device.
 // The phone has the same rules in app/lib/src/widgets.dart, with its own cards.
 
-export const WIDGETS = ['review', 'tasks', 'schedule', 'money', 'needs', 'focus', 'stickies', 'dots', 'health', 'projects', 'line'] as const
+export const WIDGETS = ['review', 'tasks', 'schedule', 'money', 'flow', 'needs', 'focus', 'stickies', 'dots', 'health', 'projects', 'line'] as const
 export type Widget = (typeof WIDGETS)[number]
 export const WIDGET_LABEL: Record<Widget, string> = {
-  review: 'Evening review', tasks: "Today's tasks", schedule: "Today's schedule", money: 'Money left this month', needs: 'Needs you',
+  review: 'Evening review', tasks: "Today's tasks", schedule: "Today's schedule", money: 'Money left this month', flow: 'Income and expense', needs: 'Needs you',
   focus: 'Focus', stickies: 'Stickies', dots: 'Spends this month', health: 'Health', projects: 'Projects', line: 'Spending line',
 }
 export interface WidgetPref { order: string[]; hidden: string[] }

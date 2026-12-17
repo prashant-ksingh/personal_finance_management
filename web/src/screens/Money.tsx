@@ -2,10 +2,12 @@ import { AREA_SHORT } from '../area'
 import { useEffect, useState, type FormEvent } from 'react'
 import type { Person } from '../people'
 import { useFound } from '../use-found'
-import { spendByDay, spendsBehind } from '../what'
+import { moneyIn, nowWords, periodOf, spendBars } from '../periods'
+import { shortDay, spendsBehind } from '../what'
 import { BarChart } from './Charts'
+import { FlowCard } from './Flow'
 import { MoneyDetail } from './MoneyDetail'
-import { byCategory, currentLimits, necessity, newLimit, type Limit } from '../finance'
+import { currentLimits, newLimit, type Limit } from '../finance'
 import type { BoardRecord } from '../decisions'
 import { checkLines, markHandled, parseStatement, type FileMeta, type StatementLine } from '../files'
 import { megabytes } from '../images'
@@ -31,15 +33,16 @@ interface Props {
 export function Money({ entries, limits, people = [], now, onSave, bills = [], statements = [], onUpload, onShow, load, find = null }: Props) {
   const month = localDay(now).slice(0, 7)
   const money = moneyLeft(entries, month)
-  const spent = byCategory(entries, month)
-  const limit = currentLimits(limits)
-  const need = necessity(entries, month)
-  const spends = latestVersions(entries)
-    .filter((e) => e.kind === 'spend' && e.day.startsWith(`${month}-`))
-    .sort((a, b) => b.created.localeCompare(a.created))
-  const got = latestVersions(entries)
-    .filter((e) => e.kind === 'received' && e.day.startsWith(`${month}-`))
-    .sort((a, b) => b.created.localeCompare(a.created))
+  const today = localDay(now)
+  const [period, setPeriod] = useState(() => periodOf('month', today))
+  const { spends, got, spent, need } = moneyIn(entries, period)
+  const running = nowWords(period, today)
+  /** After a title: "this month", or which one it is. */
+  const when = running ?? `· ${period.label}`
+  // The limits are for a month, as they stand now.
+  const limited = period.span === 'month' && running !== null
+  const limit = limited ? currentLimits(limits) : {}
+  const dayOf = (e: Entry) => (period.span === 'year' ? shortDay(e.day) : e.day.slice(8))
   const asked = () => (find?.open && find.tab === 'money' ? find.card : null)
   const [openId, setOpenId] = useState<string | null>(asked)
   useFound(find, () => setOpenId(asked()))
@@ -47,7 +50,7 @@ export function Money({ entries, limits, people = [], now, onSave, bills = [], s
   const shown = openId === null ? undefined : latestVersions(entries).find((e) => e.id === openId)
   const nameOf = (e: Entry) => people.find((p) => p.id === e.personId)?.name
   /** The last day something was spent on it: the chart opens there. */
-  const lastSpent = (c: Category) => spendByDay(entries, now, c).filter((b) => b.value).at(-1)?.key
+  const lastSpent = (c: Category) => spendBars(entries, period, today, c).filter((b) => b.value).at(-1)?.key
   const monthLabel = now.toLocaleDateString('en-IN', { month: 'long', year: 'numeric' })
   const rows = CATEGORIES.filter((c) => spent[c] !== undefined || limit[c] !== undefined)
   const allSpends = latestVersions(entries).filter((e) => e.kind === 'spend')
@@ -56,6 +59,7 @@ export function Money({ entries, limits, people = [], now, onSave, bills = [], s
 
   return (
     <main className="home">
+      <FlowCard entries={entries} now={now} at={period} onAt={(p) => { setCategory(null); setPeriod(p) }} />
       <section className="summary">
         <article className="card money" aria-labelledby="left-title">
           <h2 id="left-title">Money left — {monthLabel}</h2>
@@ -70,6 +74,7 @@ export function Money({ entries, limits, people = [], now, onSave, bills = [], s
         </article>
         <article className="card" aria-labelledby="need-title">
           <h2 id="need-title">Was it necessary?</h2>
+          {period.span === 'month' && running ? null : <p className="muted">{running ? `${running[0].toUpperCase()}${running.slice(1)}` : period.label}</p>}
           <div className="split">
             <p>Necessary <strong>{formatRupees(need.necessary)}</strong></p>
             <p>Not necessary <strong className={need.notNecessary ? 'over' : ''}>{formatRupees(need.notNecessary)}</strong></p>
@@ -78,15 +83,15 @@ export function Money({ entries, limits, people = [], now, onSave, bills = [], s
         </article>
       </section>
 
-      {spends.length > 0 && <BarChart title="Spending by day" head={['Day', 'Spent']} bars={spendByDay(entries, now)} what={(d) => spendsBehind(entries, d)} onOpen={setOpenId} />}
+      {spends.length > 0 && period.span !== 'day' && <BarChart key={period.span + period.from} title={period.span === 'year' ? 'Spending by month' : 'Spending by day'} head={[period.span === 'year' ? 'Month' : 'Day', 'Spent']} bars={spendBars(entries, period, today)} what={(d) => spendsBehind(entries, d)} onOpen={setOpenId} />}
 
       <section className="card stack" aria-labelledby="cat-title">
-        <h2 id="cat-title">By category</h2>
+        <h2 id="cat-title">By category{limited ? '' : ` ${when}`}</h2>
         {rows.length ? (
           <div className="table-wrap">
             <table className="money-table">
               <thead>
-                <tr><th scope="col">Category</th><th scope="col">Spent</th><th scope="col">Limit</th><th scope="col">Left</th></tr>
+                <tr><th scope="col">Category</th><th scope="col">Spent</th>{limited && <><th scope="col">Limit</th><th scope="col">Left</th></>}</tr>
               </thead>
               <tbody>
                 {rows.map((c) => {
@@ -96,8 +101,8 @@ export function Money({ entries, limits, people = [], now, onSave, bills = [], s
                     <tr key={c}>
                       <td><button type="button" className="linkname" aria-label={`See every spend on ${CATEGORY_LABEL[c]}`} onClick={() => setCategory(c)}>{CATEGORY_LABEL[c]}</button></td>
                       <td>{formatRupees(s)}<span className="cellbar" aria-hidden="true"><i style={{ width: `${(s * 100) / Math.max(1, ...Object.values(spent))}%` }} /></span></td>
-                      <td>{l === undefined ? '—' : formatRupees(l)}</td>
-                      <td className={l !== undefined && s > l ? 'over' : ''}>{l === undefined ? '—' : formatRupees(l - s)}</td>
+                      {limited && <td>{l === undefined ? '—' : formatRupees(l)}</td>}
+                      {limited && <td className={l !== undefined && s > l ? 'over' : ''}>{l === undefined ? '—' : formatRupees(l - s)}</td>}
                     </tr>
                   )
                 })}
@@ -105,7 +110,7 @@ export function Money({ entries, limits, people = [], now, onSave, bills = [], s
             </table>
           </div>
         ) : (
-          <p className="muted">No spending this month.</p>
+          <p className="muted">{running ? `No spending ${running}.` : 'No spending in this time.'}</p>
         )}
         <LimitForm onSave={onSave} />
       </section>
@@ -158,13 +163,13 @@ export function Money({ entries, limits, people = [], now, onSave, bills = [], s
       )}
 
       <section className="card stack" aria-labelledby="spends-title">
-        <h2 id="spends-title">Spends this month</h2>
+        <h2 id="spends-title">Spends {when}</h2>
         {spends.length ? (
           <ul className="spends table">
             <li className="spend-head" aria-hidden="true"><span>Day</span><span>What</span><span>Category</span><span>Necessary?</span><span>Amount</span></li>
             {spends.map((e) => (
               <li key={e.id} id={`rec-${e.id}`}>
-                <time>{e.day.slice(8)}</time>
+                <time>{dayOf(e)}</time>
                 <button type="button" className="text open-row" onClick={() => setOpenId(e.id)} aria-label={`Open ${e.text}`}>{e.text}<small className="muted"> · {[AREA_SHORT[e.area], nameOf(e)].filter(Boolean).join(' · ')}</small></button>
                 <span className="tag cat">{e.category ? CATEGORY_LABEL[e.category] : 'Other'}</span>
                 <span className="tag need">{e.necessary === true ? 'Necessary' : e.necessary === false ? 'Not necessary' : ''}</span>
@@ -182,17 +187,17 @@ export function Money({ entries, limits, people = [], now, onSave, bills = [], s
             ))}
           </ul>
         ) : (
-          <p className="muted">Nothing spent yet this month.</p>
+          <p className="muted">{running ? `Nothing spent yet ${running}.` : 'Nothing spent in this time.'}</p>
         )}
       </section>
 
       {got.length > 0 && (
         <section className="card stack" aria-labelledby="got-title">
-          <h2 id="got-title">Money got this month</h2>
+          <h2 id="got-title">Money got {when}</h2>
           <ul className="spends">
             {got.map((e) => (
               <li key={e.id} id={`rec-${e.id}`}>
-                <time>{e.day.slice(8)}</time>
+                <time>{dayOf(e)}</time>
                 <button type="button" className="text open-row" onClick={() => setOpenId(e.id)} aria-label={`Open ${e.text || 'money got'}`}>{e.text || 'Money got'}<small className="muted"> · {[AREA_SHORT[e.area], nameOf(e)].filter(Boolean).join(' · ')}</small></button>
                 <span className="amount">+{formatRupees(e.amount ?? 0)}</span>
               </li>
@@ -202,8 +207,8 @@ export function Money({ entries, limits, people = [], now, onSave, bills = [], s
       )}
 
       {category && (
-        <BarChart title={`${CATEGORY_LABEL[category]}, this month`} head={['Day', 'Spent']} bars={spendByDay(entries, now, category)} start={lastSpent(category)} what={(d) => spendsBehind(entries, d, category)}
-          all={spendsBehind(entries, month, category)} onOpen={setOpenId} onClose={() => setCategory(null)} />
+        <BarChart title={`${CATEGORY_LABEL[category]}${running ? `, ${running}` : ` ${when}`}`} head={[period.span === 'year' ? 'Month' : 'Day', 'Spent']} bars={spendBars(entries, period, today, category)} start={lastSpent(category)} what={(d) => spendsBehind(entries, d, category)}
+          all={spendsBehind(entries, period, category)} onOpen={setOpenId} onClose={() => setCategory(null)} />
       )}
       {shown && (
         <MoneyDetail

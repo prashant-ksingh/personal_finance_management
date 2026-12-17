@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../app_state.dart';
 import '../board.dart';
+import '../periods.dart';
 import 'common.dart';
 import 'money.dart';
 import 'theme.dart';
@@ -24,9 +25,9 @@ List<ChartBar> spendByDay(Iterable<Entry> latest, DateTime now, {String? categor
         }(),
     ];
 
-/// The spends in a day (YYYY-MM-DD) or a month (YYYY-MM), the largest first.
-List<BehindRow> spendsBehind(Iterable<Entry> latest, String when, {String? category}) {
-  final rows = latest.where((e) => e.kind == 'spend' && e.day.startsWith(when) && (category == null || (e.category ?? 'other') == category)).toList()
+/// The spends in a day (YYYY-MM-DD) or a month (YYYY-MM), or in [period], the largest first.
+List<BehindRow> spendsBehind(Iterable<Entry> latest, String when, {String? category, Period? period}) {
+  final rows = latest.where((e) => e.kind == 'spend' && (period == null ? e.day.startsWith(when) : within(period, e.day)) && (category == null || (e.category ?? 'other') == category)).toList()
     ..sort((a, b) => (b.amount ?? 0) != (a.amount ?? 0) ? (b.amount ?? 0).compareTo(a.amount ?? 0) : a.id.compareTo(b.id));
   return [
     for (final e in rows)
@@ -167,17 +168,19 @@ class _ChartSheetState extends State<ChartSheet> {
 }
 
 /// This month's spends by day, of one category or of all.
-void openSpendChart(BuildContext context, AppState s, {String? category, String? start, List<Widget> actions = const []}) {
-  final now = s.clock();
+void openSpendChart(BuildContext context, AppState s, {String? category, String? start, Period? period, List<Widget> actions = const []}) {
+  final today = localDay(s.clock());
+  final p = period ?? periodOf('month', today);
+  final words = nowWords(p, today);
   openSheet(
     context,
     ChartSheet(
       state: s,
-      title: '${category == null ? 'Spending' : categoryLabel[category]!}, this month',
-      bars: () => spendByDay(s.latest, now, category: category),
+      title: '${category == null ? 'Spending' : categoryLabel[category]!}${words == null ? ' · ${p.label}' : ', $words'}',
+      bars: () => spendBars(s.latest, p, today, category: category),
       behind: (day) => spendsBehind(s.latest, day, category: category),
-      all: () => spendsBehind(s.latest, monthOf(now), category: category),
-      start: start ?? spendByDay(s.latest, now, category: category).where((b) => b.value > 0).lastOrNull?.key,
+      all: () => spendsBehind(s.latest, '', category: category, period: p),
+      start: start ?? spendBars(s.latest, p, today, category: category).where((b) => b.value > 0).lastOrNull?.key,
       actions: actions,
     ),
   );

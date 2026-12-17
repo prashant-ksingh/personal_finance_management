@@ -9,10 +9,10 @@ export interface What { key: string; title: string; sub: string; value: string; 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 export const shortDay = (day: string) => `${Number(day.slice(8))} ${MONTHS[Number(day.slice(5, 7)) - 1]}`
 
-/** The spends in a day (YYYY-MM-DD) or a month (YYYY-MM), of one category or all, the largest first. */
-export function spendsBehind(entries: Entry[], when: string, category?: Category): What[] {
+/** The spends in a day (YYYY-MM-DD), a month (YYYY-MM) or from one day to another, of one category or all, the largest first. */
+export function spendsBehind(entries: Entry[], when: string | { from: string; to: string }, category?: Category): What[] {
   return latestVersions(entries)
-    .filter((e) => e.kind === 'spend' && e.day.startsWith(when) && (!category || (e.category ?? 'other') === category))
+    .filter((e) => e.kind === 'spend' && (typeof when === 'string' ? e.day.startsWith(when) : e.day >= when.from && e.day <= when.to) && (!category || (e.category ?? 'other') === category))
     .sort((a, b) => (b.amount ?? 0) - (a.amount ?? 0) || a.id.localeCompare(b.id))
     .map((e) => ({
       key: e.id,

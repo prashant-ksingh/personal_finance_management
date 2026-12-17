@@ -722,7 +722,7 @@ void main() {
     await tapIt(tester, find.text('Cards'));
     await check(tester, '54-cards');
     await tapIt(tester, find.text('Next up'));
-    for (var i = 0; i < 4; i++) {
+    while (s.widgets.order.firstOrNull != 'stickies') {
       await tapIt(tester, find.byTooltip('Move Stickies up'));
     }
     expect((s.widgets.hidden.single, s.widgets.order.first), ('next', 'stickies'));
@@ -738,6 +738,23 @@ void main() {
     expect(s.stickies, isEmpty);
     await tapIt(tester, find.text('Undo'));
     expect(s.stickies, hasLength(1));
+  });
+
+  testWidgets('finance by period: a day, a month before, and the tracker on Today', (tester) async {
+    await phoneSize(tester);
+    final s = await board(tester);
+    await s.setWidgets((order: ['flow'], hidden: ['next', 'needs', 'numbers']));
+    await settle(tester);
+    expect(find.text('Income and expense'), findsOneWidget);
+    await check(tester, '57-flow-today');
+    await tapIt(tester, find.text('Finance').first);
+    await tapIt(tester, find.text('Year'));
+    await check(tester, '58-finance-year');
+    await tapIt(tester, find.text('Day'));
+    await tapIt(tester, find.byTooltip('The day before'));
+    await check(tester, '59-finance-day');
+    await tapIt(tester, find.text('Every day'));
+    await check(tester, '60-every-day');
   });
 
   testWidgets('focus: a clock for one task, with a reminder when it ends', (tester) async {

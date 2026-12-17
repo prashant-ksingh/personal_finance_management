@@ -38,6 +38,7 @@ import { FocusCard } from './Focus'
 import type { Section } from './Shell'
 import { healthBehind, spendByDay, spendsBehind, stepsByDay } from '../what'
 import { BarChart } from './Charts'
+import { FlowCard } from './Flow'
 import { TodayTasksCard } from './Tasks'
 
 interface Props {
@@ -124,6 +125,7 @@ export function Home({ entries, limits, board = EMPTY, bylaws = [], name = '', r
           <Necessity entries={entries} month={month} />
         </article>
     ),
+    flow: <FlowCard entries={entries} now={now} onMore={onGo && (() => onGo('money'))} />,
     needs: (
         <NeedsCard needs={needs} brief={brief} onLater={onLater} onGo={onGo} onOpen={onOpen} plan={{ ...plan, items: plan.items.filter((e) => inView(area, e.area)) }} />
     ),
