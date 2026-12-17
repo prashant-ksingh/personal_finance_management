@@ -48,7 +48,7 @@ async fn call(
     let mut req = Request::builder()
         .method(method)
         .uri(path)
-        .header("x-forwarded-for", ip);
+        .header("x-real-ip", ip);
     if let Some(t) = token {
         req = req.header("authorization", format!("Bearer {t}"));
     }
@@ -273,6 +273,22 @@ async fn a_device_that_reads_while_others_save_misses_nothing() {
         }
     }
     assert_eq!(sent.difference(&seen).count(), 0, "records never arrived");
+}
+
+#[tokio::test]
+async fn a_made_up_forwarded_address_does_not_get_round_the_guess_limit() {
+    let Some(s) = fresh_state().await else { return };
+    let mut last = StatusCode::OK;
+    for i in 0..11 {
+        let req = Request::post("/pair/complete")
+            .header("x-real-ip", "10.0.0.8")
+            .header("x-forwarded-for", format!("203.0.113.{i}"))
+            .header("content-type", "application/json")
+            .body(Body::from(r#"{"code":"guess","name":"x"}"#))
+            .unwrap();
+        last = app(s.clone()).oneshot(req).await.unwrap().status();
+    }
+    assert_eq!(last, StatusCode::TOO_MANY_REQUESTS);
 }
 
 #[tokio::test]

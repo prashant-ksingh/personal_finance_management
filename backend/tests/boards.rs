@@ -115,7 +115,7 @@ impl Call {
             .method(self.method)
             .uri(self.path)
             .header("host", self.host)
-            .header("x-forwarded-for", self.ip);
+            .header("x-real-ip", self.ip);
         if let Some(t) = self.token {
             req = req.header("authorization", format!("Bearer {t}"));
         }

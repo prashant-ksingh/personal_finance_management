@@ -3,18 +3,19 @@
 //! - DATABASE_URL (optional; migrations run at start)
 //! - PRFC_SETUP_TOKEN (one-time token to create the first device)
 //! - PRFC_WEB_ORIGIN (the PRFC website, e.g. https://prfc.example)
-//! - PRFC_TRUST_PROXY=1 behind Railway's proxy
+//! - PRFC_TRUST_PROXY=1 behind Railway's proxy (reads X-Real-IP)
+//! - PRFC_WEB_DIR (optional: the built website, served at the same address)
 //!
 //! Many boards, one database each (instead of DATABASE_URL and PRFC_WEB_ORIGIN):
 //! - PRFC_ROOT_DOMAIN turns it on, e.g. prfc.in: boards live at <name>.prfc.in
 //! - PRFC_CONTROL_DATABASE_URL (the list of boards; its login must be able to make databases)
-//! - PRFC_WEB_DIR (the built website, web/dist, served on every address)
+//! - PRFC_WEB_DIR (served on every address)
 //! - PRFC_MAX_OPEN_BOARDS (default 30; each uses up to 2 database connections)
 //!
 //! One time, to move the single board used so far into a database of its own:
 //! `prfc-server move-board <name>` with PRFC_MOVE_FROM set to the old database (only read).
 
-use std::net::SocketAddr;
+use std::path::PathBuf;
 
 use prfc_server::tenants::{move_board, Settings, Tenants};
 use prfc_server::{app, boards, AppState, Config, MIGRATOR};
@@ -75,7 +76,20 @@ async fn main() -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
         trust_proxy: env("PRFC_TRUST_PROXY").as_deref() == Some("1"),
     };
 
-    serve(app(AppState::new(db, config))).await
+    let mut site = app(AppState::new(db, config));
+    if let Some(dir) = web_dir(env)? {
+        site = boards::with_website(site, dir);
+    }
+    serve(site).await
+}
+
+/// The built website (web/dist).
+fn web_dir(env: impl Fn(&str) -> Option<String>) -> Result<Option<PathBuf>, &'static str> {
+    let dir = env("PRFC_WEB_DIR").map(PathBuf::from);
+    if dir.as_ref().is_some_and(|d| !d.join("index.html").is_file()) {
+        return Err("PRFC_WEB_DIR has no index.html; build the website first");
+    }
+    Ok(dir)
 }
 
 fn setup_token(env: impl Fn(&str) -> Option<String>) -> Result<Option<String>, &'static str> {
@@ -99,12 +113,7 @@ fn many_boards(
     let mut settings = Settings::new(root, control.parse()?);
     settings.setup_token = setup_token(env)?;
     settings.trust_proxy = env("PRFC_TRUST_PROXY").as_deref() == Some("1");
-    settings.web_dir = env("PRFC_WEB_DIR").map(Into::into);
-    if let Some(dir) = &settings.web_dir {
-        if !dir.join("index.html").is_file() {
-            return Err("PRFC_WEB_DIR has no index.html; build the website first".into());
-        }
-    }
+    settings.web_dir = web_dir(env)?;
     if let Some(n) = env("PRFC_MAX_OPEN_BOARDS") {
         settings.max_open = n.parse()?;
     }
@@ -118,13 +127,22 @@ async fn serve(app: axum::Router) -> Result<(), Box<dyn std::error::Error + Send
         .unwrap_or(8080);
     let listener = tokio::net::TcpListener::bind(("0.0.0.0", port)).await?;
     tracing::info!("listening on port {port}");
-    axum::serve(
-        listener,
-        app.into_make_service_with_connect_info::<SocketAddr>(),
-    )
-    .with_graceful_shutdown(async {
-        let _ = tokio::signal::ctrl_c().await;
-    })
-    .await?;
+    prfc_server::serve::serve(listener, app, prfc_server::serve::PATIENCE, stopped()).await;
     Ok(())
+}
+
+/// Ctrl+C here, or the stop signal Railway sends before it replaces a version.
+async fn stopped() {
+    #[cfg(unix)]
+    {
+        use tokio::signal::unix::{signal, SignalKind};
+        if let Ok(mut term) = signal(SignalKind::terminate()) {
+            tokio::select! {
+                _ = term.recv() => {}
+                _ = tokio::signal::ctrl_c() => {}
+            }
+            return;
+        }
+    }
+    let _ = tokio::signal::ctrl_c().await;
 }
