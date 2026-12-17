@@ -3,7 +3,7 @@
 
 import 'dart:convert';
 
-import 'tasks.dart';
+import 'board.dart';
 
 const maxViews = 8, maxViewName = 30;
 
