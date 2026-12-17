@@ -66,7 +66,7 @@ List<Object> oneOfEveryKind(DateTime now, String Function() id) {
     eggs,
     eggs.withGot(true, now),
     MealPlan.fresh('2026-12-18', 'lunch', 'Rajma', now, id()),
-    updateTask(task, now, labels: ['Bank', 'Clients']),
+    updateTask(newEntry(area: 'personal', kind: 'task', text: 'Sort the papers', now: now, id: id()), now, labels: ['Bank', 'Clients']),
     LabelBook.basic.changed(now, [(name: 'Bank', colour: 'teal'), (name: 'Garden', colour: 'green')]),
     Planner.basic.changed(now, off: ['groceries'], own: ['Gym log']),
     PhoneSetup.fresh('phone-1', now, id()).changed(now, screenTime: true),

@@ -81,7 +81,7 @@ export async function oneOfEveryKind(now: Date, id: () => string = () => crypto.
     newPlan('2026-12-18', 'dinner', 'Khichdi', now, id()),
     reel,
     changeInbox(reel, { status: 'used', projectId: project.id }, now),
-    updateTask(task, { labels: ['Bank', 'Clients'] }, now),
+    updateTask(entry({ area: 'personal', kind: 'task', text: 'Sort the papers' }), { labels: ['Bank', 'Clients'] }, now),
     changeLabels(BASIC_LABELS, [{ name: 'Bank', colour: 'teal' }, { name: 'Garden', colour: 'green' }], now),
     changePlanner(BASIC_PLANNER, { off: ['groceries'], own: ['Gym log'] }, now),
     // Made on the phone, only read here.

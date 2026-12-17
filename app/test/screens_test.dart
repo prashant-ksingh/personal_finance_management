@@ -33,6 +33,7 @@ import 'package:prfc_app/src/ui/add.dart' show AddSheet;
 import 'package:prfc_app/src/ui/common.dart' show QuickButton;
 import 'package:prfc_app/src/ui/life.dart' show MealSheet;
 import 'package:prfc_app/src/ui/search.dart' show openDoc;
+import 'package:prfc_app/src/ui/tasks_board.dart' show TaskCard;
 import 'package:prfc_app/src/ui/theme.dart' show Pal;
 import 'package:prfc_app/src/usage.dart';
 
