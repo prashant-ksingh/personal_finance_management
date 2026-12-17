@@ -1,3 +1,4 @@
+import { SavedViews } from './Views'
 import { useMemo, useState, type FormEvent } from 'react'
 import { AREA_SHORT, inView } from '../area'
 import { projectOpen, type Project } from '../projects'
@@ -104,6 +105,7 @@ export function Tasks({ entries, projects = [], labels, papers, find = null, now
         {(label || priority) && <button className="ghost" onClick={() => { setLabel(''); setPriority('') }}>Show everything</button>}
         <button className="ghost" onClick={() => setManaging(true)}>Manage labels</button>
       </div>
+      <SavedViews now={{ area: filter, label, priority, status: tab }} plain={filter === 'all' && !label && !priority && tab === 'all'} onPick={(v) => { setFilter(v.area as Filter); setLabel(v.label); setPriority(v.priority as Priority | ''); setTab(v.status as TaskStatus | 'all') }} />
       <TaskWindow id={openId} entries={entries} projects={projects} book={book} papers={papers} today={today} onChange={change} onClose={() => setOpenId('')} />
       {managing && <LabelManager book={book} latest={latest} onSave={onSave} onClose={() => setManaging(false)} />}
       <StatusTabs cols={cols} tab={tab} onTab={setTab} />

@@ -101,8 +101,8 @@ class _PrfcAppState extends State<PrfcApp> with WidgetsBindingObserver {
               title: 'PRFC',
               navigatorKey: _nav,
               debugShowCheckedModeBanner: false,
-              theme: prfcTheme(look.day),
-              darkTheme: prfcTheme(look.night),
+              theme: prfcTheme(look.day.tinted(s.accent, s.back)),
+              darkTheme: prfcTheme(look.night.tinted(s.accent, s.back)),
               themeMode: look.mode,
               builder: (context, child) => TabletFrame(child: child!),
               home: !s.ready

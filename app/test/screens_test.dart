@@ -742,6 +742,41 @@ void main() {
     expect(s.stickies, hasLength(1));
   });
 
+  testWidgets("what's new, the setup list, the pages row, a saved view and an accent", (tester) async {
+    await phoneSize(tester);
+    final s = await board(tester);
+    await check(tester, '61-today-start');
+    await tapIt(tester, find.text("What's new"));
+    await check(tester, '62-tour');
+    for (final _ in [1, 2, 3]) {
+      await tapIt(tester, find.text('Next'));
+    }
+    await tapIt(tester, find.text('Done'));
+    expect(s.tourSeen, isTrue);
+    expect(find.text("What's new"), findsNothing);
+    if (s.setup.any((x) => !x.done)) {
+      await tapIt(tester, find.textContaining('Set up:'));
+      await check(tester, '63-setup');
+      await tapIt(tester, find.text('Hide this'));
+      expect(find.textContaining('Set up:'), findsNothing);
+    }
+    await s.setColours(accent: 'violet', back: 'sky');
+    await settle(tester);
+    await check(tester, '64-violet-sky');
+    await tapIt(tester, find.text('Tasks'));
+    await tapIt(tester, find.text('Work'));
+    await tapIt(tester, find.text('Filter'));
+    await tapIt(tester, find.text('Save what is shown as a view'));
+    await tester.enterText(find.byType(TextField).last, 'Work to do');
+    await tapIt(tester, find.text('Save'));
+    expect((s.views.single.name, s.views.single.area, s.views.single.status), ('Work to do', 'professional', 'todo'));
+    await tapIt(tester, find.text('All').first);
+    await tapIt(tester, find.text('Filter'));
+    await check(tester, '65-saved-views');
+    await tapIt(tester, find.text('Work to do'));
+    await check(tester, '66-view-picked');
+  });
+
   testWidgets('finance by period: a day, a month before, and the tracker on Today', (tester) async {
     await phoneSize(tester);
     final s = await board(tester);

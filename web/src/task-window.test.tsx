@@ -6,6 +6,10 @@ import { decodeEntry, encodeEntry, newEntry } from './records'
 import { Tasks } from './screens/Tasks'
 import { taskHistory, updateTask } from './tasks'
 
+// Node has a localStorage of its own without a place to write; a plain one is used here.
+const store = new Map<string, string>()
+vi.stubGlobal('localStorage', { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) })
+
 beforeAll(() => {
   HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) { this.open = true }
   HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) { this.open = false }

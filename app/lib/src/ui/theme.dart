@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../colours.dart';
+
 // The approved look (sample, 2026-12-15): soft grey page, white cards with round corners, one
 // blue for actions; dark is AMOLED black so the screen uses less battery.
 
@@ -128,6 +130,32 @@ class Pal extends ThemeExtension<Pal> {
   );
 
   static Pal of(BuildContext context) => Theme.of(context).extension<Pal>() ?? light;
+
+  /// This look with another accent and background (D18); 'look' keeps its own.
+  Pal tinted(String accent, String back) {
+    final t = dark ? tints[accent]?.$2 : tints[accent]?.$1;
+    final b = dark ? backTints[back]?.$2 : backTints[back]?.$1;
+    return Pal(
+      bg: b == null ? bg : Color(b),
+      surface: surface,
+      soft: soft,
+      text: text,
+      muted: muted,
+      line: line,
+      blue: t == null ? blue : Color(t.primary),
+      blueSoft: t == null ? blueSoft : Color(t.soft),
+      blueInk: t == null ? blueInk : Color(t.ink),
+      ink: ink,
+      gold: gold,
+      goldSoft: goldSoft,
+      red: red,
+      redSoft: redSoft,
+      green: green,
+      greenSoft: greenSoft,
+      hero: t == null ? hero : [Color(t.fill), dark ? Color(t.soft) : Color(t.ink)],
+      dark: dark,
+    );
+  }
 
   /// Colour on a filled blue button.
   Color get onBlue => dark ? const Color(0xFF05080C) : Colors.white;

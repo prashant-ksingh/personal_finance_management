@@ -11,6 +11,7 @@ import 'autolock.dart';
 import 'board.dart';
 import 'inbox.dart';
 import 'catch_up.dart';
+import 'colours.dart';
 import 'day_alerts.dart';
 import 'focus.dart';
 import 'labels.dart';
@@ -27,6 +28,8 @@ import 'share_door.dart';
 import 'stickies.dart';
 import 'sync.dart';
 import 'usage.dart';
+import 'tour.dart';
+import 'views.dart';
 import 'widgets.dart';
 import 'weekly.dart';
 
@@ -246,6 +249,52 @@ class AppState extends ChangeNotifier {
     await settings.write('today_area', a);
   }
 
+  /// The accent and background of this phone (D18), the saved task views (D8), the tour and setup (D10).
+  String accent = 'look', back = 'look';
+  List<TaskView> views = const [];
+  bool tourSeen = true, setupHidden = true;
+
+  /// Null when this phone has no fingerprint.
+  bool? fingerOn;
+  List<SetupStep> get setup => setupSteps(
+        fingerprint: fingerOn,
+        budget: latest.any((e) => e.kind == 'budget'),
+        person: people.isNotEmpty,
+        spend: latest.any((e) => e.kind == 'spend'),
+      );
+
+  Future<void> setColours({String? accent, String? back}) async {
+    this.accent = accent ?? this.accent;
+    this.back = back ?? this.back;
+    notifyListeners();
+    await settings.write('accent', this.accent);
+    await settings.write('back', this.back);
+  }
+
+  Future<void> setViews(List<TaskView> all) async {
+    views = all;
+    notifyListeners();
+    await settings.write('views', writeViews(all));
+  }
+
+  Future<void> sawTour() async {
+    tourSeen = true;
+    notifyListeners();
+    await settings.write('tour', tour);
+  }
+
+  Future<void> hideSetup() async {
+    setupHidden = true;
+    notifyListeners();
+    await settings.write('setup', 'hidden');
+  }
+
+  Future<void> checkFingerprint() async {
+    final f = fingerprint;
+    fingerOn = f == null || !await f.available() ? null : await fingerprintReady();
+    notifyListeners();
+  }
+
   /// Which reminders are on (D5, D6), and the running focus clock (D7).
   Set<String> remindersOn = reminderKinds.keys.toSet();
   Focus? focus;
@@ -337,12 +386,12 @@ class AppState extends ChangeNotifier {
       throw StateError("That password doesn't open this board.");
     }
     await f.save(password);
-    notifyListeners();
+    await checkFingerprint();
   }
 
   Future<void> turnOffFingerprint() async {
     await fingerprint?.forget();
-    notifyListeners();
+    await checkFingerprint();
   }
 
   Future<void> unlockWithFingerprint() async {
@@ -390,6 +439,12 @@ class AppState extends ChangeNotifier {
     todayArea = areas.contains(kept) ? kept! : 'both';
     later = readLater(await settings.read('later'));
     widgets = readPref(await settings.read('widgets'));
+    final a = await settings.read('accent'), b = await settings.read('back');
+    accent = accentLabel.containsKey(a) ? a! : 'look';
+    back = backLabel.containsKey(b) ? b! : 'look';
+    views = readViews(await settings.read('views'));
+    tourSeen = await settings.read('tour') == tour;
+    setupHidden = await settings.read('setup') == 'hidden';
     remindersOn = readReminders(await settings.read('reminders'));
     focus = readFocus(await settings.read('focus'));
     _looked = DateTime.tryParse(await settings.read('looked') ?? '');
@@ -451,7 +506,7 @@ class AppState extends ChangeNotifier {
     _openedAt = clock();
     newsRead = {};
     await _look();
-    notifyListeners();
+    await checkFingerprint();
     unawaited(syncNow());
     unawaited(readPhone());
   }

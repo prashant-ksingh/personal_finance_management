@@ -1,3 +1,6 @@
+import { coloursOver, keptColours } from './colours'
+import { StartButtons } from './screens/Tour'
+import { setupSteps } from './tour'
 import type { Sticky } from './stickies'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { isLater, keptLater, putOff } from './later'
@@ -453,6 +456,8 @@ export default function App() {
   // A preview from the Look dialog shows until it is saved or cancelled.
   const [previewTheme, setPreviewTheme] = useState<Theme | null>(null)
   const shownTheme = previewTheme ?? profile.theme
+  /** The accent and background of this device, or those being tried in the Look dialog. */
+  const [colours, setColours] = useState(() => keptColours.get())
   useEffect(() => {
     const root = document.documentElement
     const media = window.matchMedia?.('(prefers-color-scheme: dark)')
@@ -460,12 +465,13 @@ export default function App() {
       const look = lookOf(shownTheme, media?.matches ?? false)
       root.dataset.theme = look.palette
       root.dataset.mode = look.dark ? 'dark' : 'light'
+      for (const [name, value] of Object.entries(coloursOver(colours, look.dark))) root.style.setProperty(name, value)
     }
     apply()
     if (shownTheme !== 'system' || !media) return
     media.addEventListener('change', apply)
     return () => media.removeEventListener('change', apply)
-  }, [shownTheme])
+  }, [shownTheme, colours])
 
   // How big it is drawn: from the window, or as picked in Profile for this device.
   const [screen, setScreen] = useState(() => screenSize.get())
@@ -579,7 +585,7 @@ export default function App() {
           <TabSearch key={view} tab={view === 'home' || view === 'reports' || view === 'profile' ? undefined : view} records={records} now={now} onGo={goToRecord} onEverywhere={setSearching}>
           <OnTop key={view} rows={onTop(view, topData, now)} onGo={openIt} />
           {view !== 'home' && <div className="nums-wrap"><Numbers key={view} rows={numbersFor(view, topData, now)} /></div>}
-          {view === 'home' && <Home stickies={records.filter(isType<Sticky>('sticky'))} onSticky={save} quickKind={quickKind} catchUp={seen && unread > 0 && <CatchUpCard count={unread} since={seen.since} now={now} onOpen={() => setFly('news')} />} later={later} onLater={postpone} numbers={<Numbers rows={numbersFor('home', topData, now)} />} entries={records.filter(isEntry)} onSave={save} limits={records.filter(isType<Limit>('limit'))} board={board} bylaws={bylaws} name={profile.name} reviewDue={due} onReview={() => setView('reviews')} onGo={goTo} onOpen={(tab, card) => openIt({ tab, card })} quickSpend={quickSpend} onAsk={() => setAsking(true)} now={now} onAdd={add} />}
+          {view === 'home' && <Home start={<StartButtons onGo={(to) => goTo(to)} steps={setupSteps({ backup: backupMade, linked: link !== null, budget: records.some((r) => isEntry(r) && r.kind === 'budget'), person: records.some(isType<Person>('person')), spend: records.some((r) => isEntry(r) && r.kind === 'spend') })} />} stickies={records.filter(isType<Sticky>('sticky'))} onSticky={save} quickKind={quickKind} catchUp={seen && unread > 0 && <CatchUpCard count={unread} since={seen.since} now={now} onOpen={() => setFly('news')} />} later={later} onLater={postpone} numbers={<Numbers rows={numbersFor('home', topData, now)} />} entries={records.filter(isEntry)} onSave={save} limits={records.filter(isType<Limit>('limit'))} board={board} bylaws={bylaws} name={profile.name} reviewDue={due} onReview={() => setView('reviews')} onGo={goTo} onOpen={(tab, card) => openIt({ tab, card })} quickSpend={quickSpend} onAsk={() => setAsking(true)} now={now} onAdd={add} />}
           {view === 'profile' && (
             <Profile
               profile={profile}
@@ -593,6 +599,7 @@ export default function App() {
               onLockAfter={(m) => { lockMinutes.set(m); setLockAfter(m) }}
               onPreviewTheme={setPreviewTheme}
               onScreen={setScreen}
+              onColours={(c) => setColours(c ?? keptColours.get())}
               backupMade={backupMade}
               onBackup={makeBackup}
               onPair={link ? pair : undefined}

@@ -3,6 +3,10 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeAll, describe, expect, test, vi } from 'vitest'
 import { LookDialog } from './screens/Look'
 
+// Node has a localStorage of its own without a place to write; a plain one is used here.
+const store = new Map<string, string>()
+vi.stubGlobal('localStorage', { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) })
+
 beforeAll(() => {
   HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) { this.open = true }
   HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) {
@@ -24,7 +28,7 @@ describe('Look dialog (owner 2026-12-17: the device setting is the default; Canc
   test('five looks, the current one chosen, the device setting first', () => {
     setup()
     const radios = screen.getAllByRole('radio') as HTMLInputElement[]
-    expect(radios.map((r) => r.value)).toEqual(['system', 'peach', 'light', 'plum', 'dark'])
+    expect(radios.filter((r) => r.name === 'look').map((r) => r.value)).toEqual(['system', 'peach', 'light', 'plum', 'dark'])
     expect(radios[0].checked).toBe(true)
     expect(screen.getByLabelText(/^Black/)).toBeTruthy()
   })

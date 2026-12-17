@@ -6,7 +6,9 @@ import { SecurityCard, type SecurityAction } from './Security'
 import type { SyncStatus } from './Connect'
 import { LOOK_LABEL } from '../looks'
 import type { Screen } from '../screen-size'
+import type { Colours } from '../colours'
 import { LookDialog } from './Look'
+import { TourDialog } from './Tour'
 import { ScreenSizeRow } from './ScreenSize'
 
 interface Props {
@@ -24,6 +26,7 @@ interface Props {
   /** Shows a look before it is saved; null takes the preview away. */
   onPreviewTheme?: (t: Theme | null) => void
   onScreen?: (s: Screen) => void
+  onColours?: (c: Colours | null) => void
   /** Whether this browser made the recovery backup (option C). */
   backupMade?: boolean
   onBackup?: (code: string) => Promise<void>
@@ -45,13 +48,14 @@ function Row({ icon, title, sub, children }: { icon: string; title: ReactNode; s
 }
 
 /** The owner's profile, laid out like other apps: a header with photo and name, then grouped settings. */
-export function Profile({ profile, since, stats, sync, onSave, onSecurity, onLock, lockAfter, onLockAfter, onPreviewTheme = () => {}, onScreen = () => {}, backupMade = false, onBackup, onPair, onInvite }: Props) {
+export function Profile({ profile, since, stats, sync, onSave, onSecurity, onLock, lockAfter, onLockAfter, onPreviewTheme = () => {}, onScreen = () => {}, onColours, backupMade = false, onBackup, onPair, onInvite }: Props) {
   const [code, setCode] = useState('')
   const [pairing, setPairing] = useState<{ code: string; seconds: number; qr?: string } | null>(null)
   const [qrImg, setQrImg] = useState('')
   const [invite, setInvite] = useState<{ url: string; days: number } | null>(null)
   const [name, setName] = useState(profile.name)
   const [lookOpen, setLookOpen] = useState(false)
+  const [touring, setTouring] = useState(false)
   const [notice, setNotice] = useState('')
   const [error, setError] = useState('')
   const nameRef = useRef<HTMLInputElement>(null)
@@ -211,11 +215,18 @@ export function Profile({ profile, since, stats, sync, onSave, onSecurity, onLoc
                   open={lookOpen}
                   current={profile.theme}
                   onPreview={onPreviewTheme}
+                  onColours={onColours}
                   onSave={(t) => save({ theme: t }, 'Look saved.')}
                   onClose={() => setLookOpen(false)}
                 />
               </li>
               <ScreenSizeRow onPreview={onScreen} onSaved={() => setNotice('Screen size saved on this device.')} />
+              <li className="srow">
+                <span className="sic" aria-hidden="true">✨</span>
+                <span className="stx">What's new<span className="muted look-now">A short tour of the latest update</span></span>
+                <button type="button" className="ghost" onClick={() => setTouring(true)}>See it</button>
+                {touring && <TourDialog onClose={() => setTouring(false)} />}
+              </li>
             </ul>
           </div>
         </section>

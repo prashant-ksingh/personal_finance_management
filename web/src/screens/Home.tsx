@@ -44,6 +44,8 @@ import { TodayTasksCard } from './Tasks'
 interface Props {
   entries: Entry[]
   limits: Limit[]
+  /** What is new, and what is left to set up (D10). */
+  start?: ReactNode
   /** Everything the dashboard cards read. Optional so the screen also works on its own. */
   board?: BoardData
   bylaws?: Bylaw[]
@@ -76,7 +78,7 @@ interface Props {
 
 const EMPTY: BoardData = { people: [], contacts: [], projects: [], decisions: [], reviews: [], health: [], healthTargets: [] }
 
-export function Home({ entries, limits, board = EMPTY, bylaws = [], name = '', reviewDue = false, numbers, later = {}, onLater, onReview, onGo, onOpen, quickSpend = 0, quickKind = 'spend', stickies = [], onSticky, catchUp, onAsk, now, onAdd, onSave }: Props) {
+export function Home({ start, entries, limits, board = EMPTY, bylaws = [], name = '', reviewDue = false, numbers, later = {}, onLater, onReview, onGo, onOpen, quickSpend = 0, quickKind = 'spend', stickies = [], onSticky, catchUp, onAsk, now, onAdd, onSave }: Props) {
   const day = localDay(now)
   const month = day.slice(0, 7)
   const [area, setArea] = useState(() => todayArea.get())
@@ -159,6 +161,7 @@ export function Home({ entries, limits, board = EMPTY, bylaws = [], name = '', r
         <div className="chips">
           <span className="chip">{now.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })}</span>
           <button className="chip" onClick={() => setArranging(true)}>Cards</button>
+          {start}
           {onAsk && <button className="chip ask" onClick={onAsk}>Ask the board</button>}
           {needs.length > 0 && onGo && (
             <button className="chip primary" onClick={() => onGo(needs[0].view)}>✓ Review {needs.length} {needs.length === 1 ? 'item' : 'items'}</button>

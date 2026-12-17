@@ -15,6 +15,11 @@ import 'add.dart';
 import 'common.dart';
 import 'flow.dart';
 import 'focus.dart';
+import 'inbox.dart';
+import 'more.dart';
+import 'pending.dart';
+import 'profile.dart';
+import 'tour.dart';
 import 'home.dart';
 import 'notices.dart';
 import 'numbers.dart';
@@ -69,12 +74,29 @@ class TodayPage extends StatelessWidget {
           const SizedBox(height: 8),
           Wrap(spacing: 8, runSpacing: 8, children: [
             if (reviewOpen) QuickButton(now.hour >= 20 ? 'Evening review now' : 'Evening review at 21:00', strong: now.hour >= 20, onPressed: () => go(AppTab.reviews)),
+            if (!s.tourSeen) QuickButton("What's new", onPressed: () => openTour(context, s)),
+            if (!s.setupHidden && s.setup.any((x) => !x.done))
+              QuickButton('Set up: ${s.setup.where((x) => x.done).length} of ${s.setup.length}',
+                  onPressed: () => openSheet(
+                      context,
+                      SetupSheet(
+                          state: s,
+                          onGo: (k) => goSetup(context, s, k,
+                              profile: () => openPage(context, s, (x) => ProfilePage(state: x)), money: () => go(AppTab.money), people: () => go(AppTab.people))))),
             QuickButton('Cards', onPressed: () => openSheet(context, TodayCardsSheet(state: s))),
             QuickButton('☑ Board', onPressed: () => openPage(context, s, (x) => TasksBoardPage(state: x))),
           ]),
           const SizedBox(height: 12),
           CatchUpCard(state: s),
           ...arranged({
+            'apps': AppTiles([
+              (Icons.view_kanban_outlined, 'Tasks', () => openPage(context, s, (x) => TasksBoardPage(state: x))),
+              (Icons.hourglass_empty, 'Pending', () => openPage(context, s, (x) => PendingPage(state: x))),
+              (Icons.timeline, 'Projects', () => openPage(context, s, (x) => ProjectsPage(state: x))),
+              (Icons.favorite_border, 'Health', () => openPage(context, s, (x) => HealthPage(state: x))),
+              (Icons.gavel, 'Decisions', () => openPage(context, s, (x) => DecisionsPage(state: x))),
+              (Icons.inbox_outlined, 'Inbox', () => openPage(context, s, (x) => InboxPage(state: x))),
+            ]),
             'next': _NextUp(state: s, next: upcoming.isNotEmpty ? upcoming.first : null, task: tasks.where((e) => taskStatus(e) != 'done').firstOrNull),
             'needs': OnTopPanel(state: s, tab: 'home'),
             'tasks': Panel(children: [

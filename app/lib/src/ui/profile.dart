@@ -4,6 +4,7 @@
 
 import 'package:material_ui/material_ui.dart';
 
+import '../colours.dart';
 import '../day_alerts.dart';
 import '../app_state.dart';
 import '../autolock.dart';
@@ -13,6 +14,7 @@ import '../tasks.dart';
 import 'common.dart';
 import 'home.dart';
 import 'theme.dart';
+import 'tour.dart';
 import 'usage.dart';
 
 class ProfilePage extends StatefulWidget {
@@ -253,9 +255,38 @@ class _ProfilePageState extends State<ProfilePage> {
                       if (context.mounted) toast(context, 'Look: $l.', undo: () => s.save(s.profile.update(s.clock(), theme: before)));
                     },
               trailing: prof.theme == v ? Icon(Icons.check, color: p.blue) : null,
-              divider: v != 'dark',
               semantic: prof.theme == v ? '$l, chosen' : l,
             ),
+          Line(
+            lead: const Icon(Icons.colorize),
+            title: 'Accent colour',
+            sub: '${accentLabel[s.accent]} · this phone only',
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () async {
+              final v = await pickOne<String>(context, title: 'Accent colour', current: s.accent, options: [
+                for (final e in accentLabel.entries) (e.key, e.value, tints[e.key] == null ? null : Icon(Icons.circle, color: Color(p.dark ? tints[e.key]!.$2.primary : tints[e.key]!.$1.primary))),
+              ]);
+              if (v != null) await s.setColours(accent: v);
+            },
+          ),
+          Line(
+            lead: const Icon(Icons.wallpaper),
+            title: 'Background',
+            sub: '${backLabel[s.back]} · this phone only',
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () async {
+              final v = await pickOne<String>(context, title: 'Background', current: s.back, options: [for (final e in backLabel.entries) (e.key, e.value, null)]);
+              if (v != null) await s.setColours(back: v);
+            },
+          ),
+          Line(
+            lead: const Icon(Icons.auto_awesome_outlined),
+            title: "What's new",
+            sub: 'A short tour of the latest update',
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => openTour(context, s),
+            divider: false,
+          ),
         ]),
         _group('Privacy', [
           Line(

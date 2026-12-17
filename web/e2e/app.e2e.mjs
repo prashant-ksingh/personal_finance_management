@@ -831,6 +831,63 @@ test('finance by period: any day, week, month or year, income against expense, o
   await ctx.close();
 });
 
+test("start and colours: what's new, the setup list, an accent with a background, and a saved task view, at all three sizes", async () => {
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  await ctx.clock.install({ time: new Date('2026-12-17T10:00:00') });
+  const p = await freshBoard(ctx);
+  const sizes = Object.entries(VIEWPORTS);
+  const atAll = async (what) => {
+    for (const [name, [width, height]] of sizes) {
+      await p.setViewportSize({ width, height });
+      assert.deepEqual(await check(`${name} ${what}`, p), []);
+      await p.screenshot({ path: `${SHOTS}/${name}-${what}.png` });
+    }
+    await p.setViewportSize({ width: 1440, height: 900 });
+  };
+  await atAll('start-buttons');
+  await p.getByRole('button', { name: 'Set up: 2 of 6' }).or(p.getByRole('button', { name: /^Set up: / })).first().click();
+  await atAll('setup');
+  await p.getByRole('dialog', { name: 'Set up your board' }).getByRole('button', { name: 'Close' }).click();
+  await p.getByRole('button', { name: "What's new" }).click();
+  const tour = p.getByRole('dialog', { name: "What's new" });
+  await atAll('tour');
+  for (let i = 0; i < 3; i++) await tour.getByRole('button', { name: 'Next' }).click();
+  await tour.getByText('4 of 4').waitFor();
+  await tour.getByRole('button', { name: 'Done' }).click();
+  assert.equal(await p.getByRole('button', { name: "What's new" }).count(), 0);
+
+  await p.getByRole('button', { name: /Your profile/ }).first().click();
+  await p.getByRole('button', { name: 'Change look' }).click();
+  const look = p.getByRole('dialog', { name: 'Look' });
+  const primary = () => p.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--primary').trim());
+  const before = await primary();
+  await look.getByRole('group', { name: /Accent colour/ }).getByText('Green').click();
+  assert.equal(await primary(), '#1f6f48');
+  await look.getByRole('button', { name: 'Cancel' }).click();
+  assert.equal(await primary(), before, 'Cancel gives the old colour back');
+  await p.getByRole('button', { name: 'Change look' }).click();
+  await look.getByRole('group', { name: /Accent colour/ }).getByText('Violet').click();
+  await look.getByRole('group', { name: /Background/ }).getByText('Sky').click();
+  await atAll('look-accent');
+  await look.getByRole('button', { name: 'Save' }).click();
+  await p.getByText('Look saved.').waitFor();
+  assert.equal(await primary(), '#6a3fb5');
+
+  await p.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Tasks' }).click();
+  await p.getByLabel('Priority', { exact: true }).first().selectOption('high');
+  await p.getByRole('button', { name: 'Save this view' }).click();
+  await p.getByLabel('Name of the view').fill('High first');
+  const views = p.getByRole('group', { name: 'Saved views' });
+  await views.getByRole('button', { name: 'Save', exact: true }).click();
+  await p.getByRole('button', { name: 'Show everything' }).click();
+  await atAll('saved-views');
+  await views.getByRole('button', { name: 'High first', exact: true }).click();
+  assert.equal(await p.getByLabel('Priority', { exact: true }).first().inputValue(), 'high');
+  await p.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Today' }).click();
+  await atAll('today-violet');
+  await ctx.close();
+});
+
 test('charts: a tile opens the large chart, a bar says what happened, a line opens the spend', async () => {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   await ctx.clock.install({ time: new Date('2026-12-17T10:00:00') });

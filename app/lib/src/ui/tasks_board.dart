@@ -8,6 +8,7 @@ import '../app_state.dart';
 import '../board.dart';
 import '../model.dart';
 import '../tasks.dart';
+import '../views.dart';
 import 'common.dart';
 import 'labels.dart';
 import 'on_top.dart';
@@ -141,7 +142,10 @@ class _TasksBoardPageState extends State<TasksBoardPage> {
               onSelected: (_) async {
                 tapFeel();
                 final v = await pickOne<String>(context, title: 'Show only', current: label != null ? 'l$label' : 'p$priority', options: [
+                  for (final (i, v) in s.views.indexed) ('v$i', v.name, const Icon(Icons.bookmark_outline)),
                   ('', 'Everything', const Icon(Icons.clear_all)),
+                  ('save', 'Save what is shown as a view', const Icon(Icons.bookmark_add_outlined)),
+                  if (s.views.isNotEmpty) ('drop', 'Take away a saved view', const Icon(Icons.bookmark_remove_outlined)),
                   for (final x in priorities) ('p$x', x == 'none' ? 'No priority' : '${priorityLabel[x]} priority', PriorityMark(x)),
                   for (final x in used) ('l$x', x, Icon(Icons.label, color: labelColour(s.labels.colourOf(x)))),
                   ('manage', 'Manage labels', const Icon(Icons.edit_outlined)),
@@ -149,6 +153,32 @@ class _TasksBoardPageState extends State<TasksBoardPage> {
                 if (v == null || !context.mounted) return;
                 if (v == 'manage') {
                   openSheet(context, LabelsSheet(state: s));
+                  return;
+                }
+                if (v == 'save') {
+                  final name = await _nameView(context);
+                  if (name == null || !context.mounted) return;
+                  try {
+                    await s.setViews(addView(s.views, (name: name, area: filter, label: label ?? '', priority: priority ?? '', status: tabs[column])));
+                    if (context.mounted) toast(context, 'View saved. It is in Filter.');
+                  } on ArgumentError catch (e) {
+                    if (context.mounted) toast(context, '${e.message}');
+                  }
+                  return;
+                }
+                if (v == 'drop') {
+                  final i = await pickOne<int>(context, title: 'Take away which view?', options: [for (final (i, v) in s.views.indexed) (i, v.name, null)]);
+                  if (i != null) await s.setViews([...s.views]..removeAt(i));
+                  return;
+                }
+                if (v.startsWith('v')) {
+                  final view = s.views[int.parse(v.substring(1))];
+                  setState(() {
+                    filter = view.area;
+                    label = view.label.isEmpty ? null : view.label;
+                    priority = view.priority.isEmpty ? null : view.priority;
+                  });
+                  _jump(tabs.indexOf(view.status));
                   return;
                 }
                 // Both can be on: a label and a priority.
@@ -477,4 +507,32 @@ class _TaskSheetState extends State<_TaskSheet> {
       ),
     );
   }
+}
+
+/// Asks for the name of a view; null when it is left.
+Future<String?> _nameView(BuildContext context) => showDialog<String>(context: context, builder: (_) => const _ViewName());
+
+class _ViewName extends StatefulWidget {
+  const _ViewName();
+  @override
+  State<_ViewName> createState() => _ViewNameState();
+}
+
+class _ViewNameState extends State<_ViewName> {
+  final name = TextEditingController();
+  @override
+  void dispose() {
+    name.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+        title: const Text('Name of the view'),
+        content: TextField(controller: name, autofocus: true, maxLength: maxViewName, decoration: const InputDecoration(hintText: 'Site work')),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(context).pop(), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.of(context).pop(name.text), child: const Text('Save')),
+        ],
+      );
 }
