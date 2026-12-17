@@ -3385,8 +3385,9 @@ select.later { font-size: 0.875rem; width: auto; min-width: 5.5rem; min-height: 
 /* Gap sweep (2026-12-17): the task window, papers on any record, the edges of the Tasks page. */
 main.tasks { padding: 0.5rem 1.5rem 3rem; }
 @media (max-width: 720px) { main.tasks { padding: 0.5rem 1rem 2.5rem; } }
-.tcard .ttl.text, .wrow .text.open-row { display: block; width: 100%; text-align: left; overflow-wrap: anywhere; min-height: 44px; }
+.tcard .ttl.text, .wrow .text.open-row { font: inherit; font-weight: 600; color: var(--text); background: none; border: 0; border-radius: 8px; padding: 0; cursor: pointer; display: block; width: 100%; text-align: left; overflow-wrap: anywhere; min-height: 44px; }
 .thist { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.25rem; }
 details.papers > summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; font-weight: 600; }
 label.check.stx input { display: inline-block; width: auto; flex: none; margin: 0; }
 .spends .open-row small { font-size: 0.875rem; }
+:is(.tcard, .wrow) .open-row:hover { color: var(--primary); text-decoration: underline; }
