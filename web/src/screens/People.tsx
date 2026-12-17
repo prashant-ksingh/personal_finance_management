@@ -1,8 +1,8 @@
 import { useMemo, useState, type CSSProperties, type FormEvent } from 'react'
 import { latest, type BoardRecord, type Decision } from '../decisions'
 import {
-  conflicts, daysSinceContact, dueForContact, HOW, HOW_LABEL, lastContact, newContact, newPerson, overPersonLimit, PERSON_COLOURS,
-  personHistory, personMoney, updatePerson, type Contact, type How, type Person, type PersonColour,
+  conflicts, daysSinceContact, dueForContact, HOW, HOW_LABEL, lastContact, lastMet, MAX_KNOWN, MAX_RATING_WHY, newContact, newPerson, overPersonLimit, PERSON_COLOURS,
+  personHistory, personMoney, ratePerson, RATING_WORDS, ratingHistory, ratingOf, ratingTone, updatePerson, type Contact, type How, type Person, type PersonColour,
 } from '../people'
 import { CATEGORIES, CATEGORY_LABEL, formatRupees, latestVersions, localDay, MAX_TEXT, newEntry, parseRupees, type Category, type Entry } from '../records'
 
@@ -34,7 +34,7 @@ export function People({ people, contacts, decisions, entries = [], now, onSave 
   const open = all.find((p) => p.id === openId)
 
   if (open) {
-    return <PersonPage p={open} contacts={contacts} decisions={decisions} money={money} now={now} onSave={onSave} onBack={() => setOpenId(null)} />
+    return <PersonPage p={open} versions={people} contacts={contacts} decisions={decisions} money={money} now={now} onSave={onSave} onBack={() => setOpenId(null)} />
   }
 
   const shown = all.filter((p) => filter === 'all' || p.colour === filter)
@@ -67,13 +67,14 @@ export function People({ people, contacts, decisions, entries = [], now, onSave 
                 <span className="pava" aria-hidden="true">{initialsOf(p.name)}</span>
                 <div className="grow"><h3>{p.name}</h3><span className="muted small">{p.relation || 'Person'} · {since === null ? 'no contact yet' : since === 0 ? 'contacted today' : `last contact ${since} days ago`}</span></div>
                 {dueForContact(p, contacts, now) && <span className="tag">Due</span>}
+                <RatingTag p={p} />
                 <ColourSelect p={p} onSave={onSave} />
               </div>
               <LimitLine p={p} monthGave={m.monthGave} />
               <div className="qthree">
                 {QUICK.map(([how, icon, label]) => <button key={how} className="qbtn" onClick={() => quick(p, how, label)}>{icon} {label}</button>)}
               </div>
-              <button className="qbtn wide" onClick={() => { setOpenId(p.id); window.scrollTo(0, 0) }}>₹ History and limit ›</button>
+              <button className="qbtn wide" onClick={() => { setOpenId(p.id); window.scrollTo(0, 0) }}>Open the full record ›</button>
             </article>
           )
         })}
@@ -82,6 +83,123 @@ export function People({ people, contacts, decisions, entries = [], now, onSave 
       </section>
       <NewPerson onSave={onSave} />
     </main>
+  )
+}
+
+function RatingTag({ p }: { p: Person }) {
+  const r = ratingOf(p)
+  if (!r) return null
+  return <span className={`ratetag r-${ratingTone(r.value)}`} title={`${RATING_WORDS[r.value]}${r.set ? '' : ' (from the colour)'}`}><span className="sr-live">Rating </span>{r.value}/10</span>
+}
+
+/** 0 to 10 as buttons; the words say what is being set, and nothing changes until Save (D26). */
+function RatingBox({ p, versions, onSave }: { p: Person; versions: Person[]; onSave: Props['onSave'] }) {
+  const now = ratingOf(p)
+  const [pick, setPick] = useState<number | null>(null)
+  const [why, setWhy] = useState('')
+  const [msg, setMsg] = useState('')
+  const [error, setError] = useState('')
+  const shown = pick ?? now?.value ?? null
+  const changed = pick !== null && pick !== p.rating
+  const history = ratingHistory(versions, p.id)
+
+  async function save(e: FormEvent) {
+    e.preventDefault()
+    if (pick === null) return
+    try {
+      await onSave(ratePerson(p, pick, why, new Date()))
+      setMsg(`Rating saved: ${pick}.`)
+      setPick(null)
+      setWhy('')
+      setError('')
+    } catch (x) {
+      setError(x instanceof Error ? x.message : 'It was not saved.')
+    }
+  }
+
+  return (
+    <section className="card" aria-labelledby="rate-title">
+      <h2 id="rate-title">Rating</h2>
+      <p className={`ratesay ${shown === null ? '' : `r-${ratingTone(shown)}`}`} aria-live="polite">
+        {shown === null ? 'Not rated yet. Pick a number.' : <><b>{shown}</b> · {RATING_WORDS[shown]}</>}
+        {changed && now && <span className="muted"> (was {now.value})</span>}
+        {!changed && now && !now.set && <span className="muted"> (from the colour, until you pick a number)</span>}
+      </p>
+      <div className="rate" role="group" aria-label={`Rating for ${p.name}, 0 best to 10 harmful`}>
+        {RATING_WORDS.map((w, n) => (
+          <button key={n} type="button" className={`r-${ratingTone(n)}`} aria-pressed={shown === n} aria-label={`${n}, ${w}`} onClick={() => { setPick(n); setMsg('') }}>{n}</button>
+        ))}
+      </div>
+      <p className="rateends muted small"><span>0 best</span><span>10 harmful</span></p>
+      {changed && (
+        <form className="stack" onSubmit={save} aria-label="Save the rating">
+          <label>Why? (optional)<input value={why} maxLength={MAX_RATING_WHY} spellCheck onChange={(e) => setWhy(e.target.value)} /></label>
+          <div className="dialog-actions">
+            <button type="button" className="ghost" onClick={() => { setPick(null); setWhy('') }}>Cancel</button>
+            <button className="primary">Save rating</button>
+          </div>
+        </form>
+      )}
+      {error && <p role="alert" className="error">{error}</p>}
+      <p className="muted small" role="status">{msg}</p>
+      {history.length > 0 && (
+        <details>
+          <summary>Rating history ({history.length})</summary>
+          <ul className="plain">{history.map((h) => <li key={h.version}>{niceDay(h.day)}: <b>{h.value}</b>{h.why && <> · {h.why}</>}</li>)}</ul>
+        </details>
+      )}
+    </section>
+  )
+}
+
+/** Who they are, how he knows them, and how often to be in touch (D25). */
+function AboutBox({ p, contacts, onSave }: { p: Person; contacts: Contact[]; onSave: Props['onSave'] }) {
+  const [edit, setEdit] = useState(false)
+  const met = lastMet(p, contacts)
+  const last = lastContact(p, contacts)
+  return (
+    <section className="card" aria-labelledby="about-title">
+      <div className="rowx"><h2 id="about-title">About</h2>{!edit && <button className="ghost" aria-label={`Edit ${p.name}`} onClick={() => setEdit(true)}>Edit</button>}</div>
+      {edit ? <AboutForm p={p} onSave={onSave} onDone={() => setEdit(false)} /> : (
+        <dl className="facts">
+          <div><dt>Who they are</dt><dd>{p.relation || 'Not written'}</dd></div>
+          <div><dt>How you know them</dt><dd>{p.known ?? 'Not written'}</dd></div>
+          <div><dt>Keep in touch</dt><dd>{p.keepInTouchDays ? `Every ${p.keepInTouchDays} days` : 'No reminder'}</dd></div>
+          <div><dt>Last met</dt><dd>{met ? niceDay(met) : 'Not logged'}</dd></div>
+          <div><dt>Last contact</dt><dd>{last ? niceDay(last) : 'Not logged'}</dd></div>
+        </dl>
+      )}
+    </section>
+  )
+}
+
+function AboutForm({ p, onSave, onDone }: { p: Person; onSave: Props['onSave']; onDone: () => void }) {
+  const [name, setName] = useState(p.name)
+  const [relation, setRelation] = useState(p.relation)
+  const [known, setKnown] = useState(p.known ?? '')
+  const [gap, setGap] = useState(p.keepInTouchDays ? String(p.keepInTouchDays) : '')
+  const [error, setError] = useState('')
+  async function submit(e: FormEvent) {
+    e.preventDefault()
+    try {
+      await onSave(updatePerson(p, { name, relation, known, keepInTouchDays: gap.trim() ? Number(gap) : undefined }, new Date()))
+      onDone()
+    } catch (x) {
+      setError(x instanceof Error ? x.message : 'It was not saved.')
+    }
+  }
+  return (
+    <form className="stack" onSubmit={submit} noValidate aria-label={`About ${p.name}`}>
+      <label>Name<input value={name} maxLength={100} onChange={(e) => setName(e.target.value)} /></label>
+      <label>Who they are<input value={relation} maxLength={60} onChange={(e) => setRelation(e.target.value)} /></label>
+      <label>How you know them<input value={known} maxLength={MAX_KNOWN} spellCheck onChange={(e) => setKnown(e.target.value)} /></label>
+      <label>Keep in touch every (days)<input inputMode="numeric" value={gap} placeholder="No reminder" onChange={(e) => setGap(e.target.value)} /></label>
+      {error && <p role="alert" className="error">{error}</p>}
+      <div className="dialog-actions">
+        <button type="button" className="ghost" onClick={onDone}>Cancel</button>
+        <button className="primary">Save</button>
+      </div>
+    </form>
   )
 }
 
@@ -109,7 +227,7 @@ function LimitLine({ p, monthGave }: { p: Person; monthGave: number }) {
   )
 }
 
-function PersonPage({ p, contacts, decisions, money, now, onSave, onBack }: { p: Person; contacts: Contact[]; decisions: Decision[]; money: Entry[]; now: Date; onSave: Props['onSave']; onBack: () => void }) {
+function PersonPage({ p, versions, contacts, decisions, money, now, onSave, onBack }: { p: Person; versions: Person[]; contacts: Contact[]; decisions: Decision[]; money: Entry[]; now: Date; onSave: Props['onSave']; onBack: () => void }) {
   const month = localDay(now).slice(0, 7)
   const m = personMoney(money, p.id, month)
   const history = personHistory(money, p.id)
@@ -144,6 +262,8 @@ function PersonPage({ p, contacts, decisions, money, now, onSave, onBack }: { p:
       </article>
 
       <div className="pcols">
+        <AboutBox p={p} contacts={contacts} onSave={onSave} />
+        <RatingBox p={p} versions={versions} onSave={onSave} />
         <section className="card" aria-labelledby="col-title">
           <h2 id="col-title">Colour</h2>
           <div className="colgrid">

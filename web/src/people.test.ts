@@ -1,10 +1,48 @@
 import { describe, expect, test } from 'vitest'
 import { decodeAny, newDecision } from './decisions'
-import { conflicts, daysSinceContact, dueForContact, lastContact, newContact, newPerson, updatePerson } from './people'
+import { conflicts, daysSinceContact, dueForContact, lastContact, lastMet, newContact, newPerson, ratePerson, RATING_WORDS, ratingHistory, ratingOf, updatePerson } from './people'
 
 const T = new Date('2026-12-15T10:00:00')
 const ravi = newPerson({ name: 'Ravi', relation: 'Cousin', keepInTouchDays: 14, notes: '' }, new Date('2026-11-01T10:00:00'), 'ravi')
 const met = (day: string, how: Parameters<typeof newContact>[0]['how'] = 'call') => newContact({ personId: 'ravi', day, how, note: '' }, T, `c-${day}`)
+
+describe('the full record and the rating (owner 2026-12-17, D25 and D26)', () => {
+  const read = (p: object, v: number) => decodeAny(new TextEncoder().encode(JSON.stringify(p)), 'ravi', v)
+
+  test('the colour gives a starting number until one is set', () => {
+    expect(RATING_WORDS).toHaveLength(11)
+    expect(ratingOf(ravi)).toBeNull()
+    const start = (colour: 'blue' | 'green' | 'orange' | 'red') => ratingOf(updatePerson(ravi, { colour }, T))
+    expect([start('blue'), start('green'), start('orange'), start('red')].map((r) => r?.value)).toEqual([0, 3, 5, 10])
+    const rated = ratePerson(updatePerson(ravi, { colour: 'red' }, T), 0, '', T)
+    expect(ratingOf(rated)).toEqual({ value: 0, set: true })
+  })
+
+  test('history: only real changes, newest first, each with its own reason', () => {
+    const a = ratePerson(ravi, 3, 'first', T)
+    const b = updatePerson(a, { notes: 'x' }, T)
+    const c = ratePerson(b, 7, '', T)
+    expect('ratingWhy' in c).toBe(false)
+    expect(ratingHistory([c, ravi, b, a], 'ravi').map((h) => [h.value, h.why])).toEqual([[7, undefined], [3, 'first']])
+    expect(() => ratePerson(ravi, 11, '', T)).toThrow(/0 to 10/)
+    expect(() => ratePerson(ravi, 2.5, '', T)).toThrow(/0 to 10/)
+  })
+
+  test('name, relation and how they know each other are edited and stored', () => {
+    const a = updatePerson(ravi, { name: ' Ravi K ', relation: 'Friend', known: ' School ' }, T)
+    expect(a).toMatchObject({ name: 'Ravi K', relation: 'Friend', known: 'School', version: 2 })
+    expect(read(a, 2)).toEqual(a)
+    expect('known' in updatePerson(a, { known: '' }, T)).toBe(false)
+    expect(() => updatePerson(a, { name: ' ' }, T)).toThrow(/Give a name/)
+    expect(read({ ...a, rating: 11 }, 2)).toBeNull()
+    expect(read({ ...a, ratingWhy: 'no rating' }, 2)).toBeNull()
+  })
+
+  test('last met is not last contact', () => {
+    const all = [met('2026-12-01', 'met'), met('2026-12-10')]
+    expect([lastMet(ravi, all), lastContact(ravi, all)]).toEqual(['2026-12-01', '2026-12-10'])
+  })
+})
 
 describe('keeping in touch', () => {
   test('last contact is the latest day logged', () => {

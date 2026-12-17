@@ -130,6 +130,8 @@ export function searchDocs(records: BoardRecord[], now: Date): BoardDoc[] {
   for (const p of people) {
     put(p, 'people', 'Person', p.name, dayOf(p.created), [
       ...say('Who they are', p.relation),
+      ...say('How you know them', p.known),
+      ...show('Rating', p.rating === undefined ? undefined : `${p.rating} of 10`),
       ...say('Colour', p.colour && PERSON_COLOURS[p.colour].label),
       ...say('Notes', p.notes),
       ...show('Keep in touch', p.keepInTouchDays ? `Every ${p.keepInTouchDays} days` : undefined),

@@ -382,6 +382,8 @@ class AppState extends ChangeNotifier {
 
   Iterable<T> _of<T extends Rec>() => others.whereType<T>();
   List<Person> get people => latestOf(_of<Person>()).where((p) => p.status == 'active').toList()..sort((a, b) => a.name.toLowerCase().compareTo(b.name.toLowerCase()));
+  /// Every kept version of one person, for the rating's history.
+  List<Person> personVersions(String id) => _of<Person>().where((p) => p.id == id).toList();
   List<Contact> get contacts => _of<Contact>().toList();
   List<Decision> get decisions => latestOf(_of<Decision>());
   List<Point> get points => _of<Point>().toList();

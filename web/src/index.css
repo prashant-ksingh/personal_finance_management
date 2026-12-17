@@ -3207,3 +3207,14 @@ label.check.stx > span { color: var(--text); font-size: 0.9rem; }
 .waiting li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0.5rem 1rem; padding: 0.5rem 0; border-top: 1px solid var(--line); }
 .waiting li:first-child { border-top: 0; }
 .waiting span { min-width: 0; overflow-wrap: anywhere; }
+
+/* Rating 0 (best) to 10 (harmful): numbered buttons, with the meaning in words (2026-12-17) */
+.r-good { --rc: var(--good); --rcs: var(--good-soft); }
+.r-mid { --rc: var(--gold); --rcs: var(--gold-soft); }
+.r-bad { --rc: var(--danger); --rcs: var(--danger-soft); }
+.ratesay { margin: 0.5rem 0; padding: 0.625rem 0.75rem; border-radius: 12px; border-left: 5px solid var(--rc, var(--line)); background: var(--rcs, var(--soft)); color: var(--text); }
+.rate { display: grid; grid-template-columns: repeat(6, minmax(44px, 1fr)); gap: 6px; }
+.rate button { min-height: 48px; padding: 0; border: 2px solid var(--rc); border-radius: 12px; background: var(--rcs); color: var(--text); font-weight: 700; cursor: pointer; }
+.rate button[aria-pressed='true'] { background: var(--rc); color: var(--surface); }
+.rateends { display: flex; justify-content: space-between; margin: 0.25rem 0 0.5rem; }
+.ratetag { padding: 0.125rem 0.625rem; border: 1px solid var(--rc); border-radius: 999px; background: var(--rcs); color: var(--text); font-size: 0.875rem; font-weight: 700; white-space: nowrap; }

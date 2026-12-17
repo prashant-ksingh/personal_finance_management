@@ -554,6 +554,32 @@ void main() {
     expect(tester.widgetList<ChoiceChip>(find.descendant(of: find.byType(BottomSheet), matching: find.widgetWithText(ChoiceChip, 'Professional'))).every((c) => c.selected), isTrue);
   });
 
+  testWidgets('people: the record is edited; a rating says what it sets, and is saved only by Save', (tester) async {
+    await phoneSize(tester);
+    final s = await board(tester);
+    Person sunil() => s.people.singleWhere((x) => x.id == 'p-sunil');
+    await tapIt(tester, find.text('People').last);
+    await tester.scrollUntilVisible(find.text('Sunil'), 250, scrollable: find.byType(Scrollable).first);
+    await tapIt(tester, find.text('Sunil'));
+    await tapIt(tester, find.text('Edit').first);
+    await tester.enterText(find.widgetWithText(TextField, 'How you know them'), 'Old flatmate');
+    await check(tester, '31-person-about');
+    await tapIt(tester, find.widgetWithText(FilledButton, 'Save'));
+    expect(sunil().known, 'Old flatmate');
+    final was = sunil().rating;
+    await tester.scrollUntilVisible(find.byKey(const ValueKey('rate-9')), 250, scrollable: find.byType(Scrollable).first);
+    await tapIt(tester, find.byKey(const ValueKey('rate-9')));
+    expect(find.textContaining('9 · Bad for me: see only when I must'), findsOneWidget);
+    expect(tester.getSize(find.byKey(const ValueKey('rate-9'))).shortestSide, greaterThanOrEqualTo(44));
+    expect(sunil().rating, was, reason: 'nothing is saved before Save');
+    await check(tester, '32-person-rating');
+    await tester.enterText(find.widgetWithText(TextField, 'Why? (optional)'), 'Never returned it');
+    await settle(tester);
+    await tapIt(tester, find.widgetWithText(FilledButton, 'Save rating'));
+    expect((sunil().rating, sunil().ratingWhy, sunil().known), (9, 'Never returned it', 'Old flatmate'));
+    expect(find.textContaining('Never returned it'), findsOneWidget);
+  });
+
   testWidgets('decisions: tabs, mark for review, put in place from a day', (tester) async {
     await phoneSize(tester);
     final s = await board(tester);

@@ -9,6 +9,24 @@ final now = DateTime.utc(2026, 12, 16, 4);
 List<int> bytes(Map<String, Object?> m) => utf8.encode(jsonEncode(m));
 
 void main() {
+  test('people: the full record, the rating and its history (D25, D26)', () {
+    final t = DateTime(2026, 12, 17, 9);
+    final a = Person.fresh(name: 'Ravi', relation: 'friend', now: t, id: 'p');
+    expect(a.ratingShown, isNull);
+    final b = a.update(t, colour: 'orange');
+    expect((b.ratingShown, b.rating), (5, null));
+    final c = b.rated(7, ' late twice ', t);
+    final d = c.about(t, name: ' Ravi K ', relation: 'cousin', known: ' School ', keepInTouchDays: null);
+    expect((d.name, d.known, d.rating, d.ratingWhy, d.colour, d.version), ('Ravi K', 'School', 7, 'late twice', 'orange', 4));
+    final e = d.rated(2, '', t);
+    expect([for (final h in ratingHistory([e, a, c, b, d], 'p')) (h.value, h.why)], [(2, null), (7, 'late twice')]);
+    expect(ratingWords.length, 11);
+    expect(() => a.rated(11, '', t), throwsArgumentError);
+    expect(() => a.about(t, name: ' ', relation: '', known: '', keepInTouchDays: null), throwsArgumentError);
+    expect(Person.valid({...e.m, 'rating': 11}), isFalse);
+    expect(Person.valid({...a.m, 'ratingWhy': 'x'}), isFalse);
+  });
+
   test('decisions: the section, put in place, marked for review, and what is refused (D24)', () {
     final t = DateTime(2026, 12, 15, 20);
     final later = t.add(const Duration(hours: 25));

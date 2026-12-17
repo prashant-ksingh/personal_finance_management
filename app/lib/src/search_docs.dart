@@ -117,6 +117,8 @@ List<BoardDoc> searchDocs(Iterable<Entry> entries, Iterable<Limit> limits, Itera
   for (final p in people) {
     put(p.id, p.created, 'people', 'Person', p.name, _dayOf(p.created), [
       ..._say('Who they are', p.relation),
+      ..._say('How you know them', p.known),
+      ..._show('Rating', p.rating == null ? null : '${p.rating} of 10'),
       ..._say('Colour', personColours[p.colour]?.label),
       ..._say('Notes', p.notes),
       ..._show('Keep in touch', p.keepInTouchDays == null ? null : 'Every ${p.keepInTouchDays} days'),

@@ -20,6 +20,49 @@ export interface Person {
   colour?: PersonColour
   /** The most he spends on this person in a month, in paise. 0 = nothing. */
   monthlyLimit?: number
+  /** How they know each other (owner 2026-12-17, D25). */
+  known?: string
+  /** 0 best … 10 harmful (D26), and why it was last changed. */
+  rating?: number
+  ratingWhy?: string
+}
+
+export const MAX_KNOWN = 200
+export const MAX_RATING_WHY = 200
+/** What each number means, 0 to 10. */
+export const RATING_WORDS = [
+  'Best: always good for me',
+  'Very good: I can count on them',
+  'Good: kind and fair',
+  'Good: small things only',
+  'Fine: keep an eye on it',
+  'Careful: helpful sometimes, watch money',
+  'Careful: more take than give',
+  'Risky: say no to money',
+  'Risky: keep it short',
+  'Bad for me: see only when I must',
+  'Harmful: keep away',
+] as const
+/** Until a rating is set, the colour gives the starting number. */
+const FROM_COLOUR: Record<PersonColour, number> = { blue: 0, green: 3, orange: 5, red: 10 }
+export const ratingTone = (n: number) => (n <= 3 ? 'good' : n <= 6 ? 'mid' : 'bad')
+const okRating = (n: unknown): n is number => Number.isInteger(n) && (n as number) >= 0 && (n as number) <= 10
+
+/** The rating to show; `set` is false while it only comes from the colour. */
+export function ratingOf(p: Person): { value: number; set: boolean } | null {
+  if (p.rating !== undefined) return { value: p.rating, set: true }
+  return p.colour ? { value: FROM_COLOUR[p.colour], set: false } : null
+}
+
+/** Every change of the rating, newest first, read from the person's kept versions. */
+export function ratingHistory(versions: Person[], id: string): { version: number; day: string; value: number; why?: string }[] {
+  const out: { version: number; day: string; value: number; why?: string }[] = []
+  let was: number | undefined
+  for (const p of versions.filter((x) => x.id === id).sort((a, b) => a.version - b.version)) {
+    if (p.rating !== undefined && p.rating !== was) out.push({ version: p.version, day: localDay(new Date(p.created)), value: p.rating, why: p.ratingWhy })
+    was = p.rating
+  }
+  return out.reverse()
 }
 
 export const PERSON_COLOURS = {
@@ -72,7 +115,7 @@ export function newPerson(f: { name: string; relation: string; notes: string; ke
   return p
 }
 
-export function updatePerson(p: Person, patch: Partial<Pick<Person, 'notes' | 'relation' | 'keepInTouchDays' | 'status' | 'colour' | 'monthlyLimit'>>, now: Date): Person {
+export function updatePerson(p: Person, patch: Partial<Pick<Person, 'name' | 'known' | 'notes' | 'relation' | 'keepInTouchDays' | 'status' | 'colour' | 'monthlyLimit'>>, now: Date): Person {
   const next: Person = { ...p, ...patch, version: p.version + 1, created: now.toISOString() }
   if ('colour' in patch) {
     if (patch.colour === undefined) delete next.colour
@@ -87,7 +130,26 @@ export function updatePerson(p: Person, patch: Partial<Pick<Person, 'notes' | 'r
     if (gap === undefined) delete next.keepInTouchDays
     else next.keepInTouchDays = gap
   }
+  if ('name' in patch) {
+    next.name = next.name.trim()
+    if (!next.name || next.name.length > 100) throw new Error('Give a name.')
+  }
+  if ('relation' in patch) next.relation = next.relation.trim().slice(0, 60)
+  if ('known' in patch) {
+    const known = patch.known?.trim().slice(0, MAX_KNOWN)
+    if (known) next.known = known
+    else delete next.known
+  }
   next.notes = next.notes.slice(0, MAX_TEXT)
+  return next
+}
+
+export function ratePerson(p: Person, rating: number, why: string, now: Date): Person {
+  if (!okRating(rating)) throw new Error('Pick a number from 0 to 10.')
+  const next: Person = { ...p, rating, version: p.version + 1, created: now.toISOString() }
+  const w = why.trim().slice(0, MAX_RATING_WHY)
+  if (w) next.ratingWhy = w
+  else delete next.ratingWhy
   return next
 }
 
@@ -111,6 +173,11 @@ export function lastContact(p: Person, contacts: Contact[]): string | null {
   let last: string | null = null
   for (const c of contacts) if (c.personId === p.id && (!last || c.day > last)) last = c.day
   return last
+}
+
+/** The last day they met in person. */
+export function lastMet(p: Person, contacts: Contact[]): string | null {
+  return lastContact(p, contacts.filter((c) => c.how === 'met'))
 }
 
 export function daysSinceContact(p: Person, contacts: Contact[], now: Date): number | null {
@@ -138,7 +205,10 @@ export function decodePerson(v: Record<string, unknown>): Person | null {
     (v.keepInTouchDays === undefined || (Number.isInteger(v.keepInTouchDays) && (v.keepInTouchDays as number) >= 1 && (v.keepInTouchDays as number) <= 365)) &&
     (v.status === 'active' || v.status === 'archived') &&
     (v.colour === undefined || isColour(v.colour)) &&
-    (v.monthlyLimit === undefined || okLimit(v.monthlyLimit))
+    (v.monthlyLimit === undefined || okLimit(v.monthlyLimit)) &&
+    (v.known === undefined || (typeof v.known === 'string' && v.known.length <= MAX_KNOWN)) &&
+    (v.rating === undefined || okRating(v.rating)) &&
+    (v.ratingWhy === undefined || (v.rating !== undefined && typeof v.ratingWhy === 'string' && v.ratingWhy.length <= MAX_RATING_WHY))
   return ok ? (v as unknown as Person) : null
 }
 

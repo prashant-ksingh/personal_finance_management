@@ -7,7 +7,7 @@ import { newLimit } from './finance'
 import { newHealthLog, newHealthTarget, removeLog } from './health'
 import { changeInbox, newInbox } from './inbox'
 import { changeGrocery, changeHabit, changeMeal, changePortion, newGrocery, newHabit, newMeal, newPlan, newPortion, newTick, BASIC_PLANNER, changePlanner } from './life'
-import { newContact, newPerson, updatePerson } from './people'
+import { newContact, newPerson, ratePerson, updatePerson } from './people'
 import { currentProfile, updateProfile } from './profile'
 import { newProject, setProgress } from './projects'
 import { editMoney, newEntry } from './records'
@@ -45,6 +45,7 @@ export async function oneOfEveryKind(now: Date, id: () => string = () => crypto.
     newLimit('food', 500000, now, id()),
     person,
     updatePerson(person, { colour: 'green' }, now),
+    ratePerson(updatePerson(person, { colour: 'green', known: 'From school' }, now), 2, 'Always on time', now),
     newContact({ personId: person.id, day: '2026-12-17', how: 'call', note: '' }, now, id()),
     decision,
     change(decision, { title: 'Lend at most 2,000' }, now),

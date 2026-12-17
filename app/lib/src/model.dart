@@ -97,6 +97,34 @@ const personColours = {
 };
 const howLabel = {'met': 'Met', 'call': 'Call', 'message': 'Message', 'helped': 'Helped them', 'other': 'Other'};
 
+/// What each rating means, 0 (best) to 10 (harmful); the website's words (D26).
+const ratingWords = [
+  'Best: always good for me',
+  'Very good: I can count on them',
+  'Good: kind and fair',
+  'Good: small things only',
+  'Fine: keep an eye on it',
+  'Careful: helpful sometimes, watch money',
+  'Careful: more take than give',
+  'Risky: say no to money',
+  'Risky: keep it short',
+  'Bad for me: see only when I must',
+  'Harmful: keep away',
+];
+const _ratingFromColour = {'blue': 0, 'green': 3, 'orange': 5, 'red': 10};
+
+/// Every change of the rating, newest first, read from the person's kept versions.
+List<({String day, int value, String? why})> ratingHistory(Iterable<Person> versions, String id) {
+  final out = <({String day, int value, String? why})>[];
+  int? was;
+  for (final p in versions.where((x) => x.id == id).toList()..sort((a, b) => a.version - b.version)) {
+    final r = p.rating;
+    if (r != null && r != was) out.add((day: localDay(DateTime.parse(p.created).toLocal()), value: r, why: p.ratingWhy));
+    was = r;
+  }
+  return out.reversed.toList();
+}
+
 class Person extends Rec {
   Person(super.m);
   String get name => m['name'] as String;
@@ -106,6 +134,12 @@ class Person extends Rec {
   int? get keepInTouchDays => m['keepInTouchDays'] as int?;
   String? get colour => m['colour'] as String?;
   int? get monthlyLimit => m['monthlyLimit'] as int?;
+  String? get known => m['known'] as String?;
+  int? get rating => m['rating'] as int?;
+  String? get ratingWhy => m['ratingWhy'] as String?;
+
+  /// The rating to show: the one set, or the colour's starting number.
+  int? get ratingShown => rating ?? _ratingFromColour[colour];
 
   static bool valid(Json v) =>
       v['name'] is String && (v['name'] as String).trim().isNotEmpty && (v['name'] as String).length <= 100 &&
@@ -114,7 +148,10 @@ class Person extends Rec {
       (v['keepInTouchDays'] == null || (v['keepInTouchDays'] is int && (v['keepInTouchDays'] as int) >= 1 && (v['keepInTouchDays'] as int) <= 365)) &&
       (v['status'] == 'active' || v['status'] == 'archived') &&
       (v['colour'] == null || personColours.containsKey(v['colour'])) &&
-      (v['monthlyLimit'] == null || _int(v['monthlyLimit']));
+      (v['monthlyLimit'] == null || _int(v['monthlyLimit'])) &&
+      (v['known'] == null || _str(v['known'], 200)) &&
+      (v['rating'] == null || (v['rating'] is int && (v['rating'] as int) >= 0 && (v['rating'] as int) <= 10)) &&
+      (v['ratingWhy'] == null || (v['rating'] != null && _str(v['ratingWhy'], 200)));
 
   static Person fresh({required String name, required String relation, required DateTime now, required String id, int? keepInTouchDays, String notes = ''}) {
     final n = name.trim();
@@ -126,6 +163,23 @@ class Person extends Rec {
       'relation': r.length > 60 ? r.substring(0, 60) : r, 'notes': notes.length > maxText ? notes.substring(0, maxText) : notes, 'status': 'active',
       'keepInTouchDays': ?keepInTouchDays,
     });
+  }
+
+  static String _upTo(String s, int n) => s.length > n ? s.substring(0, n) : s;
+
+  /// Who they are, how he knows them, and how often to be in touch (null = no reminder).
+  Person about(DateTime now, {required String name, required String relation, required String known, required int? keepInTouchDays}) {
+    final n = name.trim();
+    if (n.isEmpty || n.length > 100) throw ArgumentError('Give a name.');
+    if (keepInTouchDays != null && (keepInTouchDays < 1 || keepInTouchDays > 365)) throw ArgumentError('Keep in touch every 1 to 365 days.');
+    final k = _upTo(known.trim(), 200);
+    return Person(bump(now, {'name': n, 'relation': _upTo(relation.trim(), 60), 'known': k.isEmpty ? null : k, 'keepInTouchDays': keepInTouchDays}));
+  }
+
+  Person rated(int value, String why, DateTime now) {
+    if (value < 0 || value > 10) throw ArgumentError('Pick a number from 0 to 10.');
+    final w = _upTo(why.trim(), 200);
+    return Person(bump(now, {'rating': value, 'ratingWhy': w.isEmpty ? null : w}));
   }
 
   /// A new version. Pass [clearColour] / [clearLimit] to remove them.

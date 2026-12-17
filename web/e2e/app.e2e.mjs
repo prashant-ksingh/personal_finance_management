@@ -649,7 +649,31 @@ test('people: last contact, keep in touch, helping against a binding decision ne
   await p.getByRole('button', { name: /Careful 1/ }).click();
   await card.waitFor();
   await p.getByRole('button', { name: /^All 1/ }).click();
-  await card.getByRole('button', { name: '₹ History and limit ›' }).click();
+  await card.getByRole('button', { name: 'Open the full record ›' }).click();
+  // D25, D26: the record, and a rating that says in words what is being set.
+  const about = p.getByRole('region', { name: 'About' });
+  await about.getByRole('button', { name: 'Edit Ravi' }).click();
+  await about.getByLabel('How you know them').fill("Mother's side, since school");
+  await about.getByRole('button', { name: 'Save' }).click();
+  await about.getByText("Mother's side, since school").waitFor();
+  const rating = p.getByRole('region', { name: 'Rating' });
+  await rating.getByText(/5 · Careful: helpful sometimes, watch money/).waitFor();
+  await rating.getByRole('button', { name: /^7,/ }).click();
+  await rating.getByText(/7 · Risky: say no to money/).waitFor();
+  for (const [name, [width, height]] of Object.entries(VIEWPORTS)) {
+    await p.setViewportSize({ width, height });
+    assert.deepEqual(await check(`${name} rating`, p), []);
+    const small = await rating.locator('.rate button').evaluateAll((els) => els.filter((el) => el.getBoundingClientRect().width < 44 || el.getBoundingClientRect().height < 44).length);
+    assert.equal(small, 0, `${name}: a rating button is under 44 px`);
+  }
+  await p.setViewportSize({ width: 1440, height: 900 });
+  await rating.getByRole('button', { name: 'Cancel' }).click();
+  await rating.getByText(/5 · Careful/).waitFor();
+  await rating.getByRole('button', { name: /^7,/ }).click();
+  await rating.getByLabel('Why? (optional)').fill('Paid back late twice');
+  await rating.getByRole('button', { name: 'Save rating' }).click();
+  await rating.getByText('Rating history (1)').click();
+  await rating.getByText(/Paid back late twice/).waitFor();
   // His page: a monthly limit, money given and got, every transaction.
   await p.getByLabel('Most you spend on Ravi in a month').fill('2000');
   await p.getByRole('button', { name: 'Save', exact: true }).click();
@@ -700,7 +724,7 @@ test('people: last contact, keep in touch, helping against a binding decision ne
   await unlock(p);
   await p.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'People' }).click();
   await p.getByText('1 due for a call: Ravi').waitFor();
-  await card.getByRole('button', { name: '₹ History and limit ›' }).click();
+  await card.getByRole('button', { name: 'Open the full record ›' }).click();
   await ravi.getByText('Do not lend Ravi money again').waitFor();
 
   await ravi.getByLabel('What happened').selectOption('helped');
@@ -1892,7 +1916,7 @@ test('every kind of record syncs; a second browser reads it; trouble is said in 
   const ravi = p.getByRole('article', { name: 'Ravi' });
   await ravi.getByRole('button', { name: '📞 Called' }).click();
   await ravi.getByText(/contacted today/).waitFor();
-  await ravi.getByRole('button', { name: '₹ History and limit ›' }).click();
+  await ravi.getByRole('button', { name: 'Open the full record ›' }).click();
   await p.getByRole('button', { name: '＋ I got' }).click();
   await p.getByLabel('Amount (₹)').fill('400');
   await p.getByLabel('What for').fill('Paid back');
@@ -1974,7 +1998,7 @@ test('every kind of record syncs; a second browser reads it; trouble is said in 
   await p2.getByRole('cell', { name: '₹500', exact: true }).waitFor();
   await section(p2, 'People');
   await p2.getByRole('article', { name: 'Ravi' }).getByText(/contacted today/).waitFor();
-  await p2.getByRole('article', { name: 'Ravi' }).getByRole('button', { name: '₹ History and limit ›' }).click();
+  await p2.getByRole('article', { name: 'Ravi' }).getByRole('button', { name: 'Open the full record ›' }).click();
   await p2.getByText('Paid back').first().waitFor();
   await section(p2, 'Decisions');
   await p2.getByRole('article', { name: 'No lending this month' }).getByText('Asked again today').waitFor();

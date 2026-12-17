@@ -92,7 +92,13 @@ class _PersonCard extends StatelessWidget {
                   ),
                 ]),
               ),
-              if (person.colour != null) Tag(personColours[person.colour]!.label, color: c.fg, bg: c.bg),
+              const SizedBox(width: 8),
+              Column(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                if (person.colour != null) Tag(personColours[person.colour]!.label, color: c.fg, bg: c.bg),
+                if (person.colour != null && person.ratingShown != null) const SizedBox(height: 4),
+                if (person.ratingShown != null)
+                  Semantics(label: 'Rating ${person.ratingShown} of 10', excludeSemantics: true, child: Tag('${person.ratingShown}/10', color: ratingColours(p, person.ratingShown!).fg, bg: ratingColours(p, person.ratingShown!).bg)),
+              ]),
             ]),
           ),
           const SizedBox(height: 8),
@@ -292,6 +298,8 @@ class _PersonPageState extends State<PersonPage> {
             stat('Got in all', rupees(m.got)),
           ]),
         ]),
+        _About(state: s, person: person),
+        _Rating(state: s, person: person),
         Panel(children: [
           const PanelHead('Colour', sub: 'How this person is for you'),
           Wrap(spacing: 8, runSpacing: 8, children: [
@@ -373,6 +381,215 @@ class _PersonPageState extends State<PersonPage> {
         _Notes(state: s, person: person),
       ],
     );
+  }
+}
+
+/// Green 0 to 3, gold 4 to 6, red 7 to 10.
+({Color fg, Color bg}) ratingColours(Pal p, int n) => n <= 3 ? (fg: p.green, bg: p.greenSoft) : (n <= 6 ? (fg: p.gold, bg: p.goldSoft) : (fg: p.red, bg: p.redSoft));
+
+/// Who they are, how you know them, and when you last met (D25).
+class _About extends StatelessWidget {
+  const _About({required this.state, required this.person});
+  final AppState state;
+  final Person person;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Pal.of(context);
+    final today = localDay(state.clock());
+    String? last(bool Function(Contact) f) => state.contacts.where((x) => x.personId == person.id && f(x)).map((x) => x.day).fold<String?>(null, (a, b) => a == null || b.compareTo(a) > 0 ? b : a);
+    String day(String? d) => d == null ? 'Not logged' : dayWords(d, today);
+    return Panel(children: [
+      PanelHead('About', trailing: QuickButton('Edit', onPressed: () => openSheet(context, _AboutSheet(state: state, person: person)))),
+      for (final (k, v) in [
+        ('Who they are', person.relation.isEmpty ? 'Not written' : person.relation),
+        ('How you know them', person.known ?? 'Not written'),
+        ('Keep in touch', person.keepInTouchDays == null ? 'No reminder' : 'Every ${person.keepInTouchDays} days'),
+        ('Last met', day(last((x) => x.how == 'met'))),
+        ('Last contact', day(last((_) => true))),
+      ])
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 6),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            SizedBox(width: 128, child: Text(k, style: TextStyle(fontSize: 15, color: p.muted))),
+            Expanded(child: Text(v, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: p.text))),
+          ]),
+        ),
+    ]);
+  }
+}
+
+class _AboutSheet extends StatefulWidget {
+  const _AboutSheet({required this.state, required this.person});
+  final AppState state;
+  final Person person;
+  @override
+  State<_AboutSheet> createState() => _AboutSheetState();
+}
+
+class _AboutSheetState extends State<_AboutSheet> {
+  late final name = TextEditingController(text: widget.person.name);
+  late final relation = TextEditingController(text: widget.person.relation);
+  late final known = TextEditingController(text: widget.person.known ?? '');
+  late int? every = widget.person.keepInTouchDays;
+  String error = '';
+
+  @override
+  void dispose() {
+    name.dispose();
+    relation.dispose();
+    known.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    try {
+      await widget.state.save(widget.person.about(widget.state.clock(), name: name.text, relation: relation.text, known: known.text, keepInTouchDays: every));
+      doneFeel();
+      if (mounted) Navigator.of(context).pop();
+    } catch (e) {
+      if (mounted) setState(() => error = whyNot(e));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final mine = widget.person.keepInTouchDays;
+    return SheetBody('About ${widget.person.name}', [
+      Field(name, 'Name'),
+      const SizedBox(height: 10),
+      Field(relation, 'Who they are (friend, uncle, client…)'),
+      const SizedBox(height: 10),
+      Field(known, 'How you know them', lines: 2),
+      sheetLabel(context, 'Keep in touch'),
+      chipRow<int?>([
+        (7, 'Every week'), (14, 'Every 2 weeks'), (30, 'Every month'),
+        if (mine != null && !const [7, 14, 30].contains(mine)) (mine, 'Every $mine days'),
+        (null, 'No reminder'),
+      ], every, (v) => setState(() => every = v)),
+      ErrorText(error),
+      const SizedBox(height: 14),
+      FilledButton(onPressed: _save, child: const Text('Save')),
+    ]);
+  }
+}
+
+/// 0 to 10 as buttons; the words say what is being set, and nothing changes until Save (D26).
+class _Rating extends StatefulWidget {
+  const _Rating({required this.state, required this.person});
+  final AppState state;
+  final Person person;
+  @override
+  State<_Rating> createState() => _RatingState();
+}
+
+class _RatingState extends State<_Rating> {
+  int? pick;
+  final why = TextEditingController();
+
+  @override
+  void dispose() {
+    why.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    final n = pick!;
+    final ok = await keepIt(context, () => widget.state.save(widget.person.rated(n, why.text, widget.state.clock())), 'Rating saved: $n');
+    if (!ok || !mounted) return;
+    setState(() {
+      pick = null;
+      why.clear();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final p = Pal.of(context);
+    final person = widget.person;
+    final shown = pick ?? person.ratingShown;
+    final changed = pick != null && pick != person.rating;
+    final history = ratingHistory(widget.state.personVersions(person.id), person.id);
+    final today = localDay(widget.state.clock());
+    final say = shown == null ? null : ratingColours(p, shown);
+    return Panel(children: [
+      const PanelHead('Rating', sub: '0 is best, 10 is harmful'),
+      Semantics(
+        liveRegion: true,
+        child: Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(color: say?.bg ?? p.soft, borderRadius: BorderRadius.circular(12)),
+          child: Text(
+            shown == null
+                ? 'Not rated yet. Pick a number.'
+                : '$shown · ${ratingWords[shown]}${changed && person.ratingShown != null ? ' (was ${person.ratingShown})' : ''}${!changed && person.rating == null ? ' (from the colour, until you pick a number)' : ''}',
+            style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600, color: p.text),
+          ),
+        ),
+      ),
+      const SizedBox(height: 10),
+      LayoutBuilder(builder: (context, box) {
+        const gap = 6.0;
+        final per = box.maxWidth >= 48 * 6 + gap * 5 ? 6 : 4; // never under 48 wide
+        final w = (box.maxWidth - gap * (per - 1)) / per;
+        return Wrap(spacing: gap, runSpacing: gap, children: [
+          for (var n = 0; n <= 10; n++)
+            Semantics(
+              button: true,
+              selected: shown == n,
+              label: '$n, ${ratingWords[n]}',
+              excludeSemantics: true,
+              onTap: () => setState(() => pick = n),
+              child: InkWell(
+                key: ValueKey('rate-$n'),
+                borderRadius: BorderRadius.circular(12),
+                onTap: () {
+                  tapFeel();
+                  setState(() => pick = n);
+                },
+                child: Container(
+                  width: w,
+                  height: 48,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: shown == n ? ratingColours(p, n).fg : ratingColours(p, n).bg,
+                    border: Border.all(color: ratingColours(p, n).fg, width: 2),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Text('$n', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: shown == n ? p.surface : p.text)),
+                ),
+              ),
+            ),
+        ]);
+      }),
+      if (changed) ...[
+        const SizedBox(height: 12),
+        Field(why, 'Why? (optional)', maxLength: 200),
+        const SizedBox(height: 8),
+        Row(children: [
+          Expanded(
+            child: OutlinedButton(
+              onPressed: () => setState(() {
+                pick = null;
+                why.clear();
+              }),
+              child: const Text('Cancel'),
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(child: FilledButton(onPressed: _save, child: const Text('Save rating'))),
+        ]),
+      ],
+      if (history.isNotEmpty) ...[
+        const SizedBox(height: 12),
+        Text('History', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: p.muted)),
+        for (final h in history.take(20))
+          Padding(
+            padding: const EdgeInsets.only(top: 6),
+            child: Text([dayWords(h.day, today), '${h.value}', ?h.why].join(' · '), style: TextStyle(fontSize: 15, color: p.text)),
+          ),
+      ],
+    ]);
   }
 }
 

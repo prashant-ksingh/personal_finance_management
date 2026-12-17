@@ -108,8 +108,8 @@ export function buildTables(records: BoardRecord[], o: ExportOptions, now: Date)
       ]))
 
   if (want('people')) {
-    add('people', 'People', ['Name', 'Who they are', 'Keep in touch (days)', 'Notes'],
-      people.filter((p) => p.status === 'active').map((p) => [nameOf(p.id), p.relation, p.keepInTouchDays ? String(p.keepInTouchDays) : '', p.notes]))
+    add('people', 'People', ['Name', 'Who they are', 'Keep in touch (days)', 'Notes', 'How you know them', 'Rating (0 best, 10 harmful)'],
+      people.filter((p) => p.status === 'active').map((p) => [nameOf(p.id), p.relation, p.keepInTouchDays ? String(p.keepInTouchDays) : '', p.notes, p.known ?? '', p.rating === undefined ? '' : String(p.rating)]))
     add('contacts', 'Contacts', ['Day', 'Person', 'What happened', 'Note', 'Against a decision — reason'],
       of<Contact>(records, 'contact').filter((c) => inRange(c.day)).sort(byDay).map((c) => [c.day, nameOf(c.personId), HOW_LABEL[c.how], c.note, c.reason ?? '']))
   }
