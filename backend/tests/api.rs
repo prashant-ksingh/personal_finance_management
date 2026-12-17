@@ -221,6 +221,68 @@ async fn pushed_records_come_back_in_order_with_a_cursor() {
     assert_eq!(recs2[0]["version"], 2);
 }
 
+/// Found by the attack run of 2026-12-17: the cursor passed records of a push that was not finished
+/// yet, and the device never asked for them again.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn a_device_that_reads_while_others_save_misses_nothing() {
+    let Some(s) = fresh_state().await else { return };
+    let t = first_device(&s).await;
+    let mut sent = std::collections::HashSet::new();
+    let mut saving = tokio::task::JoinSet::new();
+    for device in 0..6u8 {
+        let batches: Vec<Vec<uuid::Uuid>> = (0..6)
+            .map(|i| {
+                let size = if (i + device) % 2 == 0 { 250 } else { 1 };
+                (0..size).map(|_| uuid::Uuid::new_v4()).collect()
+            })
+            .collect();
+        sent.extend(batches.iter().flatten().copied());
+        let (s, t) = (s.clone(), t.clone());
+        saving.spawn(async move {
+            for ids in batches {
+                let records: Vec<Value> = ids
+                    .iter()
+                    .map(|id| json!({"id": id, "version": 1, "envelope": env_b64(device)}))
+                    .collect();
+                let body = Some(json!({ "records": records }));
+                let ip = format!("10.0.1.{device}");
+                let (st, _) = call(&s, Method::POST, "/records", Some(&t), body, &ip).await;
+                assert_eq!(st, StatusCode::OK);
+            }
+        });
+    }
+    let (mut cursor, mut seen, mut reads) = (0, std::collections::HashSet::new(), 0);
+    loop {
+        // Asked before reading, so one whole round follows the last save.
+        let finished = saving.is_empty();
+        let path = format!("/records?after={cursor}&limit=1000");
+        let ip = format!("10.1.{}.{}", reads / 250, reads % 250);
+        reads += 1;
+        let (st, page) = call(&s, Method::GET, &path, Some(&t), None, &ip).await;
+        assert_eq!(st, StatusCode::OK);
+        for r in page["records"].as_array().unwrap() {
+            seen.insert(r["id"].as_str().unwrap().parse::<uuid::Uuid>().unwrap());
+        }
+        let next = page["next"].as_i64().unwrap();
+        if finished && next == cursor {
+            break;
+        }
+        cursor = next;
+        while let Some(done) = saving.try_join_next() {
+            done.unwrap();
+        }
+    }
+    assert_eq!(sent.difference(&seen).count(), 0, "records never arrived");
+}
+
+#[tokio::test]
+async fn a_name_with_a_zero_byte_is_refused_in_words() {
+    let Some(s) = fresh_state().await else { return };
+    let body = Some(json!({"name": "lap\u{0}top"}));
+    let (st, _) = call(&s, Method::POST, "/setup", None, body, "10.0.0.9").await;
+    assert_eq!(st, StatusCode::BAD_REQUEST);
+}
+
 #[tokio::test]
 async fn large_records_come_back_in_pages_capped_by_size() {
     use base64::Engine;

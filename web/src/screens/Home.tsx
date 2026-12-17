@@ -510,7 +510,7 @@ function Composer({ startArea, quickSpend, quickKind, onAdd, check }: { startAre
     if ((kind === 'spend' || kind === 'received') && comment.trim()) entry.notes = comment
     if (kind === 'spend') {
       const paise = parseRupees(amount)
-      if (paise === null) return setError('Enter the amount in rupees, like 250 or 99.50.')
+      if (!paise) return setError('Enter the amount in rupees, like 250 or 99.50.')
       if (!category) return setError('Choose what the money was for.')
       if (!necessary) return setError('Was it necessary? Choose yes or no.')
       entry.amount = paise
