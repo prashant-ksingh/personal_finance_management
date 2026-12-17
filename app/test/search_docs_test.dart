@@ -39,6 +39,8 @@ void main() {
       'money: Got money: Got back',
       'money: Limit: Food limit',
       'money: Spend: Chai',
+      'pending: I owe: Gift share',
+      'pending: Promised to me: Signed copy',
       'people: Contact: Met with Anita',
       'people: Person: Anita',
       'projects: Project: Balcony garden',
