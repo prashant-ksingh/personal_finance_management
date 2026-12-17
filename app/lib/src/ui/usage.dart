@@ -7,6 +7,7 @@ import '../app_state.dart';
 import '../board.dart';
 import '../phone_health.dart';
 import '../usage.dart';
+import 'chart.dart';
 import 'common.dart';
 import 'home.dart';
 import 'search.dart';
@@ -138,33 +139,46 @@ class ScreenTimePage extends StatelessWidget {
         if (week.average != null) ...[
           Panel(children: [
             PanelHead('${spent(week.average!)} a day', sub: ['Last 7 days', if (week.change != null) changeWords(week.change)].join(' · ')),
-            Semantics(
-              label: [for (final d in week.days) '${_weekdays[_at(d.day).weekday - 1]} ${d.minutes == null ? 'not counted' : spent(d.minutes!)}'].join(', '),
-              excludeSemantics: true,
-              child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-                for (final d in week.days)
-                  Expanded(
-                    child: Column(children: [
-                      Text(d.minutes == null ? '–' : '${(d.minutes! / 6).round() / 10} h', maxLines: 1, style: TextStyle(fontSize: 14, color: p.text)),
-                      const SizedBox(height: 4),
-                      Container(
-                        height: 80 * (d.minutes ?? 0) / most + 2,
-                        margin: const EdgeInsets.symmetric(horizontal: 6),
-                        decoration: BoxDecoration(color: p.blue, borderRadius: const BorderRadius.vertical(top: Radius.circular(4))),
+            InkWell(
+              borderRadius: BorderRadius.circular(12),
+              onTap: () => _byDay(context, days, week),
+              child: Semantics(
+                button: true,
+                label: 'See each day',
+                child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+                  for (final d in week.days)
+                    Expanded(
+                      child: Semantics(
+                        label: '${_weekdays[_at(d.day).weekday - 1]} ${d.minutes == null ? 'not counted' : spent(d.minutes!)}',
+                        excludeSemantics: true,
+                        child: Column(children: [
+                          Text(d.minutes == null ? '–' : '${(d.minutes! / 6).round() / 10} h', maxLines: 1, style: TextStyle(fontSize: 14, color: p.text)),
+                          const SizedBox(height: 4),
+                          Container(
+                            height: 80 * (d.minutes ?? 0) / most + 2,
+                            margin: const EdgeInsets.symmetric(horizontal: 6),
+                            decoration: BoxDecoration(color: p.blue, borderRadius: const BorderRadius.vertical(top: Radius.circular(4))),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(_weekdays[_at(d.day).weekday - 1], style: TextStyle(fontSize: 14, color: p.muted)),
+                        ]),
                       ),
-                      const SizedBox(height: 4),
-                      Text(_weekdays[_at(d.day).weekday - 1], style: TextStyle(fontSize: 14, color: p.muted)),
-                    ]),
-                  ),
-              ]),
+                    ),
+                ]),
+              ),
             ),
+            const SizedBox(height: 8),
+            Align(alignment: Alignment.centerLeft, child: QuickButton('What was open each day?', onPressed: () => _byDay(context, days, week))),
           ]),
           if (apps.isNotEmpty)
             Panel(children: [
               const PanelHead('Most used, 7 days'),
               for (final a in apps)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 6),
+                InkWell(
+                  borderRadius: BorderRadius.circular(12),
+                  onTap: () => _byDay(context, days, week, app: a),
+                  child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 10),
                   child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                     Row(children: [
                       Expanded(child: Text(a.name, style: TextStyle(fontSize: 16, color: p.text))),
@@ -174,6 +188,7 @@ class ScreenTimePage extends StatelessWidget {
                     const SizedBox(height: 4),
                     Bar(a.minutes / apps.first.minutes),
                   ]),
+                  ),
                 ),
             ]),
         ],
@@ -183,6 +198,26 @@ class ScreenTimePage extends StatelessWidget {
           for (final l in s.usageLimits) _limit(context, l, now, days, today),
         ]),
       ],
+    );
+  }
+
+  /// The last 7 days as a chart that answers: which apps, on which day. With [app], that one only.
+  void _byDay(BuildContext context, List<UsageDay> days, UsageWeek week, {AppMinutes? app}) {
+    UsageDay? on(String day) => days.where((d) => d.day == day).firstOrNull;
+    int used(String day) => app == null ? (on(day)?.minutes ?? 0) : (on(day)?.apps.where((a) => a.app == app.app).firstOrNull?.minutes ?? 0);
+    openSheet(
+      context,
+      ChartSheet(
+        state: state,
+        title: '${app?.name ?? 'Screen time'}, 7 days',
+        bars: () => [
+          for (final d in week.days)
+            (key: d.day, label: _weekdays[_at(d.day).weekday - 1], text: '${int.parse(d.day.substring(8))} ${monthsShort[_at(d.day).month - 1]}: ${d.minutes == null ? 'not counted' : spent(used(d.day))}', value: used(d.day)),
+        ],
+        behind: (day) => [
+          for (final a in (on(day)?.apps ?? const <AppMinutes>[]).where((a) => app == null || a.app == app.app).take(10)) (title: a.name, sub: 'Open that day', value: spent(a.minutes), openId: null),
+        ],
+      ),
     );
   }
 

@@ -575,7 +575,7 @@ export default function App() {
               onGo={setView}
             />
           )}
-          {view === 'money' && <Money people={latest(records.filter(isType<Person>('person')))} entries={records.filter(isEntry)} limits={records.filter(isType<Limit>('limit'))} now={now} onSave={save} bills={bills.filter((b) => !b.pendingId)} statements={statements} onUpload={(mode, spendId) => setUpload({ mode, spendId })} onShow={setViewing} load={loadFile} />}
+          {view === 'money' && <Money find={find} people={latest(records.filter(isType<Person>('person')))} entries={records.filter(isEntry)} limits={records.filter(isType<Limit>('limit'))} now={now} onSave={save} bills={bills.filter((b) => !b.pendingId)} statements={statements} onUpload={(mode, spendId) => setUpload({ mode, spendId })} onShow={setViewing} load={loadFile} />}
           {view === 'pending' && <Pending items={pending} entries={records.filter(isEntry)} people={latestPeople(records)} decisions={records.filter(isType<Decision>('decision'))} files={bills} find={find} now={now} onSave={save} onTasks={() => goTo('tasks')} onShow={setViewing} onAddProof={(id) => setUpload({ mode: 'bill', pendingId: id })} />}
           {view === 'tasks' && <Tasks entries={records.filter(isEntry)} projects={latest(records.filter(isType<Project>('project')))} find={find} now={now} onSave={save} onAdd={add} />}
           {view === 'projects' && <Projects inbox={inbox} projects={records.filter(isType<Project>('project'))} entries={records.filter(isEntry)} find={find} now={now} onSave={save} onAdd={add} />}
@@ -595,7 +595,7 @@ export default function App() {
           {view === 'inbox' && <Inbox items={inbox} projects={latest(records.filter(isType<Project>('project'))).filter(projectOpen)} now={now} onSave={save} findId={find?.tab === 'inbox' ? find.id : undefined} />}
           {view === 'decisions' && <Decisions about={about} decisions={records.filter(isType<Decision>('decision'))} points={records.filter(isType<Point>('point'))} people={latestPeople(records)} find={find} inEveningReview={inReview(reviews, 'evening', now)} now={now} onSave={save} />}
           {view === 'bylaws' && <Bylaws bylaws={records.filter(isType<Bylaw>('bylaw'))} decisions={records.filter(isType<Decision>('decision'))} inMonthlyReview={inReview(reviews, 'monthly', now)} now={now} onSave={save} />}
-          {view === 'reports' && <Reports records={records} now={now} hideNamesDefault={profile.hideNames} />}
+          {view === 'reports' && <Reports records={records} now={now} hideNamesDefault={profile.hideNames} onGo={goTo} onOpen={(tab, card) => openIt({ tab, card })} />}
           </TabSearch>
           {searching !== null && <SearchDialog records={records} now={now} start={searching} onGo={goToRecord} onClose={() => setSearching(null)} />}
           <UploadDialog

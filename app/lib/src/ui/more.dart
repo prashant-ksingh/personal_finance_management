@@ -7,6 +7,7 @@ import '../app_state.dart';
 import '../board.dart';
 import '../model.dart';
 import '../tasks.dart';
+import 'chart.dart';
 import 'common.dart';
 import 'on_top.dart';
 import 'home.dart';
@@ -704,8 +705,11 @@ class ReportsPage extends StatelessWidget {
           Panel(children: [
             const PanelHead('Where the money went'),
             for (final c in cats)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 6),
+              InkWell(
+                borderRadius: BorderRadius.circular(12),
+                onTap: () => openSpendChart(context, s, category: c.key),
+                child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 12),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                   Row(children: [
                     Expanded(child: Text(categoryLabel[c.key]!, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700, color: p.text))),
@@ -714,6 +718,7 @@ class ReportsPage extends StatelessWidget {
                   const SizedBox(height: 4),
                   Bar(c.value / cats.first.value),
                 ]),
+                ),
               ),
           ]),
         if (overPeople.isNotEmpty)

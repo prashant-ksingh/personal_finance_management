@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../app_state.dart';
 import '../board.dart';
 import 'add.dart';
+import 'chart.dart';
 import 'common.dart';
 import 'on_top.dart';
 import 'search.dart';
@@ -75,12 +76,14 @@ class MoneyPage extends StatelessWidget {
           ]),
         ]),
         Panel(children: [
-          PanelHead('By category', sub: limits.isEmpty ? 'Tap a category to set a limit' : 'Limits in grey; tap to change'),
+          PanelHead('By category', sub: 'Tap one to see every spend, or to set its limit'),
           if (shown.isEmpty) Text('No spends yet this month.', style: TextStyle(color: p.muted, fontSize: 15)),
           for (final c in shown)
             InkWell(
               borderRadius: BorderRadius.circular(12),
-              onTap: () => _amountSheet(context, s, title: '${categoryLabel[c]} limit a month', current: limits[c], save: (v) => s.save(Limit.fresh(c, v, s.clock(), s.newId()))),
+              onTap: () => openSpendChart(context, s, category: c, actions: [
+                QuickButton(limits[c] == null ? 'Set a limit' : 'Change the limit: ${rupees(limits[c]!)}', onPressed: () => _amountSheet(context, s, title: '${categoryLabel[c]} limit a month', current: limits[c], save: (v) => s.save(Limit.fresh(c, v, s.clock(), s.newId())))),
+              ]),
               child: Padding(
                 padding: const EdgeInsets.symmetric(vertical: 13),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -112,7 +115,7 @@ class MoneyPage extends StatelessWidget {
           Line(lead: const Disc('?'), title: rupees(need.unanswered), sub: 'Not answered yet · the evening review asks', divider: false),
         ]),
         Panel(children: [
-          PanelHead('This month', sub: '${spends.length} entries'),
+          PanelHead('This month', sub: '${spends.length} entries', trailing: QuickButton('By day', onPressed: () => openSpendChart(context, s))),
           if (spends.isEmpty) Text('Nothing yet.', style: TextStyle(color: p.muted, fontSize: 15)),
           for (final e in spends.take(40))
             Line(

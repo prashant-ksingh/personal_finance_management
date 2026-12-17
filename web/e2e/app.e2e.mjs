@@ -709,6 +709,49 @@ test('the brief: a late return opens the person, who can be asked, paid off or d
   assert.deepEqual(problems, []);
 });
 
+test('charts: a tile opens the large chart, a bar says what happened, a line opens the spend', async () => {
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  await ctx.clock.install({ time: new Date('2026-12-17T10:00:00') });
+  const p = await freshBoard(ctx);
+  await add({ text: 'Groceries for the week', area: 'Personal', kind: 'Spend', amount: '1800', category: 'Food', necessary: 'Yes' }, p);
+  const nav = p.getByRole('navigation', { name: 'Sections' });
+  const big = p.getByRole('dialog', { name: 'Spending by day, this month' });
+  for (const [name, [width, height]] of Object.entries(VIEWPORTS)) {
+    await p.setViewportSize({ width, height });
+    await p.getByRole('button', { name: 'See each day' }).click();
+    await big.getByText('17 Dec: ₹1,800', { exact: true }).first().waitFor();
+    assert.deepEqual(await check(`${name} large chart`, p), []);
+    await p.screenshot({ path: `${SHOTS}/${name}-chart-large.png` });
+    await big.getByRole('button', { name: '‹ Previous' }).click();
+    await big.getByText('Nothing written down.').waitFor();
+    await big.getByRole('button', { name: 'Close' }).click();
+    await big.waitFor({ state: 'hidden' });
+  }
+  await p.getByRole('button', { name: 'What was it spent on?' }).click();
+  await big.getByRole('button', { name: 'Open Groceries for the week' }).click();
+  const detail = p.getByRole('dialog', { name: 'Groceries for the week' });
+  await detail.getByRole('button', { name: 'Back' }).click();
+  await detail.waitFor({ state: 'hidden' });
+  await p.getByRole('button', { name: 'See every spend on Food' }).click();
+  const food = p.getByRole('dialog', { name: 'Food, this month' });
+  await food.getByText('Every one (1)').waitFor();
+  await p.keyboard.press('Escape');
+  await food.waitFor({ state: 'hidden' });
+  await nav.getByRole('button', { name: 'Reports' }).click();
+  for (const [name, [width, height]] of Object.entries(VIEWPORTS)) {
+    await p.setViewportSize({ width, height });
+    await p.getByRole('button', { name: 'Larger: Spending by month' }).click();
+    const month = p.getByRole('dialog', { name: 'Spending by month' });
+    await month.getByRole('button', { name: 'Open Groceries for the week' }).waitFor();
+    assert.deepEqual(await check(`${name} report chart`, p), []);
+    await p.screenshot({ path: `${SHOTS}/${name}-chart-report.png` });
+    await month.getByRole('button', { name: 'Close' }).click();
+    await month.waitFor({ state: 'hidden' });
+  }
+  await ctx.close();
+  assert.deepEqual(problems, []);
+});
+
 test('projects: behind is named, an update that stays behind needs a reason', async () => {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   await ctx.clock.install({ time: new Date('2026-12-15T10:00:00') });

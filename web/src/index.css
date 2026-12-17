@@ -3262,3 +3262,15 @@ label.check.stx > span { color: var(--text); font-size: 0.9rem; }
 .actrow { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
 .actrow .tt { flex: 1 1 14rem; min-width: 0; display: grid; overflow-wrap: anywhere; }
 .askmsg { margin: 0; overflow-wrap: anywhere; }
+
+/* A chart opened large, with what happened under the chosen bar (2026-12-17) */
+.dialog:has(.bigchart) { width: min(calc(100% - 2rem), 60rem); }
+.bigchart { display: grid; gap: 0.75rem; min-width: 0; }
+.bigchart .bars { height: 16rem; }
+.bigchart .line { height: 16rem; }
+.bigchart .rows li.active { background: color-mix(in srgb, var(--chart) 8%, transparent); border-radius: 8px; }
+.bars.many .bar-label { overflow: visible; justify-self: center; }
+.pendrow.flat { cursor: default; }
+.pendrow.flat:hover .tt { color: inherit; }
+.see { cursor: pointer; }
+.linkname { min-height: 44px; padding: 0.25rem 0; border: 0; background: none; color: var(--primary); font-weight: 600; text-align: left; overflow-wrap: anywhere; }

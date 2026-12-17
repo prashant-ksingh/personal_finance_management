@@ -42,8 +42,8 @@ export function UsagePart({ usage, limits, now, onSave }: UsageProps) {
             <Stat title="Unlocks a day" value={week.pickups === null ? '—' : String(week.pickups)} sub="Last 7 days" />
           </section>
           <div className="life-two">
-            <BarChart title="The last 7 days" head={['Day', 'Screen time']} bars={week.days.map((d) => ({ key: d.day, label: weekday(d.day), value: d.minutes ?? 0, short: `${Math.round((d.minutes ?? 0) / 6) / 10} h`, text: `${niceDay(d.day)}: ${d.minutes === null ? 'not counted' : spent(d.minutes)}` }))} />
-            {week.apps.length > 0 && <RowChart title="Most used, 7 days" head={['App', 'Time']} rows={week.apps.slice(0, 8).map((a) => ({ key: a.app, label: a.name, value: a.minutes, text: `${a.name}: ${spent(a.minutes)}` }))} />}
+            <BarChart title="The last 7 days" head={['Day', 'Screen time']} what={(d) => (days.find((x) => x.day === d)?.apps ?? []).slice(0, 10).map((a) => ({ key: a.app, title: a.name, sub: niceDay(d), value: spent(a.minutes) }))} bars={week.days.map((d) => ({ key: d.day, label: weekday(d.day), value: d.minutes ?? 0, short: `${Math.round((d.minutes ?? 0) / 6) / 10} h`, text: `${niceDay(d.day)}: ${d.minutes === null ? 'not counted' : spent(d.minutes)}` }))} />
+            {week.apps.length > 0 && <RowChart title="Most used, 7 days" head={['App', 'Time']} what={(app) => week.days.flatMap((d) => { const a = days.find((x) => x.day === d.day)?.apps.find((x) => x.app === app); return a ? [{ key: d.day, title: niceDay(d.day), sub: weekday(d.day), value: spent(a.minutes) }] : [] })} rows={week.apps.slice(0, 8).map((a) => ({ key: a.app, label: a.name, value: a.minutes, text: `${a.name}: ${spent(a.minutes)}` }))} />}
           </div>
         </>
       )}

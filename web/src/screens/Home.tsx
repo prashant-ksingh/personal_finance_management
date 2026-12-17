@@ -29,6 +29,8 @@ import { currentTargets, weekSummary } from '../health'
 import { expectedProgress, isBehind } from '../projects'
 import { current, type Review } from '../reviews'
 import type { Section } from './Shell'
+import { healthBehind, spendByDay, spendsBehind, stepsByDay } from '../what'
+import { BarChart } from './Charts'
 import { TodayTasksCard } from './Tasks'
 
 interface Props {
@@ -60,6 +62,7 @@ export function Home({ entries, limits, board = EMPTY, bylaws = [], name = '', r
   const day = localDay(now)
   const month = day.slice(0, 7)
   const [area, setArea] = useState(() => todayArea.get())
+  const [chart, setChart] = useState<'spend' | 'steps' | null>(null)
   // Only what belongs to the chosen area; money, people and health stay whole, or their numbers would be wrong.
   const mine = latestVersions(entries).filter((e) => inView(area, e.area))
   const schedule = scheduleFor(mine, day)
@@ -121,11 +124,19 @@ export function Home({ entries, limits, board = EMPTY, bylaws = [], name = '', r
 
         <NeedsCard needs={needs} brief={brief} onGo={onGo} onOpen={onOpen} plan={{ ...plan, items: plan.items.filter((e) => inView(area, e.area)) }} />
 
-        <SpendDots entries={entries} month={month} today={day} />
-        <HealthRing board={board} now={now} onGo={onGo} />
-        <ProjectsCard board={{ ...board, projects: latest(board.projects).filter((p) => inView(area, p.area)) }} now={now} onGo={onGo} />
-        <SpendLine entries={entries} now={now} budget={money.budget} />
+        <SpendDots entries={entries} month={month} today={day} onSee={() => setChart('spend')} />
+        <HealthRing board={board} now={now} onGo={onGo} onSee={() => setChart('steps')} />
+        <ProjectsCard board={{ ...board, projects: latest(board.projects).filter((p) => inView(area, p.area)) }} now={now} onGo={onGo} onOpen={onOpen} />
+        <SpendLine entries={entries} now={now} budget={money.budget} onSee={() => setChart('spend')} />
       </section>
+      {chart === 'spend' && (
+        <BarChart title="Spending by day, this month" head={['Day', 'Spent']} bars={spendByDay(entries, now)} what={(d) => spendsBehind(entries, d)}
+          onOpen={onOpen && ((id) => onOpen('money', id))} go={onGo && { label: 'Open Finance', onGo: () => onGo('money') }} onClose={() => setChart(null)} />
+      )}
+      {chart === 'steps' && (
+        <BarChart title="Steps, the last 7 days" head={['Day', 'Steps']} bars={stepsByDay(board.health, now)} what={(d) => healthBehind(board.health, d, d)}
+          go={onGo && { label: 'Open Health', onGo: () => onGo('health') }} onClose={() => setChart(null)} />
+      )}
 
       <section className="columns" aria-label="Today by area">
           {AREAS.filter((a) => inView(area, a)).map((a) => (
@@ -236,7 +247,7 @@ function NeedsCard({ needs, brief, onGo, onOpen, plan }: { needs: NeedItem[]; br
   )
 }
 
-function SpendDots({ entries, month, today }: { entries: Entry[]; month: string; today: string }) {
+function SpendDots({ entries, month, today, onSee }: { entries: Entry[]; month: string; today: string; onSee: () => void }) {
   const days = spendDays(entries, month)
   const spends = days.reduce((s, d) => s + d.count, 0)
   const total = days.reduce((s, d) => s + d.total, 0)
@@ -249,7 +260,7 @@ function SpendDots({ entries, month, today }: { entries: Entry[]; month: string;
           <h2 id="dots-title" className="sub-h">spends so far this month</h2>
         </div>
       </div>
-      <ul className="dots" aria-label="Spends by day">
+      <ul className="dots see" aria-label="Spends by day" onClick={onSee}>
         {days.map((d) => (
           <li key={d.day} className={`day-dot ${d.mark}${d.day > today ? ' future' : ''}`} title={label(d)} aria-label={label(d)} />
         ))}
@@ -259,11 +270,12 @@ function SpendDots({ entries, month, today }: { entries: Entry[]; month: string;
         <span><i className="day-dot unnecessary" />Something not necessary</span>
         <span><i className="day-dot none" />Nothing spent</span>
       </p>
+      <button type="button" className="ghost" onClick={onSee}>See each day</button>
     </article>
   )
 }
 
-function HealthRing({ board, now, onGo }: { board: BoardData; now: Date; onGo?: (v: Section) => void }) {
+function HealthRing({ board, now, onGo, onSee }: { board: BoardData; now: Date; onGo?: (v: Section) => void; onSee: () => void }) {
   const t = currentTargets(board.healthTargets)
   const w = weekSummary(board.health, now)
   const goal = t.stepsPerDay
@@ -277,7 +289,7 @@ function HealthRing({ board, now, onGo }: { board: BoardData; now: Date; onGo?: 
         {onGo && <button className="iconbtn" onClick={() => onGo('health')} aria-label="Open health">›</button>}
       </div>
       {pct !== null ? (
-        <div className="ringwrap" role="img" aria-label={`${pct}% of the step goal`}>
+        <div className="ringwrap see" onClick={onSee} role="img" aria-label={`${pct}% of the step goal`}>
           <svg width="140" height="140" viewBox="0 0 140 140" aria-hidden="true">
             <circle cx="70" cy="70" r={r} fill="none" className="ring-bg" strokeWidth="10" />
             <circle cx="70" cy="70" r={r} fill="none" className="ring-fg" strokeWidth="10" strokeLinecap="round" strokeDasharray={`${(c * pct) / 100} ${c}`} transform="rotate(-90 70 70)" />
@@ -292,11 +304,12 @@ function HealthRing({ board, now, onGo }: { board: BoardData; now: Date; onGo?: 
         <li><span>Workouts</span><b>{w.workouts}{t.workouts !== undefined ? ` / ${t.workouts}` : ''}</b></li>
         <li><span>Sleep, average</span><b>{w.sleepAverage === null ? '—' : `${w.sleepAverage} h`}</b></li>
       </ul>
+      <button type="button" className="ghost" onClick={onSee}>See the steps by day</button>
     </article>
   )
 }
 
-function ProjectsCard({ board, now, onGo }: { board: BoardData; now: Date; onGo?: (v: Section) => void }) {
+function ProjectsCard({ board, now, onGo, onOpen }: { board: BoardData; now: Date; onGo?: (v: Section) => void; onOpen?: Props['onOpen'] }) {
   const active = latest(board.projects).filter((p) => p.status === 'active')
   const shown = [...active].sort((a, b) => Number(isBehind(b, now)) - Number(isBehind(a, now))).slice(0, 4)
   return (
@@ -312,7 +325,7 @@ function ProjectsCard({ board, now, onGo }: { board: BoardData; now: Date; onGo?
             const behind = isBehind(p, now)
             return (
               <li key={p.id} className={behind ? 'behind' : undefined}>
-                <div className="row"><span>{p.name}</span><span className="muted">{p.progress}%{behind && <span className="danger"> · behind</span>}</span></div>
+                <div className="row">{onOpen ? <button type="button" className="linkname" aria-label={`Open ${p.name}`} onClick={() => onOpen('projects', p.id)}>{p.name}</button> : <span>{p.name}</span>}<span className="muted">{p.progress}%{behind && <span className="danger"> · behind</span>}</span></div>
                 <div className="pbar" aria-hidden="true"><div className="fill" style={{ width: `${p.progress}%` }} /><span className="exp" style={{ left: `${exp}%` }} /></div>
               </li>
             )
@@ -326,7 +339,7 @@ function ProjectsCard({ board, now, onGo }: { board: BoardData; now: Date; onGo?
   )
 }
 
-function SpendLine({ entries, now, budget }: { entries: Entry[]; now: Date; budget: number | null }) {
+function SpendLine({ entries, now, budget, onSee }: { entries: Entry[]; now: Date; budget: number | null; onSee: () => void }) {
   const pts = runningSpend(entries, now)
   const daysIn = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate()
   const total = pts.at(-1) ?? 0
@@ -341,13 +354,14 @@ function SpendLine({ entries, now, budget }: { entries: Entry[]; now: Date; budg
       <p className="kicker">Spent so far</p>
       <div className="row start"><span className="stat">{formatRupees(total)}</span><span className="tag-pill blue">day {pts.length} of {daysIn}</span></div>
       <h2 id="line-title" className="visually-hidden">Spending this month</h2>
-      <svg className="spark" viewBox={`0 0 ${W} ${H + 4}`} preserveAspectRatio="none" role="img" aria-label={`Running total this month: ${formatRupees(total)}${budget ? ` of ${formatRupees(budget)}` : ''}`}>
+      <svg className="spark see" onClick={onSee} viewBox={`0 0 ${W} ${H + 4}`} preserveAspectRatio="none" role="img" aria-label={`Running total this month: ${formatRupees(total)}${budget ? ` of ${formatRupees(budget)}` : ''}`}>
         {budget ? <line x1="0" y1={H} x2={W} y2={y(budget)} className="pace" /> : null}
         {pts.length > 1 && <polyline points={`${line} ${x(pts.length - 1)},${H} 0,${H}`} className="area" />}
         {pts.length > 1 && <polyline points={line} className="ln" />}
         {pts.length > 0 && <circle cx={x(pts.length - 1)} cy={y(total)} r="4" className="end" />}
       </svg>
       <p className="muted small">{budget ? 'Dotted line: an even pace to the budget.' : 'Set a monthly budget to see the pace line.'}</p>
+      <button type="button" className="ghost" onClick={onSee}>What was it spent on?</button>
     </article>
   )
 }

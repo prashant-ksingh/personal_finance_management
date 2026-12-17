@@ -6,6 +6,7 @@ import { currentLogs, type HealthLog } from '../health'
 import { expectedProgress, isBehind, type Project } from '../projects'
 import { monthlySpend, weeklySteps, weightSeries } from '../reports'
 import { CATEGORY_LABEL, formatRupees, moneyLeft, type Category, type Entry } from '../records'
+import { healthBehind, spendsBehind } from '../what'
 import { BarChart, LineChart, RowChart } from './Charts'
 import { buildTables, lockExport, MIN_EXPORT_PASSWORD, SECTION_LABEL, SECTIONS, toCsv, toJson, toMarkdown, zip, type Section } from '../export'
 import { AREA_LABEL, AREAS, localDay, type Area } from '../records'
@@ -16,6 +17,8 @@ interface Props {
   now: Date
   /** Profile choice: tick "hide names" from the start. */
   hideNamesDefault?: boolean
+  onGo?: (v: 'money' | 'health') => void
+  onOpen?: (tab: 'money' | 'projects', card: string) => void
 }
 
 type Format = 'json' | 'md' | 'csv'
@@ -32,10 +35,10 @@ function download(data: BlobPart, name: string, type: string) {
   setTimeout(() => URL.revokeObjectURL(url), 10_000)
 }
 
-export function Reports({ records, now, hideNamesDefault = false }: Props) {
+export function Reports({ records, now, hideNamesDefault = false, onGo, onOpen }: Props) {
   return (
     <main className="home">
-      <Report records={records} now={now} />
+      <Report records={records} now={now} onGo={onGo} onOpen={onOpen} />
       <div className="no-print">
         <ExportForm records={records} now={now} hideNamesDefault={hideNamesDefault} />
       </div>
@@ -46,7 +49,9 @@ export function Reports({ records, now, hideNamesDefault = false }: Props) {
 const of = <T,>(records: BoardRecord[], type: string) => records.filter((r) => 'type' in r && r.type === type) as T[]
 const niceDay = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })
 
-function Report({ records, now }: Props) {
+const weekEnd = (start: string) => localDay(new Date(Number(start.slice(0, 4)), Number(start.slice(5, 7)) - 1, Number(start.slice(8)) + 6, 12))
+
+function Report({ records, now, onGo, onOpen }: Props) {
   const [askPrint, setAskPrint] = useState(false)
   const entries = records.filter((r): r is Entry => !('type' in r))
   const month = localDay(now).slice(0, 7)
@@ -107,12 +112,18 @@ function Report({ records, now }: Props) {
         <BarChart
           title="Spending by month"
           head={['Month', 'Spent']}
+          what={(m) => spendsBehind(entries, m)}
+          onOpen={onOpen && ((id) => onOpen('money', id))}
+          go={onGo && { label: 'Open Finance', onGo: () => onGo('money') }}
           bars={monthlySpend(entries, now).map((m) => ({ key: m.month, label: m.label, value: m.paise, text: `${m.label}: ${formatRupees(m.paise)}` }))}
         />
         {cats.length > 0 && (
           <RowChart
             title={`By category — ${monthName}`}
             head={['Category', 'Spent']}
+            what={(c) => spendsBehind(entries, month, c as Category)}
+            onOpen={onOpen && ((id) => onOpen('money', id))}
+            go={onGo && { label: 'Open Finance', onGo: () => onGo('money') }}
             rows={cats.map((c) => {
               const s = spent[c] ?? 0
               const l = limit[c]
@@ -132,17 +143,22 @@ function Report({ records, now }: Props) {
         <BarChart
           title="Steps a day, by week"
           head={['Week of', 'Steps a day']}
+          what={(w) => healthBehind(health, w, weekEnd(w), 'walk')}
+          go={onGo && { label: 'Open Health', onGo: () => onGo('health') }}
           bars={weeklySteps(health, now).map((w) => ({ key: w.week, label: niceDay(w.week), value: w.stepsPerDay, text: `${niceDay(w.week)}: ${w.stepsPerDay.toLocaleString('en-IN')}` }))}
         />
         <LineChart
           title="Weight, last 90 days"
           head={['Day', 'Weight']}
+          what={(d) => healthBehind(health, d, d)}
+          go={onGo && { label: 'Open Health', onGo: () => onGo('health') }}
           points={weightSeries(health, now).map((p) => ({ key: p.day, label: niceDay(p.day), value: p.kg, text: `${niceDay(p.day)}: ${p.kg} kg` }))}
         />
         {projects.length > 0 && (
           <RowChart
             title="Projects — progress against where they should be"
             head={['Project', 'Progress']}
+            go={onOpen && { label: 'Open this project', onGo: (id) => onOpen('projects', id) }}
             max={100}
             rows={projects.map((p) => {
               const e = expectedProgress(p, now)

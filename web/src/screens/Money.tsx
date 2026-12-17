@@ -1,5 +1,8 @@
 import { useEffect, useState, type FormEvent } from 'react'
 import type { Person } from '../people'
+import { useFound } from '../use-found'
+import { spendByDay, spendsBehind } from '../what'
+import { BarChart } from './Charts'
 import { MoneyDetail } from './MoneyDetail'
 import { byCategory, currentLimits, necessity, newLimit, type Limit } from '../finance'
 import type { BoardRecord } from '../decisions'
@@ -20,9 +23,11 @@ interface Props {
   onUpload?: (mode: 'bill' | 'statement', spendId?: string) => void
   onShow?: (m: FileMeta) => void
   load?: (m: FileMeta) => Promise<Uint8Array>
+  /** An entry opened from somewhere else. */
+  find?: { tab: string; card: string; open?: boolean } | null
 }
 
-export function Money({ entries, limits, people = [], now, onSave, bills = [], statements = [], onUpload, onShow, load }: Props) {
+export function Money({ entries, limits, people = [], now, onSave, bills = [], statements = [], onUpload, onShow, load, find = null }: Props) {
   const month = localDay(now).slice(0, 7)
   const money = moneyLeft(entries, month)
   const spent = byCategory(entries, month)
@@ -34,9 +39,14 @@ export function Money({ entries, limits, people = [], now, onSave, bills = [], s
   const got = latestVersions(entries)
     .filter((e) => e.kind === 'received' && e.day.startsWith(`${month}-`))
     .sort((a, b) => b.created.localeCompare(a.created))
-  const [openId, setOpenId] = useState<string | null>(null)
+  const asked = () => (find?.open && find.tab === 'money' ? find.card : null)
+  const [openId, setOpenId] = useState<string | null>(asked)
+  useFound(find, () => setOpenId(asked()))
+  const [category, setCategory] = useState<Category | null>(null)
   const shown = openId === null ? undefined : latestVersions(entries).find((e) => e.id === openId)
   const nameOf = (e: Entry) => people.find((p) => p.id === e.personId)?.name
+  /** The last day something was spent on it: the chart opens there. */
+  const lastSpent = (c: Category) => spendByDay(entries, now, c).filter((b) => b.value).at(-1)?.key
   const monthLabel = now.toLocaleDateString('en-IN', { month: 'long', year: 'numeric' })
   const rows = CATEGORIES.filter((c) => spent[c] !== undefined || limit[c] !== undefined)
   const allSpends = latestVersions(entries).filter((e) => e.kind === 'spend')
@@ -81,7 +91,7 @@ export function Money({ entries, limits, people = [], now, onSave, bills = [], s
                   const l = limit[c]
                   return (
                     <tr key={c}>
-                      <td>{CATEGORY_LABEL[c]}</td>
+                      <td><button type="button" className="linkname" aria-label={`See every spend on ${CATEGORY_LABEL[c]}`} onClick={() => setCategory(c)}>{CATEGORY_LABEL[c]}</button></td>
                       <td>{formatRupees(s)}</td>
                       <td>{l === undefined ? '—' : formatRupees(l)}</td>
                       <td className={l !== undefined && s > l ? 'over' : ''}>{l === undefined ? '—' : formatRupees(l - s)}</td>
@@ -187,6 +197,10 @@ export function Money({ entries, limits, people = [], now, onSave, bills = [], s
         </section>
       )}
 
+      {category && (
+        <BarChart title={`${CATEGORY_LABEL[category]}, this month`} head={['Day', 'Spent']} bars={spendByDay(entries, now, category)} start={lastSpent(category)} what={(d) => spendsBehind(entries, d, category)}
+          all={spendsBehind(entries, month, category)} onOpen={setOpenId} onClose={() => setCategory(null)} />
+      )}
       {shown && (
         <MoneyDetail
           key={shown.id}

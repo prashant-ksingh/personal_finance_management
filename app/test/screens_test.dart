@@ -647,6 +647,33 @@ void main() {
     expect(s.decisions.singleWhere((d) => d.title == 'No more loans').personId, 'p-ravi');
   });
 
+  testWidgets('a category opens its chart: what happened each day, a spend, and its limit', (tester) async {
+    await phoneSize(tester);
+    final s = await board(tester);
+    await tapIt(tester, find.text('Finance').last);
+    final family = find.text('Family').first;
+    await tester.ensureVisible(family);
+    await tapIt(tester, family);
+    expect(find.text('Family, this month'), findsOneWidget);
+    expect(find.text('11 Dec: ₹1,500'), findsOneWidget);
+    expect(find.text('rent help'), findsWidgets);
+    await check(tester, '46-category-chart');
+    await tapIt(tester, find.text('‹ Previous'));
+    expect(find.text('10 Dec: ₹0'), findsOneWidget);
+    await tapIt(tester, find.text('Next ›'));
+    await tapIt(tester, find.text('rent help').last);
+    expect(find.text('Edit'), findsWidgets);
+    Navigator.of(tester.element(find.text('Edit').last)).pop();
+    await settle(tester);
+    final limit = find.text('Set a limit').last;
+    await tester.ensureVisible(limit);
+    await tapIt(tester, limit);
+    await tester.enterText(find.byType(TextField).last, '3000');
+    await settle(tester);
+    await tapIt(tester, find.byType(FilledButton).last);
+    expect(currentLimits(s.limits)['family'], 300000);
+  });
+
   testWidgets('projects: status tabs, Blocked asks why, and a project opens its own work', (tester) async {
     await phoneSize(tester);
     final s = await board(tester);

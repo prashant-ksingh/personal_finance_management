@@ -2,6 +2,8 @@
 // readout line that follows hover, focus or tap, and a table view for each.
 
 import { useState, type ReactNode } from 'react'
+import type { What } from '../what'
+import { ConfirmDialog } from './Confirm'
 
 export interface Bar {
   key: string
@@ -25,27 +27,103 @@ function TableView({ head, rows }: { head: [string, string]; rows: [string, stri
   )
 }
 
-export function Chart({ title, readout, children, table }: { title: string; readout: string; children: ReactNode; table: ReactNode }) {
+/** What a chart needs to be opened: what is behind a bar, and where to go from there (D31). */
+export interface Behind {
+  /** What happened behind the bar with this key. */
+  what?: (key: string) => What[]
+  /** Every line of the whole chart, under those of the chosen bar. */
+  all?: What[]
+  /** The bar chosen at first; the last one otherwise. */
+  start?: string
+  /** Opens one of those lines. */
+  onOpen?: (id: string) => void
+  go?: { label: string; onGo: (key: string) => void }
+  /** Only the large view, as a dialog: for a tile that draws its own small picture. */
+  onClose?: () => void
+}
+
+function useBig(behind: Behind) {
+  const [big, setBig] = useState(false)
+  return { big: big || !!behind.onClose, open: () => setBig(true), close: () => (behind.onClose ? behind.onClose() : setBig(false)) }
+}
+
+export function Chart({ title, readout, children, table, behind = {}, at = '', step }: { title: string; readout: string; children: ReactNode; table: ReactNode; behind?: Behind; at?: string; step?: { before?: () => void; after?: () => void } }) {
+  const { big, open, close } = useBig(behind)
+  const what = at && behind.what?.(at)
+  const leave = (f: () => void) => { close(); f() }
+  const lines = (rows: What[]) => (
+    <ul className="wlist">
+      {rows.map((w) => {
+        const words = <><span className="tt">{w.title}<span className="tmeta">{w.sub}</span></span><b>{w.value}</b></>
+        return (
+          <li key={w.key}>
+            {w.open && behind.onOpen ? <button type="button" className="pendrow" aria-label={`Open ${w.title}`} onClick={() => leave(() => behind.onOpen!(w.open!))}>{words}</button> : <div className="pendrow flat">{words}</div>}
+          </li>
+        )
+      })}
+    </ul>
+  )
+  const dialog = big && (
+    <ConfirmDialog open title={title} onClose={close} actions={
+      <>
+        {behind.go && at && <button type="button" className="primary" onClick={() => leave(() => behind.go!.onGo(at))}>{behind.go.label}</button>}
+        <button type="button" className="ghost" onClick={close}>Close</button>
+      </>
+    }>
+      <div className="bigchart">
+        <p className="readout" aria-live="polite">{readout}</p>
+        {children}
+        {step && (
+          <div className="confirm-actions">
+            <button type="button" className="ghost" disabled={!step.before} onClick={step.before}>‹ Previous</button>
+            <button type="button" className="ghost" disabled={!step.after} onClick={step.after}>Next ›</button>
+          </div>
+        )}
+        {what && (
+          <section aria-label="What happened">
+            <h3>What happened</h3>
+            {what.length ? lines(what) : <p className="muted">Nothing written down.</p>}
+          </section>
+        )}
+        {behind.all && (
+          <details>
+            <summary>Every one ({behind.all.length})</summary>
+            {lines(behind.all)}
+          </details>
+        )}
+        {table}
+      </div>
+    </ConfirmDialog>
+  )
+  if (behind.onClose) return dialog
   return (
     <figure className="card chart">
       <figcaption>
-        <h2>{title}</h2>
+        <div className="row"><h2>{title}</h2><button type="button" className="ghost no-print" aria-label={`Larger: ${title}`} onClick={open}>Larger</button></div>
         <p className="readout" aria-live="polite">{readout}</p>
       </figcaption>
       {children}
       {table}
+      {dialog}
     </figure>
   )
 }
 
+/** Moves the chosen bar by one: a finger cannot hit a thin bar. */
+const steps = (active: number, n: number, set: (i: number) => void) => ({
+  before: active > 0 ? () => set(active - 1) : undefined,
+  after: active < n - 1 ? () => set(active + 1) : undefined,
+})
+
 /** Vertical bars over time. The tallest and the latest bars carry their value. */
-export function BarChart({ title, bars, head }: { title: string; bars: Bar[]; head: [string, string] }) {
-  const [active, setActive] = useState(bars.length - 1)
+export function BarChart({ title, bars, head, ...behind }: { title: string; bars: Bar[]; head: [string, string] } & Behind) {
+  const first = bars.findIndex((b) => b.key === behind.start)
+  const [active, setActive] = useState(first < 0 ? bars.length - 1 : first)
   const max = Math.max(1, ...bars.map((b) => b.value))
   const top = bars.reduce((best, b, i) => (b.value > bars[best].value ? i : best), 0)
   return (
-    <Chart title={title} readout={bars[active]?.text ?? ''} table={<TableView head={head} rows={bars.map((b) => [b.label, b.text.split(': ')[1] ?? b.text])} />}>
-      <div className="bars" role="list">
+    <Chart title={title} behind={behind} at={bars[active]?.key} step={steps(active, bars.length, setActive)} readout={bars[active]?.text ?? ''} table={<TableView head={head} rows={bars.map((b) => [b.label, b.text.split(': ')[1] ?? b.text])} />}>
+      <div className={bars.length > 12 ? 'bars many' : 'bars'} role="list">
         {bars.map((b, i) => (
           <div
             key={b.key}
@@ -57,10 +135,10 @@ export function BarChart({ title, bars, head }: { title: string; bars: Bar[]; he
             onFocus={() => setActive(i)}
             onClick={() => setActive(i)}
           >
-            <span className="bar-value">{(i === top || i === bars.length - 1) && b.value > 0 ? (b.short ?? b.text.split(': ')[1]) : ''}</span>
+            <span className="bar-value">{bars.length <= 12 && (i === top || i === bars.length - 1) && b.value > 0 ? (b.short ?? b.text.split(': ')[1]) : ''}</span>
             <span className="bar-col" style={{ height: `${(b.value / max) * 100}%` }} />
             {/* On narrow screens many bars keep every second label, counted back from the latest. */}
-            <span className={bars.length > 6 && (bars.length - 1 - i) % 2 === 1 ? 'bar-label thin' : 'bar-label'}>{b.label}</span>
+            <span className={bars.length > 6 && (bars.length - 1 - i) % 2 === 1 ? 'bar-label thin' : 'bar-label'}>{bars.length > 12 && (bars.length - 1 - i) % 5 ? '' : b.label}</span>
           </div>
         ))}
       </div>
@@ -81,14 +159,14 @@ export interface Row {
 }
 
 /** Horizontal bars with an optional reference mark per row. */
-export function RowChart({ title, rows, head, max: fixedMax }: { title: string; rows: Row[]; head: [string, string]; max?: number }) {
+export function RowChart({ title, rows, head, max: fixedMax, ...behind }: { title: string; rows: Row[]; head: [string, string]; max?: number } & Behind) {
   const [active, setActive] = useState(0)
   const max = fixedMax ?? Math.max(1, ...rows.flatMap((r) => [r.value, r.mark ?? 0]))
   return (
-    <Chart title={title} readout={rows[active]?.text ?? ''} table={<TableView head={head} rows={rows.map((r) => [r.label, r.text])} />}>
+    <Chart title={title} behind={behind} at={rows[active]?.key} step={steps(active, rows.length, setActive)} readout={rows[active]?.text ?? ''} table={<TableView head={head} rows={rows.map((r) => [r.label, r.text])} />}>
       <ul className="rows">
         {rows.map((r, i) => (
-          <li key={r.key} tabIndex={0} aria-label={r.text} onMouseEnter={() => setActive(i)} onFocus={() => setActive(i)} onClick={() => setActive(i)}>
+          <li key={r.key} className={i === active ? 'active' : undefined} tabIndex={0} aria-label={r.text} onMouseEnter={() => setActive(i)} onFocus={() => setActive(i)} onClick={() => setActive(i)}>
             <span className="row-label">{r.label}</span>
             <span className="row-track">
               <span className="row-fill" style={{ width: `${Math.min(100, (r.value / max) * 100)}%` }} />
@@ -103,7 +181,7 @@ export function RowChart({ title, rows, head, max: fixedMax }: { title: string; 
 }
 
 /** A line over time with a crosshair readout. First and last values are named. */
-export function LineChart({ title, points, head }: { title: string; points: { key: string; label: string; value: number; text: string }[]; head: [string, string] }) {
+export function LineChart({ title, points, head, ...behind }: { title: string; points: { key: string; label: string; value: number; text: string }[]; head: [string, string] } & Behind) {
   const [active, setActive] = useState(points.length - 1)
   if (points.length < 2)
     return (
@@ -122,7 +200,7 @@ export function LineChart({ title, points, head }: { title: string; points: { ke
     setActive(Math.max(0, Math.min(points.length - 1, Math.round(((clientX - r.left) / r.width) * (points.length - 1)))))
   }
   return (
-    <Chart title={title} readout={points[active].text} table={<TableView head={head} rows={points.map((p) => [p.label, p.text.split(': ')[1] ?? p.text])} />}>
+    <Chart title={title} behind={behind} at={points[active].key} step={steps(active, points.length, setActive)} readout={points[active].text} table={<TableView head={head} rows={points.map((p) => [p.label, p.text.split(': ')[1] ?? p.text])} />}>
       <div
         className="line"
         role="img"
