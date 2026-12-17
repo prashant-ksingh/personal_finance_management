@@ -13,6 +13,7 @@ import '../tasks.dart';
 import 'add.dart';
 import 'common.dart';
 import 'home.dart';
+import 'numbers.dart';
 import 'on_top.dart';
 import 'people.dart';
 import 'tasks_board.dart';
@@ -68,6 +69,7 @@ class TodayPage extends StatelessWidget {
           const SizedBox(height: 12),
           _NextUp(state: s, next: upcoming.isNotEmpty ? upcoming.first : null, task: tasks.where((e) => taskStatus(e) != 'done').firstOrNull),
           OnTopPanel(state: s, tab: 'home'),
+          NumbersPanel(state: s, tab: 'home'),
           Panel(children: [
             PanelHead("Today's tasks", sub: '$doneCount of ${tasks.length} done', trailing: _Ring(tasks.isEmpty ? 0 : doneCount / tasks.length)),
             if (tasks.isEmpty) Padding(padding: const EdgeInsets.symmetric(vertical: 8), child: Text('Nothing due today. Add one with ＋.', style: TextStyle(color: p.muted, fontSize: 15))),

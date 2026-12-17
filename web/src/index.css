@@ -3296,3 +3296,50 @@ label.check.stx > span { color: var(--text); font-size: 0.9rem; }
 :root[data-screen='tablet'] .bento .needs { grid-column: 1 / -1; grid-row: auto; }
 /* Inside a page the list lines up with its neighbours. */
 main .ontop-wrap { padding: 0; }
+
+/* Numbers on top of a tab, tables, and motion between tabs (2026-12-17) */
+.nums { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1rem; margin: 0; }
+.nums-wrap { width: 100%; max-width: 1280px; margin: 0 auto; padding: 1rem 1.5rem 0; }
+.nums-wrap:empty { display: none; }
+.num { display: grid; gap: 0.125rem; align-content: start; }
+.num dt { color: var(--muted); font-size: 0.875rem; }
+.num dd { margin: 0; }
+.num-v { font-size: 1.625rem; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.num-n { font-size: 0.875rem; color: var(--muted); }
+.num-n.good { color: var(--good); }
+.num-n.bad { color: var(--danger); }
+.cellbar { display: block; height: 4px; margin-top: 4px; border-radius: 2px; background: var(--line); }
+.cellbar i { display: block; height: 100%; border-radius: 2px; background: var(--chart); }
+.spend-head { display: none !important; }
+@media (max-width: 900px) { .nums { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.75rem; } }
+@media (max-width: 600px) { .nums-wrap { padding: 1rem 1rem 0; } .num-v { font-size: 1.375rem; } .num.card { padding: 0.875rem; } }
+@media (min-width: 1101px) {
+  .spends.table li { display: grid !important; grid-template-columns: 2.5rem minmax(0, 1fr) 9rem 9rem 7rem 3rem; align-items: center; }
+  .spends.table .open-row, .spend-head > :nth-child(2) { grid-column: 2; }
+  .spends.table .cat, .spend-head > :nth-child(3) { grid-column: 3; justify-self: start; }
+  .spends.table .need, .spend-head > :nth-child(4) { grid-column: 4; justify-self: start; }
+  .spends.table .amount, .spend-head > :nth-child(5) { grid-column: 5; justify-self: end; margin: 0; }
+  .spends.table :is(.thumb, .addbill) { grid-column: 6; }
+  .spends.table :is(.open-row, .cat, .need, .amount, .thumb, .addbill) { grid-row: 1; }
+  .spends.table :is(.kind, .reason) { grid-column: 2 / -1; grid-row: auto; justify-self: start; }
+  .spends.table .spend-head { border-top: 0; color: var(--muted); font-size: 0.875rem; font-weight: 600; }
+  .spends.table li:not(.spend-head):hover { background: var(--fill-soft); border-radius: 8px; }
+}
+.tabs { position: relative; }
+.slide { position: absolute; z-index: 0; pointer-events: none; opacity: 0; transition: left 0.32s ease-out, top 0.32s ease-out, right 0.18s ease-out, bottom 0.18s ease-out; }
+.slide[data-back='true'] { transition: left 0.18s ease-out, top 0.18s ease-out, right 0.32s ease-out, bottom 0.32s ease-out; }
+.tabs .slide { border-bottom: 3px solid var(--primary); }
+.side .slide { background: var(--fill-soft); border-radius: 14px; }
+.tabs .tab.active { border-bottom-color: transparent; }
+.side :is(.s-item, .me) { position: relative; z-index: 1; }
+.side :is(.s-item, .me)[aria-current='page'] { background: transparent; }
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes card-in { from { opacity: 0; transform: translateY(24px); filter: blur(4px); } }
+  .main-col :is(main, .nums-wrap .nums, .ontop-wrap) > * { animation: card-in 0.3s ease-out backwards; }
+  .main-col main > :nth-child(2) { animation-delay: 45ms; }
+  .main-col main > :nth-child(3) { animation-delay: 90ms; }
+  .main-col main > :nth-child(4) { animation-delay: 135ms; }
+  .main-col main > :nth-child(n + 5) { animation-delay: 180ms; }
+}
+@media (prefers-reduced-motion: reduce) { .slide { transition: none; } }
+@media print { .nums-wrap { display: none; } }

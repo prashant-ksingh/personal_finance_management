@@ -15,6 +15,8 @@ import { latestVersions, newEntry, type Entry, type NewEntry } from './records'
 import { headerStore, openIdbStore, type RecordStore } from './store'
 import { clashNote, refusedNote, syncOnce, syncProblem, withFreeVersion, type Keys } from './sync'
 import { createVault, headerBackup, headerBackupId, loadCrypto, openHeaderBackup, OpenVault } from './vault'
+import { numbersFor } from './numbers'
+import { Numbers } from './screens/Numbers'
 import { drawnFor, screenSize } from './screen-size'
 import { type SyncStatus } from './screens/Connect'
 import { Bylaws } from './screens/Bylaws'
@@ -535,7 +537,8 @@ export default function App() {
         >
           <TabSearch key={view} tab={view === 'home' || view === 'reports' || view === 'profile' ? undefined : view} records={records} now={now} onGo={goToRecord} onEverywhere={setSearching}>
           <OnTop key={view} rows={onTop(view, topData, now)} onGo={openIt} />
-          {view === 'home' && <Home entries={records.filter(isEntry)} onSave={save} limits={records.filter(isType<Limit>('limit'))} board={board} bylaws={bylaws} name={profile.name} reviewDue={due} onReview={() => setView('reviews')} onGo={goTo} onOpen={(tab, card) => openIt({ tab, card })} quickSpend={quickSpend} onAsk={() => setAsking(true)} now={now} onAdd={add} />}
+          {view !== 'home' && <div className="nums-wrap"><Numbers key={view} rows={numbersFor(view, topData, now)} /></div>}
+          {view === 'home' && <Home numbers={<Numbers rows={numbersFor('home', topData, now)} />} entries={records.filter(isEntry)} onSave={save} limits={records.filter(isType<Limit>('limit'))} board={board} bylaws={bylaws} name={profile.name} reviewDue={due} onReview={() => setView('reviews')} onGo={goTo} onOpen={(tab, card) => openIt({ tab, card })} quickSpend={quickSpend} onAsk={() => setAsking(true)} now={now} onAdd={add} />}
           {view === 'profile' && (
             <Profile
               profile={profile}

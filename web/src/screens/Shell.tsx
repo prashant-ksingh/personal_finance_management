@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
+import { Slide } from './Slide'
 import { ConnectDialog, SyncButton, type SyncStatus } from './Connect'
 import { initials } from '../profile'
 import { LABEL } from '../view-labels'
@@ -79,6 +80,7 @@ export function Shell({ view, onView, now, sync, syncNote, clashNote, onClashSee
   return (
     <div className={folded ? 'app with-side folded' : 'app with-side'}>
       <nav className={drawer ? 'side open' : 'side'} aria-label="Main menu">
+        <Slide at={view} />
         <div className="s-head">
           <span className="brand s-brand">PRFC</span>
           <button className="iconbtn fold-btn" onClick={fold} aria-label={folded ? 'Open the menu' : 'Fold the menu'} aria-expanded={!folded}>
@@ -136,6 +138,7 @@ export function Shell({ view, onView, now, sync, syncNote, clashNote, onClashSee
           </button>
         </header>
         <nav className="tabs" aria-label="Sections">
+          <Slide at={view} />
           {VIEWS.map((v) => (
             <button key={v} className={v === view ? 'tab active' : 'tab'} aria-current={v === view ? 'page' : undefined} onClick={() => go(v)}>
               {LABEL[v]}

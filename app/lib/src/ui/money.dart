@@ -8,6 +8,7 @@ import '../board.dart';
 import 'add.dart';
 import 'chart.dart';
 import 'common.dart';
+import 'numbers.dart';
 import 'on_top.dart';
 import 'search.dart';
 import 'theme.dart';
@@ -64,6 +65,7 @@ class MoneyPage extends StatelessWidget {
         PageTitle('Finance', kicker: monthWords(month)),
         SearchField(state: s, tab: 'money'),
         OnTopPanel(state: s, tab: 'money'),
+        NumbersPanel(state: s, tab: 'money'),
         Panel(color: p.dark ? p.blueSoft : p.blue, children: [
           Text('Money left this month', style: TextStyle(color: p.dark ? p.blueInk : Colors.white70, fontSize: 15)),
           Text(money.left == null ? rupees(money.spent) : rupees(money.left!), style: TextStyle(color: p.dark ? p.text : Colors.white, fontSize: 34, fontWeight: FontWeight.w800)),
@@ -75,6 +77,11 @@ class MoneyPage extends StatelessWidget {
             _OnBlue(money.budget == null ? 'Set budget' : 'Change budget', () => _amountSheet(context, s, title: 'Monthly budget', current: money.budget, save: (v) => s.save(newBudget(v, s.clock(), s.newId())))),
           ]),
         ]),
+        if (spends.any((e) => e.kind == 'spend'))
+          Panel(children: [
+            const PanelHead('Spending by day', sub: 'Tap a day to see what it was'),
+            Bars(bars: spendByDay(latest, now), active: now.day - 1, drag: false, onPick: (i) => openSpendChart(context, s, start: '$month-${two(i + 1)}')),
+          ]),
         Panel(children: [
           PanelHead('By category', sub: 'Tap one to see every spend, or to set its limit'),
           if (shown.isEmpty) Text('No spends yet this month.', style: TextStyle(color: p.muted, fontSize: 15)),

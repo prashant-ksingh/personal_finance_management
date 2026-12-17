@@ -52,7 +52,7 @@ before(async () => {
     });
     await waitForServer(`${API}/health`);
   }
-  browser = await chromium.launch({ args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] });
+  browser = await chromium.launch({ args: ['--force-prefers-reduced-motion', '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] });
   page = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage();
   page.on('pageerror', (e) => problems.push(`page error: ${e.message}`));
   page.on('console', (m) => m.type() === 'error' && problems.push(`console: ${m.text()}`));
@@ -707,6 +707,45 @@ test('the brief: a late return opens the person, who can be asked, paid off or d
   }
   await week.getByRole('button', { name: /^Open Ravi · Rent help/ }).click();
   await p.getByRole('dialog', { name: 'Rent help' }).getByRole('button', { name: 'Record a payment' }).waitFor();
+  await ctx.close();
+  assert.deepEqual(problems, []);
+});
+
+test('numbers on top of every tab, the spend table, and the mark that slides between tabs', async () => {
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  await ctx.clock.install({ time: new Date('2026-12-17T10:00:00') });
+  const p = await freshBoard(ctx);
+  await add({ text: 'Groceries for the week', area: 'Personal', kind: 'Spend', amount: '1800', category: 'Food', necessary: 'Yes' }, p);
+  await add({ text: 'Bus', area: 'Personal', kind: 'Spend', amount: '40', category: 'Transport' }, p);
+  const tabs = p.getByRole('navigation', { name: 'Sections' });
+  const nums = p.getByLabel('This tab in numbers');
+  for (const tab of ['Today', 'Tasks', 'Finance', 'Projects', 'People', 'Health', 'Reports']) {
+    await p.setViewportSize({ width: 1440, height: 900 });
+    await tabs.getByRole('button', { name: tab, exact: true }).click();
+    for (const [name, [width, height]] of Object.entries(VIEWPORTS)) {
+      await p.setViewportSize({ width, height });
+      await nums.waitFor();
+      assert.equal(await nums.locator('dt').count(), 4, tab);
+      assert.deepEqual(await check(`${name} ${tab} numbers`, p), []);
+      await p.screenshot({ path: `${SHOTS}/${name}-nums-${tab.toLowerCase()}.png` });
+    }
+    await p.setViewportSize({ width: 1440, height: 900 });
+    const [mark, item] = await Promise.all([tabs.locator('.slide').boundingBox(), tabs.locator('[aria-current="page"]').boundingBox()]);
+    assert.ok(Math.abs(mark.x - item.x) < 1.5 && Math.abs(mark.width - item.width) < 1.5, `${tab}: the mark is on its tab`);
+  }
+  await tabs.getByRole('button', { name: 'Finance', exact: true }).click();
+  assert.equal(await nums.getByLabel('₹1,840').textContent(), '₹1,840');
+  // The columns of the spend table line up.
+  const right = await p.locator('.spends.table .amount').evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().right)));
+  assert.equal(new Set(right).size, 1);
+  await p.screenshot({ path: `${SHOTS}/desktop-finance-table.png`, fullPage: true });
+
+  // With motion on, the number counts up and ends right.
+  await p.emulateMedia({ reducedMotion: 'no-preference' });
+  await tabs.getByRole('button', { name: 'Today', exact: true }).click();
+  await tabs.getByRole('button', { name: 'Finance', exact: true }).click();
+  await p.waitForFunction(() => document.querySelector('.num-v')?.textContent === '₹1,840');
+  assert.deepEqual(await check('after the motion', p), []);
   await ctx.close();
   assert.deepEqual(problems, []);
 });

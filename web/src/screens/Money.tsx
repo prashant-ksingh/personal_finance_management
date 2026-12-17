@@ -77,6 +77,8 @@ export function Money({ entries, limits, people = [], now, onSave, bills = [], s
         </article>
       </section>
 
+      {spends.length > 0 && <BarChart title="Spending by day" head={['Day', 'Spent']} bars={spendByDay(entries, now)} what={(d) => spendsBehind(entries, d)} onOpen={setOpenId} />}
+
       <section className="card stack" aria-labelledby="cat-title">
         <h2 id="cat-title">By category</h2>
         {rows.length ? (
@@ -92,7 +94,7 @@ export function Money({ entries, limits, people = [], now, onSave, bills = [], s
                   return (
                     <tr key={c}>
                       <td><button type="button" className="linkname" aria-label={`See every spend on ${CATEGORY_LABEL[c]}`} onClick={() => setCategory(c)}>{CATEGORY_LABEL[c]}</button></td>
-                      <td>{formatRupees(s)}</td>
+                      <td>{formatRupees(s)}<span className="cellbar" aria-hidden="true"><i style={{ width: `${(s * 100) / Math.max(1, ...Object.values(spent))}%` }} /></span></td>
                       <td>{l === undefined ? '—' : formatRupees(l)}</td>
                       <td className={l !== undefined && s > l ? 'over' : ''}>{l === undefined ? '—' : formatRupees(l - s)}</td>
                     </tr>
@@ -157,13 +159,14 @@ export function Money({ entries, limits, people = [], now, onSave, bills = [], s
       <section className="card stack" aria-labelledby="spends-title">
         <h2 id="spends-title">Spends this month</h2>
         {spends.length ? (
-          <ul className="spends">
+          <ul className="spends table">
+            <li className="spend-head" aria-hidden="true"><span>Day</span><span>What</span><span>Category</span><span>Necessary?</span><span>Amount</span></li>
             {spends.map((e) => (
               <li key={e.id} id={`rec-${e.id}`}>
                 <time>{e.day.slice(8)}</time>
                 <button type="button" className="text open-row" onClick={() => setOpenId(e.id)} aria-label={`Open ${e.text}`}>{e.text}{nameOf(e) && <small className="muted"> · {nameOf(e)}</small>}</button>
-                <span className="tag">{e.category ? CATEGORY_LABEL[e.category] : 'Other'}</span>
-                <span className="tag">{e.necessary === true ? 'Necessary' : e.necessary === false ? 'Not necessary' : ''}</span>
+                <span className="tag cat">{e.category ? CATEGORY_LABEL[e.category] : 'Other'}</span>
+                <span className="tag need">{e.necessary === true ? 'Necessary' : e.necessary === false ? 'Not necessary' : ''}</span>
                 {e.important && <span className="kind">Important</span>}
                 <span className="amount">{formatRupees(e.amount ?? 0)}</span>
                 {onUpload && (billFor.get(e.id) ? (

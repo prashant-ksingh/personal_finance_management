@@ -9,6 +9,7 @@ import '../model.dart';
 import '../tasks.dart';
 import 'chart.dart';
 import 'common.dart';
+import 'numbers.dart';
 import 'on_top.dart';
 import 'home.dart';
 import 'inbox.dart';
@@ -350,6 +351,7 @@ class _ProjectsPageState extends State<ProjectsPage> {
       fab: FloatingActionButton.extended(heroTag: 'newproject', onPressed: () => _newProject(context, s), icon: const Icon(Icons.add), label: const Text('New project')),
       children: [
         OnTopPanel(state: s, tab: 'projects'),
+        NumbersPanel(state: s, tab: 'projects'),
         if (list.isEmpty) Panel(children: [Text('No projects yet.', style: TextStyle(color: p.muted, fontSize: 15))]),
         if (list.isNotEmpty)
           Padding(
@@ -542,6 +544,7 @@ class HealthPage extends StatelessWidget {
       kicker: 'This week, ${(now.weekday + 6) % 7 + 1} days in',
       children: [
         LifeLinks(state: s),
+        NumbersPanel(state: s, tab: 'health'),
         Panel(children: [
           Row(children: [
             stat('Workouts', '${w.workouts}', t['workouts'] == null ? null : 'of ${t['workouts']}'),
@@ -693,6 +696,7 @@ class ReportsPage extends StatelessWidget {
       title: 'Reports',
       kicker: '${monthWords(month)} so far',
       children: [
+        NumbersPanel(state: s, tab: 'reports'),
         Panel(children: [
           Line(lead: const Disc('₹'), title: money.budget == null ? rupees(money.spent) : '${rupees(money.spent)} of ${rupees(money.budget!)}', sub: 'Spent'),
           Line(lead: const Disc('✓'), title: total == 0 ? '—' : '${(need.needed * 100 / total).round()}%', sub: 'Of spending was needed'),

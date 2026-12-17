@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react'
 import {
   AREA_LABEL,
   AREAS,
@@ -43,6 +43,7 @@ interface Props {
   /** Today's evening review is due or open. */
   reviewDue?: boolean
   onReview?: () => void
+  numbers?: ReactNode
   onGo?: (v: Section) => void
   /** Opens one record on its tab. */
   onOpen?: (tab: Section, card: string) => void
@@ -58,7 +59,7 @@ interface Props {
 
 const EMPTY: BoardData = { people: [], contacts: [], projects: [], decisions: [], reviews: [], health: [], healthTargets: [] }
 
-export function Home({ entries, limits, board = EMPTY, bylaws = [], name = '', reviewDue = false, onReview, onGo, onOpen, quickSpend = 0, onAsk, now, onAdd, onSave }: Props) {
+export function Home({ entries, limits, board = EMPTY, bylaws = [], name = '', reviewDue = false, numbers, onReview, onGo, onOpen, quickSpend = 0, onAsk, now, onAdd, onSave }: Props) {
   const day = localDay(now)
   const month = day.slice(0, 7)
   const [area, setArea] = useState(() => todayArea.get())
@@ -93,6 +94,7 @@ export function Home({ entries, limits, board = EMPTY, bylaws = [], name = '', r
         </div>
       </div>
 
+      {numbers}
       <Composer startArea={area} quickSpend={quickSpend} onAdd={onAdd} check={(s) => overLimits(entries, limits, month, s)} />
 
       <section className="bento" aria-label="Board at a glance">

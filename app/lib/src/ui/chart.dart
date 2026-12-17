@@ -41,11 +41,14 @@ List<BehindRow> spendsBehind(Iterable<Entry> latest, String when, {String? categ
 
 /// The bars alone. A thin bar is hard to hit, so the nearest one to the finger is chosen.
 class Bars extends StatelessWidget {
-  const Bars({super.key, required this.bars, required this.active, required this.onPick, this.height = 130});
+  const Bars({super.key, required this.bars, required this.active, required this.onPick, this.height = 130, this.drag = true});
   final List<ChartBar> bars;
   final int active;
   final void Function(int) onPick;
   final double height;
+
+  /// Sliding a finger along the bars picks too; off where a pick opens something.
+  final bool drag;
 
   @override
   Widget build(BuildContext context) {
@@ -60,7 +63,7 @@ class Bars extends StatelessWidget {
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
             onTapUp: (d) => pick(d.localPosition.dx),
-            onHorizontalDragUpdate: (d) => pick(d.localPosition.dx),
+            onHorizontalDragUpdate: drag ? (d) => pick(d.localPosition.dx) : null,
             child: Column(children: [
               SizedBox(
                 height: height,
@@ -164,7 +167,7 @@ class _ChartSheetState extends State<ChartSheet> {
 }
 
 /// This month's spends by day, of one category or of all.
-void openSpendChart(BuildContext context, AppState s, {String? category, List<Widget> actions = const []}) {
+void openSpendChart(BuildContext context, AppState s, {String? category, String? start, List<Widget> actions = const []}) {
   final now = s.clock();
   openSheet(
     context,
@@ -174,7 +177,7 @@ void openSpendChart(BuildContext context, AppState s, {String? category, List<Wi
       bars: () => spendByDay(s.latest, now, category: category),
       behind: (day) => spendsBehind(s.latest, day, category: category),
       all: () => spendsBehind(s.latest, monthOf(now), category: category),
-      start: spendByDay(s.latest, now, category: category).where((b) => b.value > 0).lastOrNull?.key,
+      start: start ?? spendByDay(s.latest, now, category: category).where((b) => b.value > 0).lastOrNull?.key,
       actions: actions,
     ),
   );
