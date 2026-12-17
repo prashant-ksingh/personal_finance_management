@@ -11,6 +11,7 @@ import '../tasks.dart';
 import 'common.dart';
 import 'home.dart';
 import 'theme.dart';
+import 'usage.dart';
 
 class ProfilePage extends StatefulWidget {
   const ProfilePage({super.key, required this.state});
@@ -189,6 +190,26 @@ class _ProfilePageState extends State<ProfilePage> {
           ),
           Line(lead: const Icon(Icons.shield_outlined), title: 'Locked on the server', sub: 'The server keeps only sealed records; it cannot read them', divider: false),
         ]),
+        if (s.meter != null)
+          _group('What PRFC may read', [
+            Line(
+              lead: const Icon(Icons.hourglass_empty),
+              title: 'Screen time',
+              sub: screenTimeWords(s),
+              trailing: Semantics(
+                label: 'Count screen time',
+                child: Switch(value: s.screenTimeOn, onChanged: (on) => on ? turnOnScreenTime(context, s) : keepIt(context, () => s.setScreenTime(false), 'Screen time is off. Days already kept stay.')),
+              ),
+            ),
+            Line(
+              lead: const Icon(Icons.admin_panel_settings_outlined),
+              title: "Android's “Usage access”",
+              sub: s.usageAllowed ? 'Allowed. Take it back here too' : 'Give it or take it back',
+              trailing: const Icon(Icons.chevron_right),
+              onTap: () => openUsageSettings(context, s),
+            ),
+            Line(lead: const Icon(Icons.block), title: 'Never read', sub: 'Contacts, messages, calls and location', divider: false),
+          ]),
         _group('Appearance', [
           for (final (v, l, i) in [('system', 'Same as the phone', Icons.brightness_auto), ('light', 'Light', Icons.light_mode_outlined), ('dark', 'Dark (black)', Icons.dark_mode_outlined)])
             Line(

@@ -15,6 +15,7 @@ import 'more.dart';
 import 'people.dart';
 import 'tasks_board.dart';
 import 'theme.dart';
+import 'usage.dart';
 
 /// Shown at first in each group, and added by each "Show more".
 const _firstMany = 5, _firstOne = 50, _more = 50, _clip = 60;
@@ -74,6 +75,7 @@ void openDoc(BuildContext context, AppState state, BoardDoc d) {
     'health' => switch (d.type) {
         'Habit' => (AppState s) => HabitsPage(state: s) as Widget,
         'Food' => (AppState s) => FoodPage(state: s) as Widget,
+        'Screen-time limit' => (AppState s) => ScreenTimePage(state: s) as Widget,
         'Grocery' || 'Meal plan' => (AppState s) => GroceriesPage(state: s) as Widget,
         _ => (AppState s) => HealthPage(state: s) as Widget,
       },

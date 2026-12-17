@@ -11,6 +11,7 @@ import 'common.dart';
 import 'home.dart';
 import 'search.dart';
 import 'theme.dart';
+import 'usage.dart';
 
 num? _num(String t) => t.trim().isEmpty ? null : (num.tryParse(t.replaceAll(',', '').trim()) ?? double.nan);
 
@@ -52,6 +53,7 @@ class LifeLinks extends StatelessWidget {
       Wrap(spacing: 8, runSpacing: 8, children: [
         QuickButton('✓ Habits', onPressed: () => openPage(context, state, (s) => HabitsPage(state: s))),
         if (plan.on('food')) QuickButton('🍽 Food', onPressed: () => openPage(context, state, (s) => FoodPage(state: s))),
+        QuickButton('📱 Screen time', onPressed: () => openPage(context, state, (s) => ScreenTimePage(state: s))),
         if (plan.on('groceries') || plan.on('mealPlan')) QuickButton('🛒 Groceries & meals', onPressed: () => openPage(context, state, (s) => GroceriesPage(state: s))),
       ]),
       const SizedBox(height: 10),

@@ -6,6 +6,7 @@ import 'package:prfc_app/src/autolock.dart';
 import 'package:prfc_app/src/db_store.dart';
 import 'package:prfc_app/src/device_settings.dart';
 import 'package:prfc_app/src/fingerprint.dart';
+import 'package:prfc_app/src/phone_meter.dart';
 import 'package:prfc_app/src/reminders.dart';
 import 'package:prfc_app/src/rust/frb_generated.dart';
 import 'package:prfc_app/src/share_door.dart';
@@ -19,7 +20,7 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await RustLib.init();
   final reminders = PhoneReminders();
-  final state = AppState(store: await DbStore.open(), reminders: reminders, fingerprint: PhoneFingerprint(), settings: FileSettings(), door: PhoneShareDoor());
+  final state = AppState(store: await DbStore.open(), reminders: reminders, fingerprint: PhoneFingerprint(), settings: FileSettings(), door: PhoneShareDoor(), meter: AndroidMeter());
   await state.start();
   runApp(PrfcApp(state: state));
   unawaited(reminders.init());
@@ -62,7 +63,10 @@ class _PrfcAppState extends State<PrfcApp> with WidgetsBindingObserver {
   void didChangeAppLifecycleState(AppLifecycleState s) {
     if (!widget.state.unlocked) return;
     if (s == AppLifecycleState.paused || s == AppLifecycleState.hidden) _auto.away();
-    if (s == AppLifecycleState.resumed) _auto.back();
+    if (s == AppLifecycleState.resumed) {
+      _auto.back();
+      unawaited(widget.state.readPhone());
+    }
   }
 
   void _changed() {

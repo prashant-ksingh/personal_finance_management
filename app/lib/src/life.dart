@@ -5,6 +5,7 @@
 
 import 'board.dart';
 import 'model.dart';
+import 'usage.dart';
 
 final _dayRe = RegExp(r'^\d{4}-\d{2}-\d{2}$');
 bool _isDay(Object? v) => v is String && _dayRe.hasMatch(v);
@@ -396,5 +397,5 @@ Rec? decodeLife(Json v, int version) => switch (v['type']) {
       'grocery' => Grocery.valid(v) ? Grocery(v) : null,
       'mealPlan' => MealPlan.valid(v, version) ? MealPlan(v) : null,
       'planner' => Planner.valid(v) ? Planner(v) : null,
-      _ => null,
+      _ => decodeUsage(v, version),
     };

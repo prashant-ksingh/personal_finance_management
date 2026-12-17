@@ -4,6 +4,7 @@
 // D:/PRFC/local_only/phone (git-ignored) to look at:
 //   flutter test test/screens_test.dart --update-goldens --dart-define=SHOTS=true
 
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -18,6 +19,7 @@ import 'package:prfc_app/src/greetings.dart';
 import 'package:prfc_app/src/inbox.dart';
 import 'package:prfc_app/src/life.dart';
 import 'package:prfc_app/src/model.dart';
+import 'package:prfc_app/src/phone_meter.dart';
 import 'package:prfc_app/src/rust/api/crypto.dart';
 import 'package:prfc_app/src/rust/frb_generated.dart';
 import 'package:prfc_app/src/search_docs.dart';
@@ -29,6 +31,7 @@ import 'package:prfc_app/src/ui/common.dart' show QuickButton;
 import 'package:prfc_app/src/ui/life.dart' show MealSheet;
 import 'package:prfc_app/src/ui/search.dart' show openDoc;
 import 'package:prfc_app/src/ui/theme.dart' show Pal;
+import 'package:prfc_app/src/usage.dart';
 
 import 'app_flow_test.dart' show FakeFingerprint, ListReminders, MemoryPhoneStore;
 import 'fake_server.dart';
@@ -57,6 +60,33 @@ class FakeDoor implements ShareDoor {
   Future<bool> open(String url) async {
     opened.add(url);
     return works;
+  }
+}
+
+/// Android's usage list, pretended: each day Instagram for an hour and Maps for a quarter.
+class FakeMeter implements PhoneMeter {
+  bool allowed = false;
+  int settingsOpened = 0, reads = 0;
+  Future<void>? wait;
+  @override
+  Future<bool> usageAllowed() async => allowed;
+  @override
+  Future<void> openUsageSettings() async => settingsOpened++;
+  @override
+  Future<UseRead> usage(DateTime from, DateTime until) async {
+    reads++;
+    await wait;
+    final events = <UseEvent>[];
+    for (var d = from; d.isBefore(until); d = DateTime(d.year, d.month, d.day + 1)) {
+      final at = d.add(const Duration(hours: 8));
+      events.addAll([
+        (kind: UseKind.unlocked, app: '', at: at),
+        (kind: UseKind.opened, app: 'insta', at: at),
+        (kind: UseKind.opened, app: 'maps', at: at.add(const Duration(hours: 1))),
+        (kind: UseKind.screenOff, app: '', at: at.add(const Duration(minutes: 75))),
+      ]);
+    }
+    return (events: events, names: {'insta': 'Instagram', 'maps': 'Maps, trains and a rather long name for an app'}, skip: <String>{});
   }
 }
 
@@ -121,7 +151,7 @@ void main() {
     if (shots) await expectLater(find.byType(MaterialApp), matchesGoldenFile('file:///D:/PRFC/local_only/phone/$name.png'));
   }
 
-  Future<AppState> board(WidgetTester tester, {bool seed = true, String theme = 'light', FingerprintKey? finger, DateTime? at, ShareDoor? door}) async {
+  Future<AppState> board(WidgetTester tester, {bool seed = true, String theme = 'light', FingerprintKey? finger, DateTime? at, ShareDoor? door, PhoneMeter? meter}) async {
     final server = FakeServer();
     final s = AppState(
       store: MemoryPhoneStore(),
@@ -131,6 +161,7 @@ void main() {
       clock: () => at ?? now,
       fingerprint: finger,
       door: door,
+      meter: meter,
     );
     await tester.runAsync(() async {
       await s.start();
@@ -752,6 +783,85 @@ void main() {
     await tapIt(tester, find.text('Start the 14-day challenge'));
     expect(find.text('Level 2 · day 1 of 14 · 0 done'), findsOneWidget);
     expect(find.text('Put away'), findsOneWidget);
+  });
+
+  testWidgets('screen time: off until allowed, finished days kept once, limits, and off again', (tester) async {
+    await phoneSize(tester);
+    final m = FakeMeter();
+    final s = await board(tester, meter: m);
+    await openMenu(tester, 'Health');
+    await tapIt(tester, find.text('📱 Screen time'));
+    expect(m.reads, 0, reason: 'nothing is read before it is turned on');
+    await check(tester, '58-screen-off');
+    await tapIt(tester, find.text('Turn it on'));
+    await check(tester, '59-screen-why');
+    await tapIt(tester, find.text('Not now'));
+    expect((s.phoneSetup, m.settingsOpened), (null, 0));
+    await tapIt(tester, find.text('Turn it on'));
+    await tapIt(tester, find.text('Continue'));
+    expect((s.screenTimeOn, m.settingsOpened, m.reads), (true, 1, 0));
+    expect(find.text('One step is left'), findsOneWidget);
+    m.allowed = true;
+    await tester.runAsync(s.readPhone); // as on coming back to the app
+    await settle(tester);
+    expect(find.text('Today so far'), findsOneWidget);
+    expect(find.text('1 h 15 min'), findsOneWidget);
+    expect([for (final d in s.usage) d.day], ['2026-12-09', '2026-12-10', '2026-12-11', '2026-12-12', '2026-12-13', '2026-12-14', '2026-12-15']);
+    expect((s.usage.last.minutes, s.usage.last.pickups), (75, 1));
+    final kept = s.others.length;
+    await tester.runAsync(s.readPhone);
+    expect(s.others.length, kept, reason: 'a day is kept once');
+
+    await scrollTo(tester, find.text('Add a limit'));
+    await tapIt(tester, find.text('Add a limit'));
+    await tapIt(tester, find.text('Set the limit'));
+    expect(find.text('Name the limit, like Social media.'), findsOneWidget);
+    await tester.enterText(find.widgetWithText(TextField, 'Name, like Social media'), 'Social media');
+    await tester.enterText(find.widgetWithText(TextField, 'Minutes a day'), '45');
+    await tapIt(tester, find.widgetWithText(CheckboxListTile, 'Instagram'));
+    await sheetTop(tester);
+    await check(tester, '60-screen-limit');
+    await tapIt(tester, find.text('Set the limit'));
+    expect((s.usageLimits.single.minutes, s.usageLimits.single.apps.single), (45, (app: 'insta', name: 'Instagram')));
+    expect(find.text('Today: 15 min over'), findsOneWidget);
+    expect(find.text('Over on 7 of the last 7 days'), findsOneWidget);
+    await check(tester, '61-screen-limits');
+    await scrollTo(tester, find.text('Today so far'));
+    await check(tester, '62-screen-time');
+
+    await tester.pageBack();
+    await settle(tester);
+    await tester.pageBack();
+    await settle(tester);
+    await tapIt(tester, find.bySemanticsLabel('Your profile'));
+    await scrollTo(tester, find.text('Never read'));
+    await check(tester, '63-profile-reads');
+    await tapIt(tester, find.byWidgetPredicate((w) => w is Switch && w.value && w.onChanged != null).first);
+    expect((s.screenTimeOn, s.usageToday, s.usage.length), (false, null, 7));
+    final before = m.reads;
+    await tester.runAsync(s.readPhone);
+    expect(m.reads, before);
+  });
+
+  testWidgets('screen time: a board locked while the phone is read gets nothing written', (tester) async {
+    await phoneSize(tester);
+    final m = FakeMeter()..allowed = true;
+    final s = await board(tester, meter: m);
+    await tester.runAsync(() async {
+      final gate = Completer<void>();
+      m.wait = gate.future;
+      final on = s.setScreenTime(true);
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(m.reads, 1);
+      s.lock();
+      gate.complete();
+      await on;
+      m.wait = null;
+      m.allowed = false;
+      await s.unlock(password);
+    });
+    await settle(tester);
+    expect((s.screenTimeOn, s.usage.length, s.usageToday), (true, 0, null));
   });
 
   testWidgets('inbox: shared while locked, kept after unlocking, opened, used, and filed under a project', (tester) async {

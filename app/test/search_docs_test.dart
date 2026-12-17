@@ -27,6 +27,7 @@ void main() {
       'health: Health: Mood 4 of 5',
       'health: Health: Weight 78.4 kg',
       'health: Meal plan: Rajma',
+      'health: Screen-time limit: Social media',
       'health: Target: Steps a day: 8,000',
       'health: Target: Water a day (ml): 2,500',
       'home: Note: A thought',

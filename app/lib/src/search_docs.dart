@@ -8,6 +8,7 @@ import 'life.dart';
 import 'model.dart';
 import 'search.dart';
 import 'tasks.dart';
+import 'usage.dart';
 
 class DocRow {
   const DocRow(this.label, this.value, {this.quiet = false});
@@ -188,6 +189,9 @@ List<BoardDoc> searchDocs(Iterable<Entry> entries, Iterable<Limit> limits, Itera
   }
   for (final x in _newest(of<MealPlan>(), (x) => '${x.day} ${x.meal}', (x) => x.created)) {
     if (x.text.isNotEmpty) put(x.id, x.created, 'health', 'Meal plan', x.text, x.day, _say('Meal', mealLabel[x.meal]));
+  }
+  for (final l in activeLimits(others.whereType<UsageLimit>())) {
+    put(l.id, l.created, 'health', 'Screen-time limit', l.name, _dayOf(l.created), [..._show('Each day', spent(l.minutes)), ..._say('Apps', l.apps.isEmpty ? 'The whole phone' : l.apps.map((a) => a.name).join(', '))]);
   }
   final projects = {for (final p in of<Project>()) p.id: p.name};
   for (final (:item, :since) in inboxList(others.whereType<InboxItem>())) {

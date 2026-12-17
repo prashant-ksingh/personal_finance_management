@@ -5,6 +5,7 @@ import 'package:prfc_app/src/inbox.dart';
 import 'package:prfc_app/src/life.dart';
 import 'package:prfc_app/src/model.dart';
 import 'package:prfc_app/src/tasks.dart';
+import 'package:prfc_app/src/usage.dart';
 
 /// [Entry], [Limit] and [Rec] objects, as AppState.save takes them.
 List<Object> oneOfEveryKind(DateTime now, String Function() id) {
@@ -53,6 +54,9 @@ List<Object> oneOfEveryKind(DateTime now, String Function() id) {
     eggs.withGot(true, now),
     MealPlan.fresh('2026-12-18', 'lunch', 'Rajma', now, id()),
     Planner.basic.changed(now, off: ['groceries'], own: ['Gym log']),
+    PhoneSetup.fresh('phone-1', now, id()).changed(now, screenTime: true),
+    Usage.fresh(const UsageDay(day: '2026-12-16', minutes: 95, pickups: 40, apps: [(app: 'com.instagram.android', name: 'Instagram', minutes: 61)]), 'phone-1', now, id()),
+    UsageLimit.fresh(name: 'Social media', apps: [(app: 'com.instagram.android', name: 'Instagram')], minutes: 60, now: now, id: id()),
     reel,
     reel.changed(now, {'status': 'used', 'projectId': project.id}),
     review,

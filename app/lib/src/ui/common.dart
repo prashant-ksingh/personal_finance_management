@@ -343,10 +343,10 @@ class _PasswordFieldState extends State<PasswordField> {
 
 /// A progress bar with an optional marker where it should be.
 class Bar extends StatelessWidget {
-  const Bar(this.value, {super.key, this.expected, this.bad = false});
+  const Bar(this.value, {super.key, this.expected, this.bad = false, this.near = false});
   final double value;
   final double? expected;
-  final bool bad;
+  final bool bad, near;
   @override
   Widget build(BuildContext context) {
     final p = Pal.of(context);
@@ -357,7 +357,7 @@ class Bar extends StatelessWidget {
           Container(decoration: BoxDecoration(color: p.soft, borderRadius: BorderRadius.circular(6))),
           Container(
             width: c.maxWidth * value.clamp(0, 1),
-            decoration: BoxDecoration(color: bad ? p.red : p.blue, borderRadius: BorderRadius.circular(6)),
+            decoration: BoxDecoration(color: bad ? p.red : (near ? p.gold : p.blue), borderRadius: BorderRadius.circular(6)),
           ),
           if (expected != null)
             Positioned(left: (c.maxWidth * expected!.clamp(0, 1) - 1).clamp(0, c.maxWidth - 2), top: 0, bottom: 0, child: Container(width: 2, color: p.text)),

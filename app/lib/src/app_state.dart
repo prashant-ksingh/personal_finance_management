@@ -12,9 +12,11 @@ import 'board.dart';
 import 'inbox.dart';
 import 'life.dart';
 import 'model.dart';
+import 'phone_meter.dart';
 import 'rust/api/crypto.dart';
 import 'share_door.dart';
 import 'sync.dart';
+import 'usage.dart';
 
 /// What the app needs from the phone's store (DbStore on the phone, a memory store in tests).
 abstract class PhoneStore implements RecordStore {
@@ -75,6 +77,7 @@ class AppState extends ChangeNotifier {
     DateTime Function()? clock,
     this.fingerprint,
     this.door,
+    this.meter,
     DeviceSettings? settings,
   })  : _open = openVault ?? ((h, p) => Vault.unlock(header: h, password: p)),
         _api = api ?? ((l) => Api(l.base, l.token)),
@@ -98,6 +101,73 @@ class AppState extends ChangeNotifier {
     if (s == null) return;
     shared = s;
     notifyListeners();
+  }
+
+  final PhoneMeter? meter;
+
+  /// This phone in the board's own records. Random, and of no use outside the board.
+  String _phoneId = '';
+
+  /// Android gives PRFC "Usage access" now.
+  bool usageAllowed = false;
+
+  /// Today so far: shown, never kept. Null until it is read.
+  UsageDay? usageToday;
+
+  /// What this phone may read; null means nothing was ever turned on.
+  PhoneSetup? get phoneSetup {
+    PhoneSetup? best;
+    for (final p in latestOf(_of<PhoneSetup>())) {
+      if (p.phone == _phoneId && (best == null || p.created.compareTo(best.created) > 0)) best = p;
+    }
+    return best;
+  }
+
+  bool get screenTimeOn => phoneSetup?.screenTime ?? false;
+
+  Future<void> setScreenTime(bool on) async {
+    if (_phoneId.isEmpty) {
+      _phoneId = newId();
+      await settings.write('phone_id', _phoneId);
+    }
+    final now = clock();
+    await save((phoneSetup ?? PhoneSetup.fresh(_phoneId, now, newId())).changed(now, screenTime: on));
+    if (!on) usageToday = null;
+    await readPhone();
+  }
+
+  Future<void>? _reading;
+
+  /// Reads what the owner turned on, and keeps each finished day once. Only while the board is
+  /// open; a day that could not be read is simply missing.
+  Future<void> readPhone() => _reading ??= _readPhone().whenComplete(() => _reading = null);
+
+  Future<void> _readPhone() async {
+    final m = meter, v = _vault;
+    if (m == null || v == null || !screenTimeOn) return;
+    try {
+      usageAllowed = await m.usageAllowed();
+      if (usageAllowed) {
+        final now = clock();
+        final first = DateTime(now.year, now.month, now.day - 7);
+        // One day more is asked for, to see whether Android still has the first one in full.
+        final read = await m.usage(DateTime(now.year, now.month, now.day - 8), now);
+        final days = usageFromEvents(read.events, from: first, until: now, names: read.names, skip: read.skip);
+        final today = localDay(now), have = {for (final u in _of<Usage>()) if (u.phone == _phoneId) u.day};
+        for (final d in days) {
+          // Locked meanwhile, or another board opened: nothing is written there.
+          if (_vault != v || !screenTimeOn) return;
+          if (d.day == today) {
+            usageToday = d;
+          } else if (!have.contains(d.day)) {
+            await save(Usage.fresh(d, _phoneId, now, newId()));
+          }
+        }
+      }
+    } catch (_) {
+      usageAllowed = false;
+    }
+    if (_vault == v) notifyListeners();
   }
 
   /// Hands it over, once.
@@ -189,6 +259,7 @@ class AppState extends ChangeNotifier {
 
   Future<void> start() async {
     lockMinutes = parseLockMinutes(await settings.read('lock_minutes'));
+    _phoneId = await settings.read('phone_id') ?? '';
     _link = await store.link();
     paired = (await store.header()) != null && _link != null;
     ready = true;
@@ -244,6 +315,7 @@ class AppState extends ChangeNotifier {
     await _load();
     notifyListeners();
     unawaited(syncNow());
+    unawaited(readPhone());
   }
 
   void lock() {
@@ -253,6 +325,7 @@ class AppState extends ChangeNotifier {
     limits = [];
     others = [];
     clash = '';
+    usageToday = null;
     notifyListeners();
   }
 
@@ -271,6 +344,8 @@ class AppState extends ChangeNotifier {
   List<Grocery> get groceries => groceryList(_of<Grocery>());
   List<MealPlan> get mealPlans => _of<MealPlan>().toList();
   List<({InboxItem item, String since})> get inbox => inboxList(_of<InboxItem>());
+  List<UsageDay> get usage => usageDays(_of<Usage>());
+  List<UsageLimit> get usageLimits => activeLimits(_of<UsageLimit>());
   Planner get planner => currentPlanner(_of<Planner>());
   Map<String, num> get targets => currentTargets(_of<HealthTarget>());
   List<Review> get reviews => _of<Review>().toList();
