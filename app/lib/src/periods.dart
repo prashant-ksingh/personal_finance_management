@@ -46,7 +46,7 @@ Period respan(Period p, String span, String today) => periodOf(span, within(p, t
 String? nowWords(Period p, String today) => within(p, today) ? (p.span == 'day' ? 'today' : 'this ${p.span}') : null;
 
 /// Under a column of the tracker.
-String tick(Period p) => switch (p.span) { 'month' => _months[_parts(p.from)[1] - 1].substring(0, 3), 'year' => p.label, _ => _short(p.from) };
+String tick(Period p) => switch (p.span) { 'month' => _months[_parts(p.from)[1] - 1].substring(0, 3), 'year' => p.label, 'day' => const ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'][DateTime.parse(p.from).weekday - 1], _ => _short(p.from) };
 
 Flow flowIn(Iterable<Entry> latest, Period p) {
   var income = 0, spent = 0;

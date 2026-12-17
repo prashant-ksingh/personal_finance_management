@@ -800,6 +800,37 @@ test('screen size: follows the window, or the size picked in Profile, kept on th
   assert.deepEqual(problems, []);
 });
 
+test('finance by period: any day, week, month or year, income against expense, on Finance and on Today, at all three sizes', async () => {
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  await ctx.clock.install({ time: new Date('2026-12-17T10:00:00') });
+  const p = await freshBoard(ctx);
+  await add({ text: 'Groceries for the week', area: 'Personal', kind: 'Spend', amount: '1800', category: 'Food', necessary: 'Yes' }, p);
+  for (const [name, [width, height]] of Object.entries(VIEWPORTS)) {
+    await p.setViewportSize({ width, height });
+    const flow = p.getByRole('article', { name: 'Income and expense' });
+    await flow.getByText('₹1,800 more spent than came in').waitFor();
+    await flow.scrollIntoViewIfNeeded();
+    assert.deepEqual(await check(`${name} today flow`, p), []);
+    await p.screenshot({ path: `${SHOTS}/${name}-flow-today.png` });
+    await flow.getByRole('button', { name: 'Open Finance' }).click();
+    for (const [span, title] of [['Day', 'Spends today'], ['Week', 'Spends this week'], ['Year', 'Spends this year']]) {
+      await flow.getByRole('button', { name: span, exact: true }).click();
+      await p.getByRole('region', { name: title }).getByRole('button', { name: 'Open Groceries for the week' }).waitFor();
+      assert.deepEqual(await check(`${name} finance ${span}`, p), []);
+      await p.screenshot({ path: `${SHOTS}/${name}-finance-${span}.png`, fullPage: span === 'Year' });
+    }
+    await flow.getByText('Every year (1)').click();
+    await flow.getByRole('button', { name: 'Show 2026' }).waitFor();
+    await flow.getByRole('button', { name: 'Month', exact: true }).click();
+    await flow.getByRole('button', { name: 'The month before' }).click();
+    await p.getByRole('region', { name: 'Spends · November 2026' }).getByText('Nothing spent in this time.').waitFor();
+    await flow.getByLabel('Go to a date').fill('2026-12-16');
+    await p.getByRole('region', { name: 'Spends this month' }).waitFor();
+    await p.getByRole('navigation', { name: 'Sections' }).getByRole('button', { name: 'Today' }).click();
+  }
+  await ctx.close();
+});
+
 test('charts: a tile opens the large chart, a bar says what happened, a line opens the spend', async () => {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   await ctx.clock.install({ time: new Date('2026-12-17T10:00:00') });

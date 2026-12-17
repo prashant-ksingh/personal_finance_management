@@ -726,7 +726,7 @@ void main() {
       await tapIt(tester, find.byTooltip('Move Stickies up'));
     }
     expect((s.widgets.hidden.single, s.widgets.order.first), ('next', 'stickies'));
-    await tester.tapAt(const Offset(200, 20));
+    tester.state<NavigatorState>(find.byType(Navigator).last).pop();
     await settle(tester);
     await tapIt(tester, find.text('＋ Sticky'));
     await tester.enterText(find.byType(TextField).last, 'Book the gas cylinder');
@@ -766,6 +766,7 @@ void main() {
     await tapIt(tester, find.text('Start'));
     expect(s.focus!.minutes, 10);
     expect((s.reminders as ListReminders).scheduled.where((a) => a.title == 'Time is up'), hasLength(1));
+    await down(tester, -600);
     await check(tester, '56-focus');
     await tapIt(tester, find.text('Stop'));
     expect(s.focus, isNull);

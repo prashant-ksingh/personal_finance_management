@@ -37,7 +37,12 @@ export const respan = (p: Period, span: Span, today: string) => periodOf(span, w
 /** "this month" while it runs, otherwise null. */
 export const nowWords = (p: Period, today: string) => (within(p, today) ? (p.span === 'day' ? 'today' : `this ${p.span}`) : null)
 /** Under a column of the tracker. */
-export const tick = (p: Period) => (p.span === 'month' ? MONTHS[parts(p.from)[1] - 1].slice(0, 3) : p.span === 'year' ? p.label : short(p.from))
+export function tick(p: Period): string {
+  const [y, m, d] = parts(p.from)
+  if (p.span === 'month') return MONTHS[m - 1].slice(0, 3)
+  if (p.span === 'day') return ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][new Date(y, m - 1, d, 12).getDay()]
+  return p.span === 'year' ? p.label : short(p.from)
+}
 
 export interface Flow { income: number; spent: number }
 export function flowIn(entries: Entry[], p: Period): Flow {
