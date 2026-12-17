@@ -789,7 +789,7 @@ void main() {
     expect(people, greaterThan(0));
     await tester.runAsync(s.hidePrivate);
     await settle(tester);
-    expect((s.people, s.healthLogs, s.reviews, s.latest.where((e) => e.area == 'personal')), (isEmpty, isEmpty, isEmpty, isEmpty));
+    expect([...s.people, ...s.healthLogs, ...s.reviews, ...s.latest.where((e) => e.area == 'personal')], isEmpty);
     expect(s.taskNumbers['office'], number, reason: 'the numbers of the tasks do not move');
     expect(find.textContaining('Private hidden'), findsOneWidget);
     await check(tester, '69-private-today');
@@ -806,7 +806,7 @@ void main() {
       await s.unlock(password);
     });
     await settle(tester);
-    expect((s.privateHidden, s.people), (true, isEmpty));
+    expect((s.privateHidden, s.people.length), (true, 0));
 
     await tapIt(tester, find.text('Show').first);
     await tester.enterText(find.descendant(of: find.byType(AlertDialog), matching: find.byType(TextField)), 'not the password');

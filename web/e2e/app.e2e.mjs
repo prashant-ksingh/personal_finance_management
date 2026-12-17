@@ -907,10 +907,10 @@ test('private things: hidden on every page and after a reload, shown again only 
   await bar.waitFor();
   const find = async (words) => {
     await p.keyboard.press('Control+k');
-    const box = p.getByRole('dialog').getByRole('searchbox');
+    const box = p.getByRole('dialog', { name: 'Search the board' }).getByRole('textbox');
     await box.fill(words);
     await p.waitForTimeout(400);
-    const said = await p.getByRole('dialog').innerText();
+    const said = await p.getByRole('dialog', { name: 'Search the board' }).innerText();
     await p.keyboard.press('Escape');
     return said;
   };

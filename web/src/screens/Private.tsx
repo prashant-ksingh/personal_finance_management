@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { ConfirmDialog } from './Confirm'
+import { PasswordInput } from './PasswordInput'
 
 /** Says that something is not being shown, on every page. */
 export function PrivateBar({ count, onShow }: { count: number; onShow: () => void }) {
@@ -44,7 +45,7 @@ export function ShowPrivateDialog({ check, onShown, onClose }: { check: (passwor
   return (
     <ConfirmDialog open title="Show private things" onClose={onClose} actions={null}>
       <form className="stack" onSubmit={submit} noValidate>
-        <label>Board password<input type="password" autoComplete="current-password" value={password} autoFocus onChange={(e) => setPassword(e.target.value)} /></label>
+        <PasswordInput label="Board password" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} autoFocus />
         {error && <p role="alert" className="error">{error}</p>}
         <div className="confirm-actions">
           <button type="button" className="ghost" onClick={onClose}>Cancel</button>

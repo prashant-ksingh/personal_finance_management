@@ -64,9 +64,10 @@ Future<void> showPrivateThings(BuildContext context, AppState s) async {
       await s.showPrivateWithFingerprint();
       return;
     } on StateError {
-      if (!context.mounted) return; // not read: the password still works
+      // Not read: the password still works.
     }
   }
+  if (!context.mounted) return;
   await showDialog<void>(context: context, builder: (_) => _PasswordDialog(state: s));
 }
 
