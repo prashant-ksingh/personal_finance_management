@@ -120,6 +120,13 @@ the website. `VITE_PRFC_ROOT` is the root domain for many boards.
 - Never commit `.env` files, tokens, passwords, database dumps or APKs.
 - The Android release build is still signed with the debug key. Add your own signing key before sharing it.
 
+## Make your own
+
+You are welcome to clone or fork this project and run your own PRFC. Follow [SETUP.md](SETUP.md) with
+your own database, passwords and setup token. Your data stays on your devices and your own server.
+
 ## Licence
 
-No open-source licence has been given. The packages are marked `UNLICENSED`.
+[MIT](LICENSE). You may use, change and share it, also commercially, if you keep the copyright notice.
+It comes without any warranty. Code from other projects, such as `app/rust_builder/cargokit`, keeps its
+own licence.
