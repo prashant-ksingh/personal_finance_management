@@ -5,7 +5,7 @@ members = ["crates/prfc-crypto", "crates/prfc-crypto-wasm", "backend", "app/rust
 [workspace.package]
 edition = "2021"
 version = "0.1.0"
-license = "UNLICENSED"
+license = "MIT"
 publish = false
 
 # Argon2 and the ciphers are far too slow unoptimised; tests would crawl.
